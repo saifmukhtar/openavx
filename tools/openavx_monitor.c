@@ -23,6 +23,9 @@
 #include "openavx.h"
 #include "avx_audio.h"
 #include "avx_hdr.h"
+#include "avx_onvif.h"
+#include "avx_rtsp.h"
+#include "avx_video_codec.h"
 #include "avx_audio_output.h"
 #include "openavx_cli.h"
 
@@ -33,7 +36,7 @@ static void handle_signal(int sig) {
     g_running = false;
 }
 
-static inline void get_terminal_size(int* out_cols, int* out_rows) {
+static inline void get_terminal_size(int *out_cols, int *out_rows) {
 #if defined(AVX_OS_WINDOWS) || defined(_WIN32)
     CONSOLE_SCREEN_BUFFER_INFO csbi;
     if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi)) {
@@ -59,7 +62,7 @@ static inline uint8_t clamp_u8(int val) {
     return (uint8_t)val;
 }
 
-static void append_fmt(char** p, const char* end, const char* fmt, ...) {
+static void append_fmt(char **p, const char *end, const char *fmt, ...) {
     if (!p || !*p || !end || *p >= end) return;
     size_t avail = (size_t)(end - *p);
     va_list ap;
@@ -70,7 +73,7 @@ static void append_fmt(char** p, const char* end, const char* fmt, ...) {
     *p += ((size_t)n < avail) ? (size_t)n : (avail - 1);
 }
 
-static inline void yuv_to_rgb(int y_val, int u, int v, uint8_t* r, uint8_t* g, uint8_t* b) {
+static inline void yuv_to_rgb(int y_val, int u, int v, uint8_t *r, uint8_t *g, uint8_t *b) {
     int c = y_val - 16;
     int d_u = u - 128;
     int e_v = v - 128;
@@ -80,48 +83,44 @@ static inline void yuv_to_rgb(int y_val, int u, int v, uint8_t* r, uint8_t* g, u
     *b = clamp_u8((298 * c + 516 * d_u + 128) >> 8);
 }
 
-static bool frame_is_renderable(const oavx_video_frame_t* frame) {
+static bool frame_is_renderable(const oavx_video_frame_t *frame) {
     if (!frame || !frame->planes[0] || frame->width == 0 || frame->height == 0) {
         return false;
     }
 
     switch (frame->fourcc) {
-        case OAVX_FOURCC_VIDEO_TYPE_RGBA:
-        case OAVX_FOURCC_VIDEO_TYPE_RGBX:
-        case OAVX_FOURCC_VIDEO_TYPE_BGRA:
-        case OAVX_FOURCC_VIDEO_TYPE_BGRX:
-            return frame->strides[0] >= (size_t)frame->width * 4;
+    case OAVX_FOURCC_VIDEO_TYPE_RGBA:
+    case OAVX_FOURCC_VIDEO_TYPE_RGBX:
+    case OAVX_FOURCC_VIDEO_TYPE_BGRA:
+    case OAVX_FOURCC_VIDEO_TYPE_BGRX:
+        return frame->strides[0] >= (size_t)frame->width * 4;
 
-        case OAVX_FOURCC_VIDEO_TYPE_UYVY:
-        case OAVX_FOURCC_VIDEO_TYPE_UYVA:
-            return frame->strides[0] >= (size_t)frame->width * 2;
+    case OAVX_FOURCC_VIDEO_TYPE_UYVY:
+    case OAVX_FOURCC_VIDEO_TYPE_UYVA:
+        return frame->strides[0] >= (size_t)frame->width * 2;
 
-        case OAVX_FOURCC_VIDEO_TYPE_P216:
-        case OAVX_FOURCC_VIDEO_TYPE_PA16:
-            return frame->strides[0] >= (size_t)frame->width * 2 &&
-                   (!frame->planes[1] || frame->strides[1] >= (size_t)((frame->width + 1U) & ~1U) * 2);
+    case OAVX_FOURCC_VIDEO_TYPE_P216:
+    case OAVX_FOURCC_VIDEO_TYPE_PA16:
+        return frame->strides[0] >= (size_t)frame->width * 2 &&
+               (!frame->planes[1] || frame->strides[1] >= (size_t)((frame->width + 1U) & ~1U) * 2);
 
-        case OAVX_FOURCC_VIDEO_TYPE_NV12:
-            return frame->planes[1] != NULL &&
-                   frame->strides[0] >= (size_t)frame->width &&
-                   frame->strides[1] >= (size_t)((frame->width + 1U) & ~1U);
+    case OAVX_FOURCC_VIDEO_TYPE_NV12:
+        return frame->planes[1] != NULL && frame->strides[0] >= (size_t)frame->width &&
+               frame->strides[1] >= (size_t)((frame->width + 1U) & ~1U);
 
-        case OAVX_FOURCC_VIDEO_TYPE_I420:
-        case OAVX_FOURCC_VIDEO_TYPE_YV12: {
-            size_t cw = (size_t)((frame->width + 1U) / 2U);
-            return frame->planes[1] != NULL &&
-                   frame->planes[2] != NULL &&
-                   frame->strides[0] >= (size_t)frame->width &&
-                   frame->strides[1] >= cw &&
-                   frame->strides[2] >= cw;
-        }
+    case OAVX_FOURCC_VIDEO_TYPE_I420:
+    case OAVX_FOURCC_VIDEO_TYPE_YV12: {
+        size_t cw = (size_t)((frame->width + 1U) / 2U);
+        return frame->planes[1] != NULL && frame->planes[2] != NULL && frame->strides[0] >= (size_t)frame->width &&
+               frame->strides[1] >= cw && frame->strides[2] >= cw;
+    }
 
-        default:
-            return false;
+    default:
+        return false;
     }
 }
 
-static void get_pixel_rgb(const oavx_video_frame_t* frame, int x, int y, uint8_t* r, uint8_t* g, uint8_t* b) {
+static void get_pixel_rgb(const oavx_video_frame_t *frame, int x, int y, uint8_t *r, uint8_t *g, uint8_t *b) {
     if (!frame_is_renderable(frame)) {
         *r = *g = *b = 0;
         return;
@@ -132,96 +131,98 @@ static void get_pixel_rgb(const oavx_video_frame_t* frame, int x, int y, uint8_t
     if (y < 0) y = 0;
     if (y >= (int)frame->height) y = (int)frame->height - 1;
 
-    const uint8_t* data = frame->planes[0];
+    const uint8_t *data = frame->planes[0];
 
     switch (frame->fourcc) {
-        case OAVX_FOURCC_VIDEO_TYPE_RGBA:
-        case OAVX_FOURCC_VIDEO_TYPE_RGBX: {
-            size_t off = (size_t)y * frame->strides[0] + (size_t)x * 4;
-            *r = data[off + 0];
-            *g = data[off + 1];
-            *b = data[off + 2];
-            break;
-        }
+    case OAVX_FOURCC_VIDEO_TYPE_RGBA:
+    case OAVX_FOURCC_VIDEO_TYPE_RGBX: {
+        size_t off = (size_t)y * frame->strides[0] + (size_t)x * 4;
+        *r = data[off + 0];
+        *g = data[off + 1];
+        *b = data[off + 2];
+        break;
+    }
 
-        case OAVX_FOURCC_VIDEO_TYPE_BGRA:
-        case OAVX_FOURCC_VIDEO_TYPE_BGRX: {
-            size_t off = (size_t)y * frame->strides[0] + (size_t)x * 4;
-            *b = data[off + 0];
-            *g = data[off + 1];
-            *r = data[off + 2];
-            break;
-        }
+    case OAVX_FOURCC_VIDEO_TYPE_BGRA:
+    case OAVX_FOURCC_VIDEO_TYPE_BGRX: {
+        size_t off = (size_t)y * frame->strides[0] + (size_t)x * 4;
+        *b = data[off + 0];
+        *g = data[off + 1];
+        *r = data[off + 2];
+        break;
+    }
 
-        case OAVX_FOURCC_VIDEO_TYPE_P216:
-        case OAVX_FOURCC_VIDEO_TYPE_PA16: {
-            /* Semi-planar 16-bit P216/PA16: Y plane followed by interleaved UV plane */
-            size_t y_off = (size_t)y * frame->strides[0] + (size_t)x * 2;
-            const uint16_t* py = (const uint16_t*)(data + y_off);
-            const uint16_t* puv;
-            if (frame->planes[1]) {
-                size_t uv_off = (size_t)y * frame->strides[1] + (size_t)(x / 2) * 4;
-                puv = (const uint16_t*)((const uint8_t*)frame->planes[1] + uv_off);
-            } else {
-                size_t uv_off = frame->strides[0] * frame->height +
-                                (size_t)y * frame->strides[0] + (size_t)(x / 2) * 4;
-                puv = (const uint16_t*)(data + uv_off);
-            }
-            yuv_to_rgb(py[0] >> 8, puv[0] >> 8, puv[1] >> 8, r, g, b);
-            break;
+    case OAVX_FOURCC_VIDEO_TYPE_P216:
+    case OAVX_FOURCC_VIDEO_TYPE_PA16: {
+        /* Semi-planar 16-bit P216/PA16: Y plane followed by interleaved UV plane */
+        size_t y_off = (size_t)y * frame->strides[0] + (size_t)x * 2;
+        const uint16_t *py = (const uint16_t *)(data + y_off);
+        const uint16_t *puv;
+        if (frame->planes[1]) {
+            size_t uv_off = (size_t)y * frame->strides[1] + (size_t)(x / 2) * 4;
+            puv = (const uint16_t *)((const uint8_t *)frame->planes[1] + uv_off);
+        } else {
+            size_t uv_off = frame->strides[0] * frame->height + (size_t)y * frame->strides[0] + (size_t)(x / 2) * 4;
+            puv = (const uint16_t *)(data + uv_off);
         }
+        yuv_to_rgb(py[0] >> 8, puv[0] >> 8, puv[1] >> 8, r, g, b);
+        break;
+    }
 
-        case OAVX_FOURCC_VIDEO_TYPE_UYVY:
-        case OAVX_FOURCC_VIDEO_TYPE_UYVA: {
-            int pair_x = x & ~1;
-            size_t off = (size_t)y * frame->strides[0] + (size_t)pair_x * 2;
-            int u = data[off + 0];
-            int y0 = data[off + 1];
-            int v = 128;
-            int y1 = y0;
-            if (pair_x + 1 < (int)frame->width) {
-                v = data[off + 2];
-                y1 = data[off + 3];
-            }
-            yuv_to_rgb((x & 1) ? y1 : y0, u, v, r, g, b);
-            break;
+    case OAVX_FOURCC_VIDEO_TYPE_UYVY:
+    case OAVX_FOURCC_VIDEO_TYPE_UYVA: {
+        int pair_x = x & ~1;
+        size_t off = (size_t)y * frame->strides[0] + (size_t)pair_x * 2;
+        int u = data[off + 0];
+        int y0 = data[off + 1];
+        int v = 128;
+        int y1 = y0;
+        if (pair_x + 1 < (int)frame->width) {
+            v = data[off + 2];
+            y1 = data[off + 3];
         }
+        yuv_to_rgb((x & 1) ? y1 : y0, u, v, r, g, b);
+        break;
+    }
 
-        case OAVX_FOURCC_VIDEO_TYPE_NV12: {
-            const uint8_t* y_row = frame->planes[0] + (size_t)y * frame->strides[0];
-            const uint8_t* uv_row = frame->planes[1] + (size_t)(y / 2) * frame->strides[1];
-            yuv_to_rgb(y_row[x], uv_row[(x / 2) * 2 + 0], uv_row[(x / 2) * 2 + 1], r, g, b);
-            break;
-        }
+    case OAVX_FOURCC_VIDEO_TYPE_NV12: {
+        const uint8_t *y_row = frame->planes[0] + (size_t)y * frame->strides[0];
+        const uint8_t *uv_row = frame->planes[1] + (size_t)(y / 2) * frame->strides[1];
+        yuv_to_rgb(y_row[x], uv_row[(x / 2) * 2 + 0], uv_row[(x / 2) * 2 + 1], r, g, b);
+        break;
+    }
 
-        case OAVX_FOURCC_VIDEO_TYPE_I420: {
-            const uint8_t* y_row = frame->planes[0] + (size_t)y * frame->strides[0];
-            const uint8_t* u_row = frame->planes[1] + (size_t)(y / 2) * frame->strides[1];
-            const uint8_t* v_row = frame->planes[2] + (size_t)(y / 2) * frame->strides[2];
-            yuv_to_rgb(y_row[x], u_row[x / 2], v_row[x / 2], r, g, b);
-            break;
-        }
+    case OAVX_FOURCC_VIDEO_TYPE_I420: {
+        const uint8_t *y_row = frame->planes[0] + (size_t)y * frame->strides[0];
+        const uint8_t *u_row = frame->planes[1] + (size_t)(y / 2) * frame->strides[1];
+        const uint8_t *v_row = frame->planes[2] + (size_t)(y / 2) * frame->strides[2];
+        yuv_to_rgb(y_row[x], u_row[x / 2], v_row[x / 2], r, g, b);
+        break;
+    }
 
-        case OAVX_FOURCC_VIDEO_TYPE_YV12: {
-            const uint8_t* y_row = frame->planes[0] + (size_t)y * frame->strides[0];
-            const uint8_t* v_row = frame->planes[1] + (size_t)(y / 2) * frame->strides[1];
-            const uint8_t* u_row = frame->planes[2] + (size_t)(y / 2) * frame->strides[2];
-            yuv_to_rgb(y_row[x], u_row[x / 2], v_row[x / 2], r, g, b);
-            break;
-        }
+    case OAVX_FOURCC_VIDEO_TYPE_YV12: {
+        const uint8_t *y_row = frame->planes[0] + (size_t)y * frame->strides[0];
+        const uint8_t *v_row = frame->planes[1] + (size_t)(y / 2) * frame->strides[1];
+        const uint8_t *u_row = frame->planes[2] + (size_t)(y / 2) * frame->strides[2];
+        yuv_to_rgb(y_row[x], u_row[x / 2], v_row[x / 2], r, g, b);
+        break;
+    }
 
-        default:
-            *r = *g = *b = 0;
-            break;
+    default:
+        *r = *g = *b = 0;
+        break;
     }
 }
 
-static void print_usage(const char* prog) {
+static void print_usage(const char *prog) {
     printf("OpenAVX Standalone Terminal Player & TrueColor Video Monitor\n");
-    printf("Usage: %s [options]\n\n", prog);
+    printf("Usage: %s [options] [rtsp://... | http://.../onvif/device_service]\n\n", prog);
     printf("Options:\n");
-    printf("  -u, --url <addr>       Direct connect to source URL (e.g. 127.0.0.1:7960)\n");
+    printf("  -u, --url <addr>       Direct connect to source URL, rtsp:// URL, or http:// ONVIF XAddr\n");
     printf("  -s, --source <name>    Connect to discovered source by name\n");
+    printf("      --user <USER>      ONVIF username (for http:// ONVIF sources)\n");
+    printf("      --pass <PASS>      ONVIF password (for http:// ONVIF sources)\n");
+    printf("      --profile <IDX>    ONVIF profile index (default: 0)\n");
     printf("  -W, --width <cols>     Override render width in terminal columns (default: auto)\n");
     printf("  -H, --height <rows>    Override render height in terminal rows (default: auto)\n");
     printf("  -n, --frames <count>   Exit after rendering <count> frames (0 = loop forever)\n");
@@ -235,15 +236,20 @@ static void print_usage(const char* prog) {
     printf("Examples:\n");
     printf("  %s                               # Auto-discover and monitor first available source\n", prog);
     printf("  %s --url 127.0.0.1:7960          # Connect directly to local sender on port 7960\n", prog);
+    printf("  %s rtsp://admin:pass@192.168.1.50/stream1\n", prog);
+    printf("  %s http://192.168.1.50/onvif/device_service --user admin --pass pass\n", prog);
     printf("  %s --source \"STUDIO_CAM_1\"       # Connect to specific studio camera\n", prog);
     printf("  %s --url 127.0.0.1:7960 --frames 5 # Render 5 frames and exit cleanly\n", prog);
 }
 
-int openavx_cmd_monitor(int argc, char** argv) {
+int openavx_cmd_monitor(int argc, char **argv) {
     optind = 1;
     g_running = true;
-    char target_url[128] = "";
+    char target_url[512] = "";
     char target_name[128] = "";
+    char cam_user[128] = "";
+    char cam_pass[128] = "";
+    int cam_profile = 0;
     char audio_backend[32] = "auto";
     int user_width = 0;
     int user_height = 0;
@@ -253,40 +259,80 @@ int openavx_cmd_monitor(int argc, char** argv) {
     bool show_telemetry = false;
     bool quiet = false;
 
-    static struct option long_opts[] = {
-        {"url",       required_argument, 0, 'u'},
-        {"source",    required_argument, 0, 's'},
-        {"width",     required_argument, 0, 'W'},
-        {"height",    required_argument, 0, 'H'},
-        {"frames",    required_argument, 0, 'n'},
-        {"braille",   no_argument,       0, 'b'},
-        {"fps",       required_argument, 0, 'f'},
-        {"telemetry", no_argument,       0, 't'},
-        {"stats",     no_argument,       0, 't'},
-        {"audio",     required_argument, 0, 'a'},
-        {"no-audio",  no_argument,       0, 1001},
-        {"quiet",     no_argument,       0, 'q'},
-        {"help",      no_argument,       0, 'h'},
-        {0, 0, 0, 0}
-    };
+    static struct option long_opts[] = {{"url", required_argument, 0, 'u'},
+                                        {"source", required_argument, 0, 's'},
+                                        {"user", required_argument, 0, 1002},
+                                        {"pass", required_argument, 0, 1003},
+                                        {"profile", required_argument, 0, 1004},
+                                        {"width", required_argument, 0, 'W'},
+                                        {"height", required_argument, 0, 'H'},
+                                        {"frames", required_argument, 0, 'n'},
+                                        {"braille", no_argument, 0, 'b'},
+                                        {"fps", required_argument, 0, 'f'},
+                                        {"telemetry", no_argument, 0, 't'},
+                                        {"stats", no_argument, 0, 't'},
+                                        {"audio", required_argument, 0, 'a'},
+                                        {"no-audio", no_argument, 0, 1001},
+                                        {"quiet", no_argument, 0, 'q'},
+                                        {"help", no_argument, 0, 'h'},
+                                        {0, 0, 0, 0}};
 
     int opt;
     while ((opt = getopt_long(argc, argv, "u:s:W:H:n:bf:ta:qh", long_opts, NULL)) != -1) {
         switch (opt) {
-            case 'u': strncpy(target_url, optarg, sizeof(target_url) - 1); break;
-            case 's': strncpy(target_name, optarg, sizeof(target_name) - 1); break;
-            case 'W': user_width = atoi(optarg); break;
-            case 'H': user_height = atoi(optarg); break;
-            case 'n': max_frames = atoi(optarg); break;
-            case 'b': braille_mode = true; break;
-            case 'f': target_fps = atoi(optarg); if (target_fps <= 0) target_fps = 30; break;
-            case 't': show_telemetry = true; break;
-            case 'a': strncpy(audio_backend, optarg, sizeof(audio_backend) - 1); break;
-            case 1001: strncpy(audio_backend, "none", sizeof(audio_backend) - 1); break;
-            case 'q': quiet = true; break;
-            case 'h': print_usage(argv[0]); return 0;
-            default:  print_usage(argv[0]); return 1;
+        case 'u':
+            snprintf(target_url, sizeof(target_url), "%s", optarg);
+            break;
+        case 's':
+            snprintf(target_name, sizeof(target_name), "%s", optarg);
+            break;
+        case 1002:
+            snprintf(cam_user, sizeof(cam_user), "%s", optarg);
+            break;
+        case 1003:
+            snprintf(cam_pass, sizeof(cam_pass), "%s", optarg);
+            break;
+        case 1004:
+            cam_profile = atoi(optarg);
+            break;
+        case 'W':
+            user_width = atoi(optarg);
+            break;
+        case 'H':
+            user_height = atoi(optarg);
+            break;
+        case 'n':
+            max_frames = atoi(optarg);
+            break;
+        case 'b':
+            braille_mode = true;
+            break;
+        case 'f':
+            target_fps = atoi(optarg);
+            if (target_fps <= 0) target_fps = 30;
+            break;
+        case 't':
+            show_telemetry = true;
+            break;
+        case 'a':
+            snprintf(audio_backend, sizeof(audio_backend), "%s", optarg);
+            break;
+        case 1001:
+            snprintf(audio_backend, sizeof(audio_backend), "none");
+            break;
+        case 'q':
+            quiet = true;
+            break;
+        case 'h':
+            print_usage(argv[0]);
+            return 0;
+        default:
+            print_usage(argv[0]);
+            return 1;
         }
+    }
+    if (target_url[0] == '\0' && target_name[0] == '\0' && optind < argc) {
+        snprintf(target_url, sizeof(target_url), "%s", argv[optind]);
     }
 
     openavx_cli_set_quiet(quiet);
@@ -326,7 +372,8 @@ int openavx_cmd_monitor(int argc, char** argv) {
         size_t num_sources = oavx_discovery_get_sources(p_find, sources, 64);
 
         if (num_sources == 0) {
-            oavx_log_write(OAVX_LOG_ERROR, "monitor", "No active OpenAVX sources found (use --url <ip:port> to connect directly)");
+            oavx_log_write(OAVX_LOG_ERROR, "monitor",
+                           "No active OpenAVX sources found (use --url <ip:port> to connect directly)");
             oavx_discovery_destroy(p_find);
             oavx_context_destroy(ctx);
             return 1;
@@ -347,29 +394,72 @@ int openavx_cmd_monitor(int argc, char** argv) {
         oavx_discovery_destroy(p_find);
     }
 
-    /* Configure OpenAVX Stream Receiver */
-    oavx_stream_config_t recv_create = {
-        .name = target_name[0] ? target_name : "OPENAVX_MONITOR_TARGET",
-        .endpoint = target_url[0] ? target_url : NULL,
-        .direction = OAVX_DIR_RECEIVE,
-        .color_format = OAVX_COLOR_FORMAT_RGBX_RGBA, /* 32-bit RGB with alpha */
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .clock_sync = false
-    };
+    char rtsp_url[512] = "";
+    if (strncmp(target_url, "http://", 7) == 0) {
+        avx_onvif_media_info_t minfo;
+        oavx_log_write(OAVX_LOG_INFO, "monitor", "Resolving ONVIF stream URI from %s...", target_url);
+        if (avx_onvif_get_stream_uri(target_url, cam_user, cam_pass, cam_profile, &minfo, 3000) != 0) {
+            oavx_log_write(OAVX_LOG_ERROR, "monitor", "ONVIF GetStreamUri failed for %s", target_url);
+            oavx_context_destroy(ctx);
+            return 1;
+        }
+        snprintf(rtsp_url, sizeof(rtsp_url), "%s", minfo.rtsp_uri);
+    } else if (strncmp(target_url, "rtsp://", 7) == 0) {
+        snprintf(rtsp_url, sizeof(rtsp_url), "%s", target_url);
+    }
 
-    oavx_stream_t *p_recv = oavx_stream_open(ctx, &recv_create);
-    if (!p_recv) {
-        oavx_log_write(OAVX_LOG_ERROR, "monitor", "Failed to connect to OpenAVX source (%s)",
-                       target_url[0] ? target_url : target_name);
-        oavx_context_destroy(ctx);
-        return 1;
+    oavx_stream_t *p_recv = NULL;
+    avx_rtsp_t *rtsp_in = NULL;
+    avx_rtsp_demuxer_t *rtsp_demux = NULL;
+    avx_video_decoder_t *vdec = NULL;
+
+    if (rtsp_url[0] != '\0') {
+        rtsp_in = avx_rtsp_connect(rtsp_url, 3000);
+        if (!rtsp_in) {
+            oavx_log_write(OAVX_LOG_ERROR, "monitor", "Failed to connect RTSP stream (%s)", rtsp_url);
+            oavx_context_destroy(ctx);
+            return 1;
+        }
+        avx_rtsp_codec_e vcodec = avx_rtsp_get_codec(rtsp_in);
+        uint32_t vfourcc = OAVX_FOURCC_VIDEO_TYPE_H264;
+        if (vcodec == AVX_RTSP_CODEC_HEVC)
+            vfourcc = OAVX_FOURCC_VIDEO_TYPE_HEVC;
+        else if (vcodec == AVX_RTSP_CODEC_AV1)
+            vfourcc = OAVX_FOURCC_VIDEO_TYPE_AV01;
+
+        rtsp_demux = avx_rtsp_demuxer_create(vcodec);
+        avx_video_dec_cfg_t dcfg = {
+            .fourcc = vfourcc, .width = 0, .height = 0, .preferred_fourcc = OAVX_FOURCC_VIDEO_TYPE_RGBA};
+        vdec = avx_video_decoder_create(&dcfg);
+        if (!rtsp_demux || !vdec) {
+            oavx_log_write(OAVX_LOG_ERROR, "monitor", "Failed to initialize RTSP video decoder (fourcc=0x%x)", vfourcc);
+            if (vdec) avx_video_decoder_destroy(vdec);
+            if (rtsp_demux) avx_rtsp_demuxer_destroy(rtsp_demux);
+            avx_rtsp_close(rtsp_in);
+            oavx_context_destroy(ctx);
+            return 1;
+        }
+    } else {
+        /* Configure OpenAVX Stream Receiver */
+        oavx_stream_config_t recv_create = {.name = target_name[0] ? target_name : "OPENAVX_MONITOR_TARGET",
+                                            .endpoint = target_url[0] ? target_url : NULL,
+                                            .direction = OAVX_DIR_RECEIVE,
+                                            .color_format = OAVX_COLOR_FORMAT_RGBX_RGBA, /* 32-bit RGB with alpha */
+                                            .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                            .clock_sync = false};
+
+        p_recv = oavx_stream_open(ctx, &recv_create);
+        if (!p_recv) {
+            oavx_log_write(OAVX_LOG_ERROR, "monitor", "Failed to connect to OpenAVX source (%s)",
+                           target_url[0] ? target_url : target_name);
+            oavx_context_destroy(ctx);
+            return 1;
+        }
     }
 
     openavx_cli_header("monitor");
-    openavx_cli_kv("source", "%s%s%s%s",
-                   target_name[0] ? target_name : (target_url[0] ? target_url : "auto"),
-                   (target_name[0] && target_url[0]) ? " (" : "",
-                   (target_name[0] && target_url[0]) ? target_url : "",
+    openavx_cli_kv("source", "%s%s%s%s", target_name[0] ? target_name : (target_url[0] ? target_url : "auto"),
+                   (target_name[0] && target_url[0]) ? " (" : "", (target_name[0] && target_url[0]) ? target_url : "",
                    (target_name[0] && target_url[0]) ? ")" : "");
     openavx_cli_kv("fps", "%d", target_fps);
     openavx_cli_kv("audio", "%s", audio_backend);
@@ -391,14 +481,17 @@ int openavx_cmd_monitor(int argc, char** argv) {
     int render_w = user_width;
     int render_h = user_height;
 
-    avx_audio_output_t* audio_out = NULL;
+    avx_audio_output_t *audio_out = NULL;
 
     /* Frame buffer for atomic terminal writing */
     size_t out_buf_cap = 512 * 1024;
-    char* out_buf = (char*)malloc(out_buf_cap);
+    char *out_buf = (char *)malloc(out_buf_cap);
     if (!out_buf) {
         oavx_log_write(OAVX_LOG_ERROR, "monitor", "Out of memory allocating terminal frame buffer");
-        oavx_stream_close(p_recv);
+        if (vdec) avx_video_decoder_destroy(vdec);
+        if (rtsp_demux) avx_rtsp_demuxer_destroy(rtsp_demux);
+        if (rtsp_in) avx_rtsp_close(rtsp_in);
+        if (p_recv) oavx_stream_close(p_recv);
         oavx_context_destroy(ctx);
         return 1;
     }
@@ -421,18 +514,40 @@ int openavx_cmd_monitor(int argc, char** argv) {
         /* Ensure write buffer is large enough: ~45 bytes per cell + headers */
         size_t needed_buf = (size_t)render_w * render_h * 50 + 8192;
         if (needed_buf > out_buf_cap) {
-            char* nb = (char*)realloc(out_buf, needed_buf);
+            char *nb = (char *)realloc(out_buf, needed_buf);
             if (nb) {
                 out_buf = nb;
                 out_buf_cap = needed_buf;
             }
         }
 
-        oavx_video_frame_t vframe;
-        oavx_audio_frame_t aframe;
-        oavx_metadata_frame_t mframe;
+        oavx_video_frame_t vframe = {0};
+        oavx_audio_frame_t aframe = {0};
+        oavx_metadata_frame_t mframe = {0};
+        float rtsp_pcm_buf[4096];
 
-        oavx_frame_type_t ftype = oavx_stream_receive(p_recv, &vframe, &aframe, &mframe, 30);
+        oavx_frame_type_t ftype = OAVX_FRAME_TYPE_NONE;
+        if (rtsp_in) {
+            avx_rtsp_frame_t rvf;
+            avx_rtsp_audio_frame_t raf;
+            bool is_audio = false;
+            int rc = avx_rtsp_read_media(rtsp_in, rtsp_demux, &rvf, &raf, &is_audio, 30);
+            if (rc > 0) {
+                if (is_audio) {
+                    if (openavx_cli_decode_rtsp_audio(&raf, rtsp_pcm_buf, 4096, &aframe) == 0) {
+                        ftype = OAVX_FRAME_TYPE_AUDIO;
+                    }
+                } else {
+                    if (avx_video_decoder_decode(vdec, rvf.data, rvf.size, &vframe) == 0) {
+                        ftype = OAVX_FRAME_TYPE_VIDEO;
+                    }
+                }
+            } else if (rc < 0) {
+                break;
+            }
+        } else {
+            ftype = oavx_stream_receive(p_recv, &vframe, &aframe, &mframe, 30);
+        }
 
         if (ftype == OAVX_FRAME_TYPE_AUDIO) {
             audio_packets++;
@@ -440,7 +555,7 @@ int openavx_cmd_monitor(int argc, char** argv) {
             audio_sample_rate = aframe.sample_rate;
             audio_channels = aframe.channels;
 
-            const oavx_audio_frame_t* p_play_frame = &aframe;
+            const oavx_audio_frame_t *p_play_frame = &aframe;
             oavx_audio_frame_t downmixed_frame = {0};
             bool did_downmix = false;
 
@@ -461,10 +576,10 @@ int openavx_cmd_monitor(int argc, char** argv) {
             if (did_downmix) {
                 avx_audio_frame_free_data(&downmixed_frame);
             }
-            oavx_stream_release_audio(p_recv, &aframe);
+            if (p_recv) oavx_stream_release_audio(p_recv, &aframe);
             continue;
         } else if (ftype == OAVX_FRAME_TYPE_METADATA) {
-            oavx_stream_release_metadata(p_recv, &mframe);
+            if (p_recv) oavx_stream_release_metadata(p_recv, &mframe);
             continue;
         } else if (ftype != OAVX_FRAME_TYPE_VIDEO) {
             continue;
@@ -474,7 +589,7 @@ int openavx_cmd_monitor(int argc, char** argv) {
         int64_t now_ns = avx_time_ns();
         uint64_t elapsed_ns = (uint64_t)(now_ns - last_render_time_ns);
         if (elapsed_ns < frame_interval_ns && max_frames == 0) {
-            oavx_stream_release_video(p_recv, &vframe);
+            if (p_recv) oavx_stream_release_video(p_recv, &vframe);
             continue;
         }
         last_render_time_ns = now_ns;
@@ -484,44 +599,42 @@ int openavx_cmd_monitor(int argc, char** argv) {
         (void)last_timecode;
 
         /* Build ASCII / ANSI Render Buffer */
-        char* p = out_buf;
-        char* end = out_buf + out_buf_cap;
+        char *p = out_buf;
+        char *end = out_buf + out_buf_cap;
 
         /* Cursor Home */
         append_fmt(&p, end, "\033[H");
 
         /* FourCC ASCII string */
-        char fcc_str[5] = {
-            (char)(vframe.fourcc & 0xFF),
-            (char)((vframe.fourcc >> 8) & 0xFF),
-            (char)((vframe.fourcc >> 16) & 0xFF),
-            (char)((vframe.fourcc >> 24) & 0xFF),
-            '\0'
-        };
+        char fcc_str[5] = {(char)(vframe.fourcc & 0xFF), (char)((vframe.fourcc >> 8) & 0xFF),
+                           (char)((vframe.fourcc >> 16) & 0xFF), (char)((vframe.fourcc >> 24) & 0xFF), '\0'};
         for (int i = 0; i < 4; ++i) {
             if (fcc_str[i] < 32 || fcc_str[i] > 126) fcc_str[i] = '?';
         }
 
         /* Check for HDR metadata */
         avx_color_info_t cinfo;
-        const char* hdr_str = "";
+        const char *hdr_str = "";
         if (avx_hdr_frame_get_color_info(&vframe, &cinfo) && avx_hdr_is_hdr(&cinfo)) {
-            if (cinfo.transfer == AVX_COLOR_TRANSFER_BT2100_HLG) hdr_str = " | HDR: HLG (Rec.2020)";
-            else if (cinfo.transfer == AVX_COLOR_TRANSFER_BT2100_PQ) hdr_str = " | HDR: PQ (Rec.2020)";
+            if (cinfo.transfer == AVX_COLOR_TRANSFER_BT2100_HLG)
+                hdr_str = " | HDR: HLG (Rec.2020)";
+            else if (cinfo.transfer == AVX_COLOR_TRANSFER_BT2100_PQ)
+                hdr_str = " | HDR: PQ (Rec.2020)";
         }
 
         /* Header HUD */
+        const char *hud_src =
+            target_name[0] ? target_name : (rtsp_url[0] ? rtsp_url : (target_url[0] ? target_url : "OpenAVX"));
         append_fmt(&p, end,
-            "\033[1;37;44m [openavx Monitor] Source: %-18.18s | %ux%u @ %u/%u fps | FourCC: %s%s \033[0m\n",
-            recv_create.name, vframe.width, vframe.height,
-            vframe.framerate.num, vframe.framerate.den ? vframe.framerate.den : 1,
-            fcc_str, hdr_str);
+                   "\033[1;37;44m [openavx Monitor] Source: %-18.18s | %ux%u @ %u/%u fps | FourCC: %s%s \033[0m\n",
+                   hud_src, vframe.width, vframe.height, vframe.framerate.num,
+                   vframe.framerate.den ? vframe.framerate.den : 1, fcc_str, hdr_str);
 
         if (!frame_is_renderable(&vframe)) {
             append_fmt(&p, end,
-                "\033[33m [openavx Monitor] Undecoded/unsupported FourCC '%s' (%ux%u, stride=%zu) — "
-                "awaiting keyframe or runtime decoder \033[0m\n",
-                fcc_str, vframe.width, vframe.height, vframe.strides[0]);
+                       "\033[33m [openavx Monitor] Undecoded/unsupported FourCC '%s' (%ux%u, stride=%zu) — "
+                       "awaiting keyframe or runtime decoder \033[0m\n",
+                       fcc_str, vframe.width, vframe.height, vframe.strides[0]);
             for (int y = 1; y < render_h; ++y) {
                 append_fmt(&p, end, "\033[K\n");
             }
@@ -539,8 +652,7 @@ int openavx_cmd_monitor(int argc, char** argv) {
                     get_pixel_rgb(&vframe, src_x, y_bot, &rb, &gb, &bb);
 
                     /* Foreground = Top half, Background = Bottom half */
-                    append_fmt(&p, end, "\033[38;2;%u;%u;%um\033[48;2;%u;%u;%um▀",
-                               rt, gt, bt, rb, gb, bb);
+                    append_fmt(&p, end, "\033[38;2;%u;%u;%um\033[48;2;%u;%u;%um▀", rt, gt, bt, rb, gb, bb);
                 }
                 append_fmt(&p, end, "\033[0m\n");
             }
@@ -559,20 +671,20 @@ int openavx_cmd_monitor(int argc, char** argv) {
                             int py = ((by * 4 + dy) * (int)vframe.height) / (braille_h * 4);
                             uint8_t r, g, b;
                             get_pixel_rgb(&vframe, px, py, &r, &g, &b);
-                            avg_r += r; avg_g += g; avg_b += b;
+                            avg_r += r;
+                            avg_g += g;
+                            avg_b += b;
                             int luma = (66 * r + 129 * g + 25 * b + 128) >> 8;
                             if (luma > 90) {
                                 static const uint8_t dot_bits[4][2] = {
-                                    {0x01, 0x08},
-                                    {0x02, 0x10},
-                                    {0x04, 0x20},
-                                    {0x40, 0x80}
-                                };
+                                    {0x01, 0x08}, {0x02, 0x10}, {0x04, 0x20}, {0x40, 0x80}};
                                 dots |= dot_bits[dy][dx];
                             }
                         }
                     }
-                    avg_r /= 8; avg_g /= 8; avg_b /= 8;
+                    avg_r /= 8;
+                    avg_g /= 8;
+                    avg_b /= 8;
 
                     /* UTF-8 encode Braille pattern U+2800..U+28FF */
                     uint32_t cp = 0x2800 | dots;
@@ -597,21 +709,22 @@ int openavx_cmd_monitor(int argc, char** argv) {
 
         /* Footer status bar */
         oavx_telemetry_t telem = {0};
-        oavx_stream_get_telemetry(p_recv, &telem);
+        if (p_recv) oavx_stream_get_telemetry(p_recv, &telem);
 
         append_fmt(&p, end,
-            "\033[1;30;47m Frame: %-5d | %4.1f FPS | %5.1f Mbps | RTT: %4.1fms | Jitter: %4.2fms | Q: %uB | Audio: %s | [Ctrl+C to Exit] \033[0m",
-            frame_count, (double)telem.fps, (double)telem.bitrate_mbps,
-            (double)telem.kernel_rtt_ms, (double)telem.inter_frame_jitter_ms,
-            telem.socket_recv_q_bytes,
-            audio_out ? avx_audio_output_get_backend_name(audio_out) : (strcmp(audio_backend, "none") == 0 ? "Muted" : "Connecting..."));
+                   "\033[1;30;47m Frame: %-5d | %4.1f FPS | %5.1f Mbps | RTT: %4.1fms | Jitter: %4.2fms | Q: %uB | "
+                   "Audio: %s | [Ctrl+C to Exit] \033[0m",
+                   frame_count, (double)telem.fps, (double)telem.bitrate_mbps, (double)telem.kernel_rtt_ms,
+                   (double)telem.inter_frame_jitter_ms, telem.socket_recv_q_bytes,
+                   audio_out ? avx_audio_output_get_backend_name(audio_out)
+                             : (strcmp(audio_backend, "none") == 0 ? "Muted" : "Connecting..."));
 
         /* Single atomic terminal write */
         size_t to_write = (size_t)(p - out_buf);
         ssize_t written = write(STDOUT_FILENO, out_buf, to_write);
         (void)written;
 
-        oavx_stream_release_video(p_recv, &vframe);
+        if (p_recv) oavx_stream_release_video(p_recv, &vframe);
 
         if (max_frames > 0 && frame_count >= max_frames) {
             break;
@@ -619,7 +732,7 @@ int openavx_cmd_monitor(int argc, char** argv) {
     }
 
     /* Print stream stats JSON if requested */
-    if (show_telemetry) {
+    if (show_telemetry && p_recv) {
         oavx_telemetry_t final_telem = {0};
         if (oavx_stream_get_telemetry(p_recv, &final_telem)) {
             char json_buf[2048];
@@ -643,7 +756,10 @@ int openavx_cmd_monitor(int argc, char** argv) {
     }
 
     free(out_buf);
-    oavx_stream_close(p_recv);
+    if (vdec) avx_video_decoder_destroy(vdec);
+    if (rtsp_demux) avx_rtsp_demuxer_destroy(rtsp_demux);
+    if (rtsp_in) avx_rtsp_close(rtsp_in);
+    if (p_recv) oavx_stream_close(p_recv);
     oavx_context_destroy(ctx);
 
     return 0;

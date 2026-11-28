@@ -221,6 +221,7 @@ if(BUILD_TOOLS)
         tools/openavx_gateway.c
         tools/openavx_virtcam.c
         tools/openavx_tally.c
+        tools/openavx_onvif.c
     )
     set_target_properties(openavx_cli PROPERTIES
         OUTPUT_NAME "openavx"
@@ -254,6 +255,8 @@ if(BUILD_TOOLS)
             COMMAND ${CMAKE_COMMAND} -E create_symlink openavx "${CMAKE_CURRENT_BINARY_DIR}/bin/openavx_virtcam"
             COMMAND ${CMAKE_COMMAND} -E create_symlink openavx "${CMAKE_CURRENT_BINARY_DIR}/bin/openavx-tally"
             COMMAND ${CMAKE_COMMAND} -E create_symlink openavx "${CMAKE_CURRENT_BINARY_DIR}/bin/openavx_tally"
+            COMMAND ${CMAKE_COMMAND} -E create_symlink openavx "${CMAKE_CURRENT_BINARY_DIR}/bin/openavx-onvif"
+            COMMAND ${CMAKE_COMMAND} -E create_symlink openavx "${CMAKE_CURRENT_BINARY_DIR}/bin/openavx_onvif"
             DEPENDS openavx_cli
         )
     endif()

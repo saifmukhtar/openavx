@@ -19,17 +19,6 @@
 #include <time.h>
 #include <math.h>
 
-static ssize_t recv_all(avx_socket_t fd, void *buf, size_t len) {
-    size_t total = 0;
-    char *p = (char *)buf;
-    while (total < len) {
-        ssize_t r = recv(fd, p + total, (int)(len - total), 0);
-        if (r <= 0) return r;
-        total += (size_t)r;
-    }
-    return (ssize_t)total;
-}
-
 static ssize_t recv_all_e2ee(avx_recv_ctx_t *slot, void *buf, size_t len) {
     return avx_crypto_tcp_recv_all(&slot->e2ee_tcp, slot->tcp_conn_fd, buf, len, -1);
 }
