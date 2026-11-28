@@ -360,19 +360,20 @@ int openavx_cli_decode_rtsp_audio(const avx_rtsp_audio_frame_t *src, avx_audio_d
                                   size_t max_samples, oavx_audio_frame_t *out_af) {
     if (!src || !pcm_buf || !out_af || src->size == 0 || max_samples == 0) return -1;
 
-    if (src->codec == AVX_RTSP_AUDIO_OPUS) {
-        if (!opus_dec || !avx_audio_codec_has_opus()) return -1;
-        uint32_t sr = (src->sample_rate > 0) ? (uint32_t)src->sample_rate : 48000U;
-        uint16_t ch = (uint16_t)((src->channels > 0 && src->channels <= 2) ? src->channels : 2);
+    if (src->codec == AVX_RTSP_AUDIO_OPUS || src->codec == AVX_RTSP_AUDIO_AAC) {
+        bool is_aac = (src->codec == AVX_RTSP_AUDIO_AAC);
+        if (!opus_dec || (is_aac ? !avx_audio_codec_has_aac() : !avx_audio_codec_has_opus())) return -1;
+        uint32_t fourcc = is_aac ? OAVX_FOURCC_AUDIO_TYPE_AAC : OAVX_FOURCC_AUDIO_TYPE_OPUS;
+        uint32_t sr = (src->sample_rate > 0) ? (uint32_t)src->sample_rate : (is_aac ? 44100U : 48000U);
+        uint16_t ch = (uint16_t)((src->channels > 0 && src->channels <= 2) ? src->channels : (is_aac ? 1 : 2));
         if (!*opus_dec) {
-            *opus_dec = avx_audio_decoder_create((int)sr, (int)ch, OAVX_FOURCC_AUDIO_TYPE_OPUS);
+            *opus_dec = avx_audio_decoder_create((int)sr, (int)ch, fourcc);
             if (!*opus_dec) return -1;
         }
         size_t per_ch_max = max_samples / ch;
         if (per_ch_max == 0) return -1;
         float *planes[2] = {pcm_buf, (ch > 1) ? (pcm_buf + per_ch_max) : NULL};
-        int decoded = avx_audio_decoder_decode(*opus_dec, OAVX_FOURCC_AUDIO_TYPE_OPUS, src->data, src->size, planes,
-                                               (int)per_ch_max);
+        int decoded = avx_audio_decoder_decode(*opus_dec, fourcc, src->data, src->size, planes, (int)per_ch_max);
         if (decoded <= 0) return -1;
 
         memset(out_af, 0, sizeof(*out_af));
