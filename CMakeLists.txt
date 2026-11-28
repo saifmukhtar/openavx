@@ -135,6 +135,7 @@ set(OPENAVX_CORE_SOURCES
     src/avx_audio.c
     src/avx_audio_codec.c
     src/avx_rtsp.c
+    src/avx_onvif.c
     src/avx_web.c
     src/avx_hdr.c
     src/avx_utilities.c
@@ -339,6 +340,7 @@ if(BUILD_TESTING)
     target_link_libraries(openavx_stream_bench PRIVATE openavx Threads::Threads ${SYSTEM_LIBS})
     add_openavx_test(openavx_audio_test test/openavx_audio_test.c)
     add_openavx_test(openavx_rtsp_test test/openavx_rtsp_test.c)
+    add_openavx_test(openavx_onvif_test test/openavx_onvif_test.c)
     add_openavx_test(openavx_hdr_test test/openavx_hdr_test.c)
     add_openavx_test(openavx_framesync_util_test test/openavx_framesync_util_test.c)
     add_openavx_test(openavx_ptz_compat_test test/openavx_ptz_compat_test.c)
@@ -508,6 +510,7 @@ install(FILES
     include/avx_audio.h
     include/avx_audio_codec.h
     include/avx_rtsp.h
+    include/avx_onvif.h
     include/avx_hdr.h
     include/avx_config.h
     include/avx_fec.h

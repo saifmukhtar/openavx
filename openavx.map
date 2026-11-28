@@ -180,9 +180,11 @@
         avx_rtsp_is_keyframe;
         avx_rtsp_connect;
         avx_rtsp_get_codec;
+        avx_rtsp_get_audio_codec;
         avx_rtsp_close;
         avx_rtsp_send_keyframe_request;
         avx_rtsp_read_frame;
+        avx_rtsp_read_media;
         avx_base64_encode;
         avx_rtsp_rtp_packetize_nalu;
         avx_rtsp_server_create;
@@ -190,6 +192,13 @@
         avx_rtsp_server_get_client_count;
         avx_rtsp_server_get_port;
         avx_rtsp_server_feed_frame;
+        avx_onvif_discover;
+        avx_onvif_discover_to;
+        avx_onvif_get_stream_uri;
+        avx_onvif_ptz_continuous_move;
+        avx_onvif_ptz_absolute_move;
+        avx_onvif_ptz_stop;
+        avx_onvif_ptz_goto_preset;
         avx_tx_enable_rtsp_server;
         avx_tx_disable_rtsp_server;
         avx_tx_get_rtsp_port;
