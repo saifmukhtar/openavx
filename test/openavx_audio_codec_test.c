@@ -26,29 +26,32 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-#define ASSERT_TRUE(cond) do { \
-    if (!(cond)) { \
-        fprintf(stderr, "[FAIL] %s:%d: Assertion '%s' failed\n", __FILE__, __LINE__, #cond); \
-        exit(1); \
-    } \
-} while(0)
+#define ASSERT_TRUE(cond)                                                                                              \
+    do {                                                                                                               \
+        if (!(cond)) {                                                                                                 \
+            fprintf(stderr, "[FAIL] %s:%d: Assertion '%s' failed\n", __FILE__, __LINE__, #cond);                       \
+            exit(1);                                                                                                   \
+        }                                                                                                              \
+    } while (0)
 
-#define ASSERT_EQ(a, b) do { \
-    if ((a) != (b)) { \
-        fprintf(stderr, "[FAIL] %s:%d: Assertion '%s == %s' failed (%ld != %ld)\n", \
-                __FILE__, __LINE__, #a, #b, (long)(a), (long)(b)); \
-        exit(1); \
-    } \
-} while(0)
+#define ASSERT_EQ(a, b)                                                                                                \
+    do {                                                                                                               \
+        if ((a) != (b)) {                                                                                              \
+            fprintf(stderr, "[FAIL] %s:%d: Assertion '%s == %s' failed (%ld != %ld)\n", __FILE__, __LINE__, #a, #b,    \
+                    (long)(a), (long)(b));                                                                             \
+            exit(1);                                                                                                   \
+        }                                                                                                              \
+    } while (0)
 
-#define ASSERT_NEAR(a, b, eps) do { \
-    float _diff = fabsf((float)(a) - (float)(b)); \
-    if (_diff > (eps)) { \
-        fprintf(stderr, "[FAIL] %s:%d: Assertion '%s' =~ '%s' failed (diff=%f, eps=%f, a=%f, b=%f)\n", \
-                __FILE__, __LINE__, #a, #b, _diff, (float)(eps), (float)(a), (float)(b)); \
-        exit(1); \
-    } \
-} while(0)
+#define ASSERT_NEAR(a, b, eps)                                                                                         \
+    do {                                                                                                               \
+        float _diff = fabsf((float)(a) - (float)(b));                                                                  \
+        if (_diff > (eps)) {                                                                                           \
+            fprintf(stderr, "[FAIL] %s:%d: Assertion '%s' =~ '%s' failed (diff=%f, eps=%f, a=%f, b=%f)\n", __FILE__,   \
+                    __LINE__, #a, #b, _diff, (float)(eps), (float)(a), (float)(b));                                    \
+            exit(1);                                                                                                   \
+        }                                                                                                              \
+    } while (0)
 
 /* Helper: Generate planar sine wave */
 static void generate_sine_wave(float *plane, int samples, int sample_rate, float freq, float amplitude) {
@@ -64,7 +67,7 @@ static void generate_sine_wave(float *plane, int samples, int sample_rate, float
 static void test_adpcm_roundtrip(void) {
     printf("[*] 1. Testing Pure C99 IMA ADPCM Multi-Channel Roundtrip...\n");
 
-    const int channel_configs[] = { 1, 2, 4, 6, 8, 16, 32 };
+    const int channel_configs[] = {1, 2, 4, 6, 8, 16, 32};
     const int num_configs = sizeof(channel_configs) / sizeof(channel_configs[0]);
     const int samples = 960;
     const int sample_rate = 48000;
@@ -76,8 +79,8 @@ static void test_adpcm_roundtrip(void) {
         float *in_planes[32];
         float *out_planes[32];
         for (int c = 0; c < channels; ++c) {
-            in_planes[c] = (float*)malloc(samples * sizeof(float));
-            out_planes[c] = (float*)malloc(samples * sizeof(float));
+            in_planes[c] = (float *)malloc(samples * sizeof(float));
+            out_planes[c] = (float *)malloc(samples * sizeof(float));
             float freq = 220.0f * (float)(c + 1);
             generate_sine_wave(in_planes[c], samples, sample_rate, freq, 0.8f);
             memset(out_planes[c], 0, samples * sizeof(float));
@@ -85,8 +88,8 @@ static void test_adpcm_roundtrip(void) {
 
         /* Encode planar float to ADPCM */
         uint8_t adpcm_buf[65536];
-        size_t encoded_bytes = avx_adpcm_encode_planar_float(
-            (const float* const*)in_planes, channels, samples, adpcm_buf, sizeof(adpcm_buf));
+        size_t encoded_bytes = avx_adpcm_encode_planar_float((const float *const *)in_planes, channels, samples,
+                                                             adpcm_buf, sizeof(adpcm_buf));
 
         ASSERT_TRUE(encoded_bytes > 0);
         /* Expected size: 8-byte global header + per-channel (4-byte header + (samples - 1)/2 nibbles) */
@@ -94,8 +97,7 @@ static void test_adpcm_roundtrip(void) {
         ASSERT_EQ(encoded_bytes, expected_size);
 
         /* Decode ADPCM back to planar float */
-        int decoded_samples = avx_adpcm_decode_to_planar_float(
-            adpcm_buf, encoded_bytes, channels, out_planes, samples);
+        int decoded_samples = avx_adpcm_decode_to_planar_float(adpcm_buf, encoded_bytes, channels, out_planes, samples);
 
         ASSERT_EQ(decoded_samples, samples);
 
@@ -127,9 +129,10 @@ static void test_opus_multistream(void) {
     printf("[*] 2. Testing Opus Multi-Stream Dynamic Codec (or ADPCM Fallback)...\n");
 
     bool has_opus = avx_audio_codec_has_opus();
-    printf("    -> Host libopus runtime status: %s\n", has_opus ? "LOADED DYNAMICALLY (dlopen)" : "ABSENT (will test ADPCM fallback)");
+    printf("    -> Host libopus runtime status: %s\n",
+           has_opus ? "LOADED DYNAMICALLY (dlopen)" : "ABSENT (will test ADPCM fallback)");
 
-    const int channel_configs[] = { 1, 2, 4, 6, 8 };
+    const int channel_configs[] = {1, 2, 4, 6, 8};
     const int num_configs = sizeof(channel_configs) / sizeof(channel_configs[0]);
     const int samples = 960;
     const int sample_rate = 48000;
@@ -138,8 +141,7 @@ static void test_opus_multistream(void) {
         int channels = channel_configs[c_idx];
         printf("    -> Testing encoder/decoder with %d channel(s)...\n", channels);
 
-        avx_audio_encoder_t *enc = avx_audio_encoder_create(
-            sample_rate, channels, AVX_AUDIO_CODEC_OPUS, 0);
+        avx_audio_encoder_t *enc = avx_audio_encoder_create(sample_rate, channels, AVX_AUDIO_CODEC_OPUS, 0);
         ASSERT_TRUE(enc != NULL);
 
         if (has_opus) {
@@ -157,15 +159,15 @@ static void test_opus_multistream(void) {
         float *in_planes[8];
         float *out_planes[8];
         for (int c = 0; c < channels; ++c) {
-            in_planes[c] = (float*)malloc(samples * sizeof(float));
-            out_planes[c] = (float*)malloc(samples * sizeof(float));
+            in_planes[c] = (float *)malloc(samples * sizeof(float));
+            out_planes[c] = (float *)malloc(samples * sizeof(float));
             float freq = 300.0f + (float)c * 150.0f;
             generate_sine_wave(in_planes[c], samples, sample_rate, freq, 0.7f);
             memset(out_planes[c], 0, samples * sizeof(float));
         }
 
         /* Feed 960 samples into encoder */
-        bool fed = avx_audio_encoder_feed(enc, (const float* const*)in_planes, samples, 1000000000LL);
+        bool fed = avx_audio_encoder_feed(enc, (const float *const *)in_planes, samples, 1000000000LL);
         ASSERT_TRUE(fed);
 
         uint8_t pkt[65536];
@@ -213,13 +215,12 @@ static void test_accumulator_and_flush(void) {
     const int sample_rate = 48000;
     const int feed_frames = 800; /* Typical 48 kHz audio per frame at 60 fps */
 
-    avx_audio_encoder_t *enc = avx_audio_encoder_create(
-        sample_rate, channels, AVX_AUDIO_CODEC_OPUS, 128);
+    avx_audio_encoder_t *enc = avx_audio_encoder_create(sample_rate, channels, AVX_AUDIO_CODEC_OPUS, 128);
     ASSERT_TRUE(enc != NULL);
 
     float *in_planes[2];
-    in_planes[0] = (float*)malloc(feed_frames * sizeof(float));
-    in_planes[1] = (float*)malloc(feed_frames * sizeof(float));
+    in_planes[0] = (float *)malloc(feed_frames * sizeof(float));
+    in_planes[1] = (float *)malloc(feed_frames * sizeof(float));
     generate_sine_wave(in_planes[0], feed_frames, sample_rate, 440.0f, 0.8f);
     generate_sine_wave(in_planes[1], feed_frames, sample_rate, 880.0f, 0.8f);
 
@@ -233,14 +234,14 @@ static void test_accumulator_and_flush(void) {
 
     if (is_opus) {
         /* Feed 1: 800 samples in accumulator (Opus needs 960). Pull should return false! */
-        bool fed1 = avx_audio_encoder_feed(enc, (const float* const*)in_planes, feed_frames, 1000LL);
+        bool fed1 = avx_audio_encoder_feed(enc, (const float *const *)in_planes, feed_frames, 1000LL);
         ASSERT_TRUE(fed1);
         bool pulled1 = avx_audio_encoder_pull(enc, pkt, sizeof(pkt), &pkt_size, &out_samples, &out_pts, &out_fourcc);
         ASSERT_TRUE(!pulled1);
         printf("    [+] Feed 1 (800 samples): Correctly buffered, pull deferred\n");
 
         /* Feed 2: 800 samples (total 1600 samples). Pull should return 960 samples! Remaining 640. */
-        bool fed2 = avx_audio_encoder_feed(enc, (const float* const*)in_planes, feed_frames, 2000LL);
+        bool fed2 = avx_audio_encoder_feed(enc, (const float *const *)in_planes, feed_frames, 2000LL);
         ASSERT_TRUE(fed2);
         bool pulled2 = avx_audio_encoder_pull(enc, pkt, sizeof(pkt), &pkt_size, &out_samples, &out_pts, &out_fourcc);
         ASSERT_TRUE(pulled2);
@@ -248,7 +249,8 @@ static void test_accumulator_and_flush(void) {
         printf("    [+] Feed 2 (800 samples, total 1600): Pulled 960 samples successfully\n");
 
         /* Second pull without feeding should return false because only 640 remain (< 960) */
-        bool pulled2_sub = avx_audio_encoder_pull(enc, pkt, sizeof(pkt), &pkt_size, &out_samples, &out_pts, &out_fourcc);
+        bool pulled2_sub =
+            avx_audio_encoder_pull(enc, pkt, sizeof(pkt), &pkt_size, &out_samples, &out_pts, &out_fourcc);
         ASSERT_TRUE(!pulled2_sub);
 
         /* Flush: Should encode the remaining samples (zero-padded to 960 for Opus RFC 6716 boundary) */
@@ -258,7 +260,7 @@ static void test_accumulator_and_flush(void) {
         printf("    [+] Flush: Flushed remaining samples cleanly (out_samples=%d)\n", out_samples);
     } else {
         /* ADPCM fallback encodes arbitrary accumulated sample counts immediately without 960-sample framing */
-        bool fed1 = avx_audio_encoder_feed(enc, (const float* const*)in_planes, feed_frames, 1000LL);
+        bool fed1 = avx_audio_encoder_feed(enc, (const float *const *)in_planes, feed_frames, 1000LL);
         ASSERT_TRUE(fed1);
         bool pulled1 = avx_audio_encoder_pull(enc, pkt, sizeof(pkt), &pkt_size, &out_samples, &out_pts, &out_fourcc);
         ASSERT_TRUE(pulled1);
@@ -267,7 +269,7 @@ static void test_accumulator_and_flush(void) {
         ASSERT_TRUE(!avx_audio_encoder_pull(enc, pkt, sizeof(pkt), &pkt_size, &out_samples, &out_pts, &out_fourcc));
         printf("    [+] ADPCM Feed 1 (800 samples): Pulled immediately cleanly\n");
 
-        bool fed2 = avx_audio_encoder_feed(enc, (const float* const*)in_planes, 640, 2000LL);
+        bool fed2 = avx_audio_encoder_feed(enc, (const float *const *)in_planes, 640, 2000LL);
         ASSERT_TRUE(fed2);
         bool flushed = avx_audio_encoder_flush(enc, pkt, sizeof(pkt), &pkt_size, &out_samples, &out_pts, &out_fourcc);
         ASSERT_TRUE(flushed);
@@ -297,26 +299,23 @@ static void test_stream_compressed_loopback(void) {
     ASSERT_TRUE(ctx != NULL);
 
     oavx_stream_config_t tx_cfg = {
-        .name = "OAVX_COMP_AUDIO_STREAM",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = false,
-        .groups = "Public"
-    };
+        .name = "OAVX_COMP_AUDIO_STREAM", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false, .groups = "Public"};
     oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
     ASSERT_TRUE(tx != NULL);
+
+    const oavx_endpoint_t *ep = oavx_stream_get_endpoint(tx);
+    ASSERT_TRUE(ep != NULL && ep->address != NULL);
 
     /* Enable Manual Audio Compression with 192 kbps target */
     oavx_status_t st = oavx_stream_set_audio_compression(tx, OAVX_AUDIO_COMPRESSION_MANUAL, 192);
     ASSERT_EQ(st, OAVX_SUCCESS);
 
-    oavx_stream_config_t rx_cfg = {
-        .name = "OAVX_COMP_AUDIO_STREAM",
-        .endpoint = "127.0.0.1:7960",
-        .direction = OAVX_DIR_RECEIVE,
-        .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .groups = "Public"
-    };
+    oavx_stream_config_t rx_cfg = {.name = "OAVX_COMP_AUDIO_STREAM",
+                                   .endpoint = ep->address,
+                                   .direction = OAVX_DIR_RECEIVE,
+                                   .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
+                                   .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                   .groups = "Public"};
     oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
     ASSERT_TRUE(rx != NULL);
 
@@ -330,7 +329,7 @@ static void test_stream_compressed_loopback(void) {
 
     float *tx_planes[6];
     for (int c = 0; c < channels; ++c) {
-        tx_planes[c] = (float*)malloc(frames * sizeof(float));
+        tx_planes[c] = (float *)malloc(frames * sizeof(float));
         generate_sine_wave(tx_planes[c], frames, sample_rate, 440.0f + (float)c * 100.0f, 0.7f);
     }
 
@@ -407,7 +406,7 @@ static void test_adpcm_fuzz_bounds(void) {
     corrupt_hdr[7] = 0xFF; /* 255 in MSB: previously caused UBSan signed shift overflow */
 
     float p0[100], p1[100];
-    float* out_planes[2] = { p0, p1 };
+    float *out_planes[2] = {p0, p1};
 
     int ret = avx_adpcm_decode_to_planar_float(corrupt_hdr, sizeof(corrupt_hdr), 2, out_planes, 100);
     ASSERT_EQ(ret, -1);
@@ -446,25 +445,19 @@ static void test_multichannel_transport_16ch_32ch(void) {
     printf("    -> Part A: 16-Channel SDI Broadcast Stream over TCP...\n");
     {
         oavx_stream_config_t tx_cfg = {
-            .name = "OAVX_16CH_SDI_FEED",
-            .direction = OAVX_DIR_TRANSMIT,
-            .clock_sync = false,
-            .groups = "Public"
-        };
+            .name = "OAVX_16CH_SDI_FEED", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false, .groups = "Public"};
         oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
         ASSERT_TRUE(tx != NULL);
 
         const oavx_endpoint_t *ep = oavx_stream_get_endpoint(tx);
         ASSERT_TRUE(ep != NULL && ep->address != NULL);
 
-        oavx_stream_config_t rx_cfg = {
-            .name = "OAVX_16CH_SDI_RECV",
-            .endpoint = ep->address,
-            .direction = OAVX_DIR_RECEIVE,
-            .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
-            .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-            .groups = "Public"
-        };
+        oavx_stream_config_t rx_cfg = {.name = "OAVX_16CH_SDI_RECV",
+                                       .endpoint = ep->address,
+                                       .direction = OAVX_DIR_RECEIVE,
+                                       .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
+                                       .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                       .groups = "Public"};
         oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
         ASSERT_TRUE(rx != NULL);
 
@@ -476,7 +469,7 @@ static void test_multichannel_transport_16ch_32ch(void) {
 
         float *tx_planes[16];
         for (int c = 0; c < channels; ++c) {
-            tx_planes[c] = (float*)malloc(frames * sizeof(float));
+            tx_planes[c] = (float *)malloc(frames * sizeof(float));
             generate_sine_wave(tx_planes[c], frames, sample_rate, 100.0f * (float)(c + 1), 0.75f);
         }
 
@@ -510,7 +503,7 @@ static void test_multichannel_transport_16ch_32ch(void) {
         /* Verify bit-exact fidelity across all 16 channels */
         for (int c = 0; c < channels; ++c) {
             ASSERT_TRUE(a_recv.planes[c] != NULL);
-            const float *rx_plane = (const float*)a_recv.planes[c];
+            const float *rx_plane = (const float *)a_recv.planes[c];
             for (int s = 0; s < frames; ++s) {
                 ASSERT_NEAR(rx_plane[s], tx_planes[c][s], 1e-6f);
             }
@@ -520,7 +513,8 @@ static void test_multichannel_transport_16ch_32ch(void) {
         }
 
         oavx_stream_release_audio(rx, &a_recv);
-        for (int c = 0; c < channels; ++c) free(tx_planes[c]);
+        for (int c = 0; c < channels; ++c)
+            free(tx_planes[c]);
 
         oavx_stream_close(rx);
         oavx_stream_close(tx);
@@ -533,25 +527,19 @@ static void test_multichannel_transport_16ch_32ch(void) {
     printf("    -> Part B: 32-Channel Pro-Audio Matrix Stream over TCP...\n");
     {
         oavx_stream_config_t tx_cfg = {
-            .name = "OAVX_32CH_DAW_FEED",
-            .direction = OAVX_DIR_TRANSMIT,
-            .clock_sync = false,
-            .groups = "Public"
-        };
+            .name = "OAVX_32CH_DAW_FEED", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false, .groups = "Public"};
         oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
         ASSERT_TRUE(tx != NULL);
 
         const oavx_endpoint_t *ep = oavx_stream_get_endpoint(tx);
         ASSERT_TRUE(ep != NULL && ep->address != NULL);
 
-        oavx_stream_config_t rx_cfg = {
-            .name = "OAVX_32CH_DAW_RECV",
-            .endpoint = ep->address,
-            .direction = OAVX_DIR_RECEIVE,
-            .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
-            .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-            .groups = "Public"
-        };
+        oavx_stream_config_t rx_cfg = {.name = "OAVX_32CH_DAW_RECV",
+                                       .endpoint = ep->address,
+                                       .direction = OAVX_DIR_RECEIVE,
+                                       .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
+                                       .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                       .groups = "Public"};
         oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
         ASSERT_TRUE(rx != NULL);
 
@@ -563,7 +551,7 @@ static void test_multichannel_transport_16ch_32ch(void) {
 
         float *tx_planes[32];
         for (int c = 0; c < channels; ++c) {
-            tx_planes[c] = (float*)malloc(frames * sizeof(float));
+            tx_planes[c] = (float *)malloc(frames * sizeof(float));
             generate_sine_wave(tx_planes[c], frames, sample_rate, 50.0f * (float)(c + 1), 0.70f);
         }
 
@@ -597,14 +585,15 @@ static void test_multichannel_transport_16ch_32ch(void) {
         /* Verify bit-exact fidelity across all 32 channels */
         for (int c = 0; c < channels; ++c) {
             ASSERT_TRUE(a_recv.planes[c] != NULL);
-            const float *rx_plane = (const float*)a_recv.planes[c];
+            const float *rx_plane = (const float *)a_recv.planes[c];
             for (int s = 0; s < frames; ++s) {
                 ASSERT_NEAR(rx_plane[s], tx_planes[c][s], 1e-6f);
             }
         }
 
         oavx_stream_release_audio(rx, &a_recv);
-        for (int c = 0; c < channels; ++c) free(tx_planes[c]);
+        for (int c = 0; c < channels; ++c)
+            free(tx_planes[c]);
 
         oavx_stream_close(rx);
         oavx_stream_close(tx);
@@ -616,28 +605,24 @@ static void test_multichannel_transport_16ch_32ch(void) {
     /* --------------------------------------------------------------------- */
     printf("    -> Part C: 16-Channel SDI Broadcast Stream over RUDP...\n");
     {
-        oavx_stream_config_t tx_cfg = {
-            .name = "OAVX_16CH_RUDP_FEED",
-            .direction = OAVX_DIR_TRANSMIT,
-            .transport = OAVX_TRANSPORT_RUDP,
-            .clock_sync = false,
-            .groups = "Public"
-        };
+        oavx_stream_config_t tx_cfg = {.name = "OAVX_16CH_RUDP_FEED",
+                                       .direction = OAVX_DIR_TRANSMIT,
+                                       .transport = OAVX_TRANSPORT_RUDP,
+                                       .clock_sync = false,
+                                       .groups = "Public"};
         oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
         ASSERT_TRUE(tx != NULL);
 
         const oavx_endpoint_t *ep = oavx_stream_get_endpoint(tx);
         ASSERT_TRUE(ep != NULL && ep->address != NULL);
 
-        oavx_stream_config_t rx_cfg = {
-            .name = "OAVX_16CH_RUDP_RECV",
-            .endpoint = ep->address,
-            .direction = OAVX_DIR_RECEIVE,
-            .transport = OAVX_TRANSPORT_RUDP,
-            .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
-            .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-            .groups = "Public"
-        };
+        oavx_stream_config_t rx_cfg = {.name = "OAVX_16CH_RUDP_RECV",
+                                       .endpoint = ep->address,
+                                       .direction = OAVX_DIR_RECEIVE,
+                                       .transport = OAVX_TRANSPORT_RUDP,
+                                       .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
+                                       .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                       .groups = "Public"};
         oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
         ASSERT_TRUE(rx != NULL);
 
@@ -649,7 +634,7 @@ static void test_multichannel_transport_16ch_32ch(void) {
 
         float *tx_planes[16];
         for (int c = 0; c < channels; ++c) {
-            tx_planes[c] = (float*)malloc(frames * sizeof(float));
+            tx_planes[c] = (float *)malloc(frames * sizeof(float));
             generate_sine_wave(tx_planes[c], frames, sample_rate, 120.0f * (float)(c + 1), 0.70f);
         }
 
@@ -682,14 +667,15 @@ static void test_multichannel_transport_16ch_32ch(void) {
 
         for (int c = 0; c < channels; ++c) {
             ASSERT_TRUE(a_recv.planes[c] != NULL);
-            const float *rx_plane = (const float*)a_recv.planes[c];
+            const float *rx_plane = (const float *)a_recv.planes[c];
             for (int s = 0; s < frames; ++s) {
                 ASSERT_NEAR(rx_plane[s], tx_planes[c][s], 1e-6f);
             }
         }
 
         oavx_stream_release_audio(rx, &a_recv);
-        for (int c = 0; c < channels; ++c) free(tx_planes[c]);
+        for (int c = 0; c < channels; ++c)
+            free(tx_planes[c]);
 
         oavx_stream_close(rx);
         oavx_stream_close(tx);
@@ -701,28 +687,24 @@ static void test_multichannel_transport_16ch_32ch(void) {
     /* --------------------------------------------------------------------- */
     printf("    -> Part D: 32-Channel Pro-Audio Matrix Stream over RUDP...\n");
     {
-        oavx_stream_config_t tx_cfg = {
-            .name = "OAVX_32CH_RUDP_FEED",
-            .direction = OAVX_DIR_TRANSMIT,
-            .transport = OAVX_TRANSPORT_RUDP,
-            .clock_sync = false,
-            .groups = "Public"
-        };
+        oavx_stream_config_t tx_cfg = {.name = "OAVX_32CH_RUDP_FEED",
+                                       .direction = OAVX_DIR_TRANSMIT,
+                                       .transport = OAVX_TRANSPORT_RUDP,
+                                       .clock_sync = false,
+                                       .groups = "Public"};
         oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
         ASSERT_TRUE(tx != NULL);
 
         const oavx_endpoint_t *ep = oavx_stream_get_endpoint(tx);
         ASSERT_TRUE(ep != NULL && ep->address != NULL);
 
-        oavx_stream_config_t rx_cfg = {
-            .name = "OAVX_32CH_RUDP_RECV",
-            .endpoint = ep->address,
-            .direction = OAVX_DIR_RECEIVE,
-            .transport = OAVX_TRANSPORT_RUDP,
-            .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
-            .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-            .groups = "Public"
-        };
+        oavx_stream_config_t rx_cfg = {.name = "OAVX_32CH_RUDP_RECV",
+                                       .endpoint = ep->address,
+                                       .direction = OAVX_DIR_RECEIVE,
+                                       .transport = OAVX_TRANSPORT_RUDP,
+                                       .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
+                                       .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                       .groups = "Public"};
         oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
         ASSERT_TRUE(rx != NULL);
 
@@ -734,7 +716,7 @@ static void test_multichannel_transport_16ch_32ch(void) {
 
         float *tx_planes[32];
         for (int c = 0; c < channels; ++c) {
-            tx_planes[c] = (float*)malloc(frames * sizeof(float));
+            tx_planes[c] = (float *)malloc(frames * sizeof(float));
             generate_sine_wave(tx_planes[c], frames, sample_rate, 60.0f * (float)(c + 1), 0.65f);
         }
 
@@ -768,14 +750,15 @@ static void test_multichannel_transport_16ch_32ch(void) {
         /* Verify bit-exact fidelity across all 32 channels */
         for (int c = 0; c < channels; ++c) {
             ASSERT_TRUE(a_recv.planes[c] != NULL);
-            const float *rx_plane = (const float*)a_recv.planes[c];
+            const float *rx_plane = (const float *)a_recv.planes[c];
             for (int s = 0; s < frames; ++s) {
                 ASSERT_NEAR(rx_plane[s], tx_planes[c][s], 1e-6f);
             }
         }
 
         oavx_stream_release_audio(rx, &a_recv);
-        for (int c = 0; c < channels; ++c) free(tx_planes[c]);
+        for (int c = 0; c < channels; ++c)
+            free(tx_planes[c]);
 
         oavx_stream_close(rx);
         oavx_stream_close(tx);

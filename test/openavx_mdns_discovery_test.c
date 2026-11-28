@@ -17,7 +17,7 @@
 #include "openavx.h"
 
 /* Internal prototype for broadcasting mDNS packet */
-extern int avx_mdns_broadcast_source(const char* name, uint16_t port);
+extern int avx_mdns_broadcast_source(const char *name, uint16_t port);
 
 int main(void) {
     printf("\n=== OpenAVX Passive mDNS Discovery Tests ===\n\n");
@@ -37,22 +37,22 @@ int main(void) {
     size_t count = oavx_discovery_get_sources(p_find, sources, 32);
     printf("    [+] Initial sources count: %zu\n", count);
 
-    /* 3. Simulate an external LAN camera broadcasting mDNS announcement */
-    printf("[*] 3. Broadcasting external mDNS announcement: \"STUDIO_CAMERA_1\" on port 7965...\n");
-    int b_res = avx_mdns_broadcast_source("STUDIO_CAMERA_1", 7965);
-    assert(b_res == 0);
+    /* 3. Give the background mDNS listener thread a moment to bind & join 224.0.0.251 */
+    usleep(50000);
 
-    /* Also broadcast a second camera */
-    printf("[*] 4. Broadcasting second external mDNS announcement: \"ROBOTIC_PTZ_1\" on port 7968...\n");
-    b_res = avx_mdns_broadcast_source("ROBOTIC_PTZ_1", 7968);
-    assert(b_res == 0);
-
-    /* 5. Wait for sources via mDNS listener */
-    printf("[*] 5. Waiting for mDNS listener to capture multicast responses...\n");
-    bool found = oavx_discovery_wait(p_find, 1500);
-    assert(found);
-
-    count = oavx_discovery_get_sources(p_find, sources, 32);
+    /* 4. Simulate external LAN cameras broadcasting mDNS announcements and wait until both arrive */
+    printf(
+        "[*] 3. Broadcasting external mDNS announcements: \"STUDIO_CAMERA_1\" (7965) & \"ROBOTIC_PTZ_1\" (7968)...\n");
+    for (int attempt = 0; attempt < 20; ++attempt) {
+        if (attempt % 5 == 0) {
+            int b1 = avx_mdns_broadcast_source("STUDIO_CAMERA_1", 7965);
+            int b2 = avx_mdns_broadcast_source("ROBOTIC_PTZ_1", 7968);
+            assert(b1 == 0 && b2 == 0);
+        }
+        oavx_discovery_wait(p_find, 150);
+        count = oavx_discovery_get_sources(p_find, sources, 32);
+        if (count >= 2) break;
+    }
     assert(count >= 2);
 
     printf("    [+] Discovered %zu mDNS source(s) over LAN multicast:\n", count);
