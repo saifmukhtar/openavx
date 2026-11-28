@@ -20,7 +20,7 @@
 #include <math.h>
 
 static ssize_t recv_all_e2ee(avx_recv_ctx_t *slot, void *buf, size_t len) {
-    return avx_crypto_tcp_recv_all(&slot->e2ee_tcp, slot->tcp_conn_fd, buf, len, -1);
+    return avx_crypto_tcp_recv_all(&slot->e2ee_tcp, slot->tcp_conn_fd, buf, len, 5000);
 }
 
 static bool avx_parse_url_host_port(const char *url, uint16_t default_port, char *host_out, size_t host_out_size,
@@ -1409,8 +1409,8 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
                                         slot->metadata_buf_size = mhdr.payload_len + 1;
                                     }
                                 }
-                                if (slot->metadata_buf && recv_all_e2ee(slot, slot->metadata_buf,
-                                                                   mhdr.payload_len) == (ssize_t)mhdr.payload_len) {
+                                if (slot->metadata_buf && recv_all_e2ee(slot, slot->metadata_buf, mhdr.payload_len) ==
+                                                              (ssize_t)mhdr.payload_len) {
                                     slot->metadata_buf[mhdr.payload_len] = '\0';
                                     avx_rx_parse_tally_metadata_locked(slot, slot->metadata_buf);
                                     if (metadata) {

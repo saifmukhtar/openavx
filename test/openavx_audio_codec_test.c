@@ -770,6 +770,7 @@ static void test_multichannel_transport_16ch_32ch(void) {
 }
 
 int main(void) {
+    setvbuf(stdout, NULL, _IONBF, 0);
     printf("=== OpenAVX Audio Codec Tests ===\n\n");
 
     test_adpcm_roundtrip();
