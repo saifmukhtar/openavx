@@ -179,6 +179,7 @@
         avx_rtsp_parse_sequence_header_av1;
         avx_rtsp_is_keyframe;
         avx_rtsp_connect;
+        avx_rtsp_get_codec;
         avx_rtsp_close;
         avx_rtsp_send_keyframe_request;
         avx_rtsp_read_frame;

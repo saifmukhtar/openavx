@@ -176,6 +176,7 @@ OPENAVX_API bool avx_rtsp_is_keyframe(avx_rtsp_codec_e codec, const uint8_t* nal
  * Uses RTP-over-TCP interleaved mode by default for zero firewall issues.
  */
 OPENAVX_API avx_rtsp_t* avx_rtsp_connect(const char* url, int timeout_ms);
+OPENAVX_API avx_rtsp_codec_e avx_rtsp_get_codec(const avx_rtsp_t* rtsp);
 
 /**
  * Closes an RTSP session and issues TEARDOWN.

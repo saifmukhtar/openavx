@@ -860,6 +860,128 @@ static void test_compressed_recv_pipeline(void) {
     oavx_context_destroy(ctx);
 }
 
+typedef struct {
+    avx_socket_t lfd;
+    uint16_t port;
+    bool reject_all;
+    bool saw_digest_auth;
+    bool saw_track0_setup;
+    bool saw_play;
+} mock_cam_rtsp_t;
+
+static void *mock_cam_rtsp_thread(void *arg) {
+    mock_cam_rtsp_t *m = (mock_cam_rtsp_t *)arg;
+    struct sockaddr_storage sa;
+    avx_socklen_t sl = sizeof(sa);
+    avx_socket_t cfd = accept(m->lfd, (struct sockaddr *)&sa, &sl);
+    if (!avx_socket_is_valid(cfd)) return NULL;
+
+    char buf[4096];
+    for (int step = 0; step < 8; ++step) {
+        avx_pollfd_t pfd = { cfd, POLLIN, 0 };
+        if (avx_poll(&pfd, 1, 1000) <= 0) break;
+        ssize_t n = recv(cfd, buf, sizeof(buf) - 1, 0);
+        if (n <= 0) break;
+        buf[n] = '\0';
+
+        const char *cseq_p = strstr(buf, "CSeq:");
+        int cseq = cseq_p ? atoi(cseq_p + 5) : 1;
+
+        char resp[2048];
+        if (strncmp(buf, "OPTIONS ", 8) == 0) {
+            snprintf(resp, sizeof(resp), "RTSP/1.0 200 OK\r\nCSeq: %d\r\nPublic: OPTIONS, DESCRIBE, SETUP, PLAY, TEARDOWN, GET_PARAMETER\r\n\r\n", cseq);
+        } else if (strncmp(buf, "DESCRIBE ", 9) == 0) {
+            if (!strstr(buf, "Authorization: Digest") || m->reject_all) {
+                snprintf(resp, sizeof(resp),
+                         "RTSP/1.0 401 Unauthorized\r\nCSeq: %d\r\n"
+                         "WWW-Authenticate: Digest realm=\"IPCamera\", nonce=\"dcd98b7102dd2f0e\", qop=\"auth\"\r\n\r\n",
+                         cseq);
+            } else {
+                m->saw_digest_auth = true;
+                const char *sdp =
+                    "v=0\r\n"
+                    "o=- 0 0 IN IP4 127.0.0.1\r\n"
+                    "s=Cam1\r\n"
+                    "a=control:*\r\n"
+                    "m=audio 0 RTP/AVP 0\r\n"
+                    "a=rtpmap:0 PCMU/8000\r\n"
+                    "a=control:trackID=1\r\n"
+                    "m=video 0 RTP/AVP 96\r\n"
+                    "a=rtpmap:96 H265/90000\r\n"
+                    "a=control:trackID=0\r\n";
+                snprintf(resp, sizeof(resp),
+                         "RTSP/1.0 200 OK\r\nCSeq: %d\r\nContent-Base: rtsp://127.0.0.1:%u/cam1/\r\n"
+                         "Content-Type: application/sdp\r\nContent-Length: %zu\r\n\r\n%s",
+                         cseq, m->port, strlen(sdp), sdp);
+            }
+        } else if (strncmp(buf, "SETUP ", 6) == 0) {
+            if (strstr(buf, "/trackID=0 ")) m->saw_track0_setup = true;
+            snprintf(resp, sizeof(resp),
+                     "RTSP/1.0 200 OK\r\nCSeq: %d\r\nSession: CAM12345;timeout=60\r\n"
+                     "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n\r\n",
+                     cseq);
+        } else if (strncmp(buf, "PLAY ", 5) == 0) {
+            m->saw_play = true;
+            snprintf(resp, sizeof(resp), "RTSP/1.0 200 OK\r\nCSeq: %d\r\nSession: CAM12345\r\n\r\n", cseq);
+        } else if (strncmp(buf, "TEARDOWN ", 9) == 0) {
+            snprintf(resp, sizeof(resp), "RTSP/1.0 200 OK\r\nCSeq: %d\r\n\r\n", cseq);
+            send(cfd, resp, (int)strlen(resp), 0);
+            break;
+        } else {
+            break;
+        }
+        send(cfd, resp, (int)strlen(resp), 0);
+    }
+    avx_socket_close(cfd);
+    return NULL;
+}
+
+static void test_rtsp_digest_auth_and_multitrack_sdp(void) {
+    printf("[*] Testing RTSP 1.0 Digest Auth & Multi-Track SDP (audio + H265 video)...\n");
+
+    avx_socket_t lfd = socket(AF_INET, SOCK_STREAM, 0);
+    ASSERT_TRUE(avx_socket_is_valid(lfd));
+    int yes = 1;
+    setsockopt(lfd, SOL_SOCKET, SO_REUSEADDR, (const char *)&yes, sizeof(yes));
+    struct sockaddr_in lsa;
+    memset(&lsa, 0, sizeof(lsa));
+    lsa.sin_family = AF_INET;
+    lsa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    lsa.sin_port = 0;
+    ASSERT_TRUE(bind(lfd, (struct sockaddr *)&lsa, sizeof(lsa)) == 0);
+    ASSERT_TRUE(listen(lfd, 2) == 0);
+    avx_socklen_t sl = sizeof(lsa);
+    ASSERT_TRUE(getsockname(lfd, (struct sockaddr *)&lsa, &sl) == 0);
+    uint16_t port = ntohs(lsa.sin_port);
+
+    /* 1. Valid Digest Auth + multi-track SDP */
+    mock_cam_rtsp_t m = { .lfd = lfd, .port = port, .reject_all = false };
+    avx_thread_t th;
+    ASSERT_TRUE(avx_thread_create(&th, mock_cam_rtsp_thread, &m) == 0);
+
+    char url[256];
+    snprintf(url, sizeof(url), "rtsp://admin:secret123@127.0.0.1:%u/cam1", port);
+    avx_rtsp_t *rtsp = avx_rtsp_connect(url, 1500);
+    ASSERT_TRUE(rtsp != NULL);
+    ASSERT_EQ(avx_rtsp_get_codec(rtsp), AVX_RTSP_CODEC_HEVC);
+    avx_rtsp_close(rtsp);
+    avx_thread_join(th);
+
+    ASSERT_TRUE(m.saw_digest_auth);
+    ASSERT_TRUE(m.saw_track0_setup);
+    ASSERT_TRUE(m.saw_play);
+
+    /* 2. Rejected 401 returns NULL cleanly */
+    mock_cam_rtsp_t m_bad = { .lfd = lfd, .port = port, .reject_all = true };
+    ASSERT_TRUE(avx_thread_create(&th, mock_cam_rtsp_thread, &m_bad) == 0);
+    avx_rtsp_t *rtsp_bad = avx_rtsp_connect(url, 1500);
+    ASSERT_TRUE(rtsp_bad == NULL);
+    avx_thread_join(th);
+
+    avx_socket_close(lfd);
+    printf("    [+] RTSP Digest Auth & Multi-Track SDP: PASSED\n");
+}
+
 int main(void) {
     avx_platform_sockets_init();
     printf("=== OpenAVX RFC 2326 RTP / RTSP Tests ===\n");
@@ -874,6 +996,7 @@ int main(void) {
     test_rtp_hevc_depacketization();
     test_orphan_idr_repair();
     test_rtsp_client();
+    test_rtsp_digest_auth_and_multitrack_sdp();
     test_compressed_recv_pipeline();
 
     printf("\n[PASS] openavx_rtsp_test\n");
