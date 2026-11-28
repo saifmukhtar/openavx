@@ -91,7 +91,7 @@ static inline bool av1_read_leb128(const uint8_t *buf, size_t size, size_t *offs
 static size_t remove_emulation_prevention(const uint8_t *src, size_t src_len, uint8_t *dst) {
     size_t dst_len = 0;
     for (size_t i = 0; i < src_len; ++i) {
-        if (i + 2 < src_len && src[i] == 0 && src[i+1] == 0 && src[i+2] == 3) {
+        if (i + 2 < src_len && src[i] == 0 && src[i + 1] == 0 && src[i + 2] == 3) {
             dst[dst_len++] = src[i++];
             dst[dst_len++] = src[i++];
             /* skip 0x03 */
@@ -107,14 +107,8 @@ static size_t remove_emulation_prevention(const uint8_t *src, size_t src_len, ui
 /* ========================================================================= */
 
 /* Parses H.264 SPS NAL unit via Exp-Golomb decoding, extracting picture resolution, profile, and level. */
-bool avx_rtsp_parse_sps_h264(
-    const uint8_t* sps,
-    size_t size,
-    int* out_width,
-    int* out_height,
-    int* out_profile,
-    int* out_level
-) {
+bool avx_rtsp_parse_sps_h264(const uint8_t *sps, size_t size, int *out_width, int *out_height, int *out_profile,
+                             int *out_level) {
     if (!sps || size < 4 || !out_width || !out_height) return false;
 
     size_t offset = 0;
@@ -122,11 +116,11 @@ bool avx_rtsp_parse_sps_h264(
         offset = 1;
     }
 
-    uint8_t *rbsp = (uint8_t*)malloc(size);
+    uint8_t *rbsp = (uint8_t *)malloc(size);
     if (!rbsp) return false;
     size_t rbsp_len = remove_emulation_prevention(sps + offset, size - offset, rbsp);
 
-    bit_reader_t br = { rbsp, rbsp_len, 0 };
+    bit_reader_t br = {rbsp, rbsp_len, 0};
     int profile = (int)br_read_bits(&br, 8);
     br_read_bits(&br, 8); /* constraint flags */
     int level = (int)br_read_bits(&br, 8);
@@ -136,16 +130,14 @@ bool avx_rtsp_parse_sps_h264(
     if (out_level) *out_level = level;
 
     int chroma_format_idc = 1; /* Default 4:2:0 */
-    if (profile == 100 || profile == 110 || profile == 122 ||
-        profile == 244 || profile == 44  || profile == 83  ||
-        profile == 86  || profile == 118 || profile == 128 ||
-        profile == 138) {
+    if (profile == 100 || profile == 110 || profile == 122 || profile == 244 || profile == 44 || profile == 83 ||
+        profile == 86 || profile == 118 || profile == 128 || profile == 138) {
         chroma_format_idc = (int)br_read_ue(&br);
         if (chroma_format_idc == 3) {
             br_read_bits(&br, 1); /* separate_colour_plane_flag */
         }
-        br_read_ue(&br); /* bit_depth_luma_minus8 */
-        br_read_ue(&br); /* bit_depth_chroma_minus8 */
+        br_read_ue(&br);      /* bit_depth_luma_minus8 */
+        br_read_ue(&br);      /* bit_depth_chroma_minus8 */
         br_read_bits(&br, 1); /* qpprime_y_zero_transform_bypass_flag */
         int seq_scaling_matrix_present = (int)br_read_bits(&br, 1);
         if (seq_scaling_matrix_present) {
@@ -172,8 +164,8 @@ bool avx_rtsp_parse_sps_h264(
         br_read_ue(&br); /* log2_max_pic_order_cnt_lsb_minus4 */
     } else if (pic_order_cnt_type == 1) {
         br_read_bits(&br, 1); /* delta_pic_order_always_zero_flag */
-        br_read_se(&br); /* offset_for_non_ref_pic */
-        br_read_se(&br); /* offset_for_top_to_bottom_field */
+        br_read_se(&br);      /* offset_for_non_ref_pic */
+        br_read_se(&br);      /* offset_for_top_to_bottom_field */
         int num_ref_frames_in_cycle = (int)br_read_ue(&br);
         if (num_ref_frames_in_cycle < 0 || num_ref_frames_in_cycle > 255) {
             free(rbsp);
@@ -188,7 +180,7 @@ bool avx_rtsp_parse_sps_h264(
         }
     }
 
-    br_read_ue(&br); /* max_num_ref_frames */
+    br_read_ue(&br);      /* max_num_ref_frames */
     br_read_bits(&br, 1); /* gaps_in_frame_num_value_allowed_flag */
     int pic_width_in_mbs_minus1 = (int)br_read_ue(&br);
     int pic_height_in_map_units_minus1 = (int)br_read_ue(&br);
@@ -201,14 +193,14 @@ bool avx_rtsp_parse_sps_h264(
     int64_t crop_left = 0, crop_right = 0, crop_top = 0, crop_bottom = 0;
     int frame_cropping_flag = (int)br_read_bits(&br, 1);
     if (frame_cropping_flag) {
-        crop_left   = (int64_t)br_read_ue(&br);
-        crop_right  = (int64_t)br_read_ue(&br);
-        crop_top    = (int64_t)br_read_ue(&br);
+        crop_left = (int64_t)br_read_ue(&br);
+        crop_right = (int64_t)br_read_ue(&br);
+        crop_top = (int64_t)br_read_ue(&br);
         crop_bottom = (int64_t)br_read_ue(&br);
     }
 
-    if (pic_width_in_mbs_minus1 < 0 || pic_width_in_mbs_minus1 > 2048 ||
-        pic_height_in_map_units_minus1 < 0 || pic_height_in_map_units_minus1 > 2048) {
+    if (pic_width_in_mbs_minus1 < 0 || pic_width_in_mbs_minus1 > 2048 || pic_height_in_map_units_minus1 < 0 ||
+        pic_height_in_map_units_minus1 > 2048) {
         free(rbsp);
         return false;
     }
@@ -245,14 +237,8 @@ bool avx_rtsp_parse_sps_h264(
 }
 
 /* Parses HEVC/H.265 SPS NAL unit, extracting conformance window cropped resolution and bit depth. */
-bool avx_rtsp_parse_sps_hevc(
-    const uint8_t* sps,
-    size_t size,
-    int* out_width,
-    int* out_height,
-    int* out_profile,
-    int* out_level
-) {
+bool avx_rtsp_parse_sps_hevc(const uint8_t *sps, size_t size, int *out_width, int *out_height, int *out_profile,
+                             int *out_level) {
     if (!sps || size < 6 || !out_width || !out_height) return false;
 
     size_t offset = 0;
@@ -261,11 +247,11 @@ bool avx_rtsp_parse_sps_hevc(
         offset = 2; /* Skip 2-byte HEVC NAL header */
     }
 
-    uint8_t *rbsp = (uint8_t*)malloc(size);
+    uint8_t *rbsp = (uint8_t *)malloc(size);
     if (!rbsp) return false;
     size_t rbsp_len = remove_emulation_prevention(sps + offset, size - offset, rbsp);
 
-    bit_reader_t br = { rbsp, rbsp_len, 0 };
+    bit_reader_t br = {rbsp, rbsp_len, 0};
     br_read_bits(&br, 4); /* vps_id */
     int max_sub_layers = (int)br_read_bits(&br, 3);
     br_read_bits(&br, 1); /* temporal_id_nesting_flag */
@@ -281,14 +267,15 @@ bool avx_rtsp_parse_sps_hevc(
     if (out_profile) *out_profile = profile_idc;
     if (out_level) *out_level = level_idc;
 
-    bool sub_layer_profile[8] = { false };
-    bool sub_layer_level[8] = { false };
+    bool sub_layer_profile[8] = {false};
+    bool sub_layer_level[8] = {false};
     for (int i = 0; i < max_sub_layers; ++i) {
         sub_layer_profile[i] = (br_read_bit(&br) != 0);
         sub_layer_level[i] = (br_read_bit(&br) != 0);
     }
     if (max_sub_layers > 0) {
-        for (int i = max_sub_layers; i < 8; ++i) br_read_bits(&br, 2);
+        for (int i = max_sub_layers; i < 8; ++i)
+            br_read_bits(&br, 2);
     }
     for (int i = 0; i < max_sub_layers; ++i) {
         if (sub_layer_profile[i]) br_read_bits(&br, 2 + 1 + 5 + 32 + 48);
@@ -336,14 +323,8 @@ bool avx_rtsp_parse_sps_hevc(
     return (pic_width > 0 && pic_height > 0);
 }
 
-bool avx_rtsp_parse_sequence_header_av1(
-    const uint8_t* obu,
-    size_t size,
-    int* out_width,
-    int* out_height,
-    int* out_profile,
-    int* out_level
-) {
+bool avx_rtsp_parse_sequence_header_av1(const uint8_t *obu, size_t size, int *out_width, int *out_height,
+                                        int *out_profile, int *out_level) {
     if (!obu || size < 2 || !out_width || !out_height) return false;
 
     size_t offset = 0;
@@ -408,7 +389,7 @@ bool avx_rtsp_parse_sequence_header_av1(
         return false;
     }
 
-    bit_reader_t br = { obu + offset, payload_len, 0 };
+    bit_reader_t br = {obu + offset, payload_len, 0};
 
     int seq_profile = (int)br_read_bits(&br, 3);
     br_read_bit(&br); /* still_picture */
@@ -454,7 +435,7 @@ bool avx_rtsp_parse_sequence_header_av1(
                 if (decoder_model_present) {
                     br_read_bits(&br, buffer_delay_length_minus_1 + 1); /* decoder_buffer_delay */
                     br_read_bits(&br, buffer_delay_length_minus_1 + 1); /* encoder_buffer_delay */
-                    br_read_bit(&br); /* low_delay_mode_flag */
+                    br_read_bit(&br);                                   /* low_delay_mode_flag */
                 }
             }
             if (initial_display_delay_present) {
@@ -476,8 +457,7 @@ bool avx_rtsp_parse_sequence_header_av1(
         return false;
     }
 
-    if (max_frame_width <= 0 || max_frame_width > 65536 ||
-        max_frame_height <= 0 || max_frame_height > 65536) {
+    if (max_frame_width <= 0 || max_frame_width > 65536 || max_frame_height <= 0 || max_frame_height > 65536) {
         return false;
     }
 
@@ -489,7 +469,7 @@ bool avx_rtsp_parse_sequence_header_av1(
     return true;
 }
 
-bool avx_rtsp_is_keyframe(avx_rtsp_codec_e codec, const uint8_t* nalu, size_t size) {
+bool avx_rtsp_is_keyframe(avx_rtsp_codec_e codec, const uint8_t *nalu, size_t size) {
     if (!nalu || size == 0) return false;
 
     if (codec == AVX_RTSP_CODEC_H264) {
@@ -498,15 +478,17 @@ bool avx_rtsp_is_keyframe(avx_rtsp_codec_e codec, const uint8_t* nalu, size_t si
     } else if (codec == AVX_RTSP_CODEC_HEVC) {
         if (size < 2) return false;
         int nal_type = (nalu[0] >> 1) & 0x3F;
-        return (nal_type == 19 || nal_type == 20 || /* IDR_W_RADL, IDR_N_LP */
+        return (nal_type == 19 || nal_type == 20 ||                   /* IDR_W_RADL, IDR_N_LP */
                 nal_type == 16 || nal_type == 17 || nal_type == 18 || /* BLA */
-                nal_type == 21); /* CRA */
+                nal_type == 21);                                      /* CRA */
     } else if (codec == AVX_RTSP_CODEC_AV1) {
         size_t pos = 0;
         /* Skip start codes if present */
         if (size >= 4 && nalu[0] == 0 && nalu[1] == 0) {
-            if (nalu[2] == 1) pos = 3;
-            else if (nalu[2] == 0 && nalu[3] == 1) pos = 4;
+            if (nalu[2] == 1)
+                pos = 3;
+            else if (nalu[2] == 0 && nalu[3] == 1)
+                pos = 4;
         }
 
         while (pos < size) {
@@ -515,7 +497,7 @@ bool avx_rtsp_is_keyframe(avx_rtsp_codec_e codec, const uint8_t* nalu, size_t si
 
             int obu_type = (h >> 3) & 0x0F;
             bool has_ext = (h & 0x04) != 0;
-            bool has_sz  = (h & 0x02) != 0;
+            bool has_sz = (h & 0x02) != 0;
 
             if (has_ext) {
                 if (pos >= size) return false;
@@ -614,8 +596,9 @@ struct avx_rtsp_demuxer_t {
 static void ensure_buf_capacity(uint8_t **buf, size_t *cap, size_t needed) {
     if (needed > *cap) {
         size_t new_cap = (*cap == 0) ? 65536 : (*cap * 2);
-        while (new_cap < needed) new_cap *= 2;
-        uint8_t *nb = (uint8_t*)realloc(*buf, new_cap);
+        while (new_cap < needed)
+            new_cap *= 2;
+        uint8_t *nb = (uint8_t *)realloc(*buf, new_cap);
         if (nb) {
             *buf = nb;
             *cap = new_cap;
@@ -623,8 +606,8 @@ static void ensure_buf_capacity(uint8_t **buf, size_t *cap, size_t needed) {
     }
 }
 
-avx_rtsp_demuxer_t* avx_rtsp_demuxer_create(avx_rtsp_codec_e default_codec) {
-    avx_rtsp_demuxer_t *d = (avx_rtsp_demuxer_t*)calloc(1, sizeof(*d));
+avx_rtsp_demuxer_t *avx_rtsp_demuxer_create(avx_rtsp_codec_e default_codec) {
+    avx_rtsp_demuxer_t *d = (avx_rtsp_demuxer_t *)calloc(1, sizeof(*d));
     if (!d) return NULL;
     d->codec = (default_codec != AVX_RTSP_CODEC_UNKNOWN) ? default_codec : AVX_RTSP_CODEC_H264;
     d->frame_rate_n = 60000;
@@ -632,7 +615,7 @@ avx_rtsp_demuxer_t* avx_rtsp_demuxer_create(avx_rtsp_codec_e default_codec) {
     return d;
 }
 
-void avx_rtsp_demuxer_destroy(avx_rtsp_demuxer_t* demux) {
+void avx_rtsp_demuxer_destroy(avx_rtsp_demuxer_t *demux) {
     if (!demux) return;
     free(demux->frame_buf);
     free(demux->fu_buf);
@@ -642,7 +625,7 @@ void avx_rtsp_demuxer_destroy(avx_rtsp_demuxer_t* demux) {
     free(demux);
 }
 
-void avx_rtsp_demuxer_reset(avx_rtsp_demuxer_t* demux) {
+void avx_rtsp_demuxer_reset(avx_rtsp_demuxer_t *demux) {
     if (!demux) return;
     demux->frame_size = 0;
     demux->fu_size = 0;
@@ -652,19 +635,15 @@ void avx_rtsp_demuxer_reset(avx_rtsp_demuxer_t* demux) {
     demux->active_frame_type = AVX_RTSP_FRAME_TYPE_UNKNOWN;
 }
 
-bool avx_rtsp_demuxer_set_parameter_sets(
-    avx_rtsp_demuxer_t* demux,
-    avx_rtsp_codec_e codec,
-    const uint8_t* sps, size_t sps_len,
-    const uint8_t* pps, size_t pps_len,
-    const uint8_t* vps, size_t vps_len
-) {
+bool avx_rtsp_demuxer_set_parameter_sets(avx_rtsp_demuxer_t *demux, avx_rtsp_codec_e codec, const uint8_t *sps,
+                                         size_t sps_len, const uint8_t *pps, size_t pps_len, const uint8_t *vps,
+                                         size_t vps_len) {
     if (!demux) return false;
     demux->codec = codec;
 
     if (sps && sps_len > 0) {
         free(demux->sps);
-        demux->sps = (uint8_t*)malloc(sps_len);
+        demux->sps = (uint8_t *)malloc(sps_len);
         if (demux->sps) {
             memcpy(demux->sps, sps, sps_len);
             demux->sps_len = sps_len;
@@ -680,7 +659,7 @@ bool avx_rtsp_demuxer_set_parameter_sets(
 
     if (pps && pps_len > 0) {
         free(demux->pps);
-        demux->pps = (uint8_t*)malloc(pps_len);
+        demux->pps = (uint8_t *)malloc(pps_len);
         if (demux->pps) {
             memcpy(demux->pps, pps, pps_len);
             demux->pps_len = pps_len;
@@ -689,7 +668,7 @@ bool avx_rtsp_demuxer_set_parameter_sets(
 
     if (vps && vps_len > 0) {
         free(demux->vps);
-        demux->vps = (uint8_t*)malloc(vps_len);
+        demux->vps = (uint8_t *)malloc(vps_len);
         if (demux->vps) {
             memcpy(demux->vps, vps, vps_len);
             demux->vps_len = vps_len;
@@ -704,9 +683,11 @@ static void append_nalu_to_frame(avx_rtsp_demuxer_t *demux, const uint8_t *nalu,
 
     /* Start code: 0x00 0x00 0x00 0x01 (4-byte) or 0x00 0x00 0x01 (3-byte) */
     size_t sc_len = force_4byte ? 4 : 3;
-    uint8_t sc[4] = { 0, 0, 0, 1 };
+    uint8_t sc[4] = {0, 0, 0, 1};
     if (!force_4byte) {
-        sc[0] = 0; sc[1] = 0; sc[2] = 1;
+        sc[0] = 0;
+        sc[1] = 0;
+        sc[2] = 1;
     }
 
     ensure_buf_capacity(&demux->frame_buf, &demux->frame_cap, demux->frame_size + sc_len + size);
@@ -727,44 +708,54 @@ static void finalize_frame(avx_rtsp_demuxer_t *demux) {
         bool has_sps = false;
         if (demux->codec == AVX_RTSP_CODEC_H264) {
             for (size_t i = 0; i < demux->frame_size - 4; ++i) {
-                if (demux->frame_buf[i] == 0 && demux->frame_buf[i+1] == 0 &&
-                    demux->frame_buf[i+2] == 1 && (demux->frame_buf[i+3] & 0x1F) == 7) {
+                if (demux->frame_buf[i] == 0 && demux->frame_buf[i + 1] == 0 && demux->frame_buf[i + 2] == 1 &&
+                    (demux->frame_buf[i + 3] & 0x1F) == 7) {
                     has_sps = true;
                     break;
                 }
             }
         } else if (demux->codec == AVX_RTSP_CODEC_HEVC) {
             for (size_t i = 0; i < demux->frame_size - 4; ++i) {
-                if (demux->frame_buf[i] == 0 && demux->frame_buf[i+1] == 0 &&
-                    demux->frame_buf[i+2] == 1 && ((demux->frame_buf[i+3] >> 1) & 0x3F) == 33) {
+                if (demux->frame_buf[i] == 0 && demux->frame_buf[i + 1] == 0 && demux->frame_buf[i + 2] == 1 &&
+                    ((demux->frame_buf[i + 3] >> 1) & 0x3F) == 33) {
                     has_sps = true;
                     break;
                 }
             }
         } else if (demux->codec == AVX_RTSP_CODEC_AV1) {
             for (size_t i = 0; i < demux->frame_size - 4; ++i) {
-                if (demux->frame_buf[i] == 0 && demux->frame_buf[i+1] == 0 &&
-                    demux->frame_buf[i+2] == 1 && ((demux->frame_buf[i+3] >> 3) & 0x0F) == 1) {
+                if (demux->frame_buf[i] == 0 && demux->frame_buf[i + 1] == 0 && demux->frame_buf[i + 2] == 1 &&
+                    ((demux->frame_buf[i + 3] >> 3) & 0x0F) == 1) {
                     has_sps = true;
                     break;
                 }
             }
         }
         if (!has_sps) {
-            size_t extra = demux->sps_len + 4 + (demux->pps ? demux->pps_len + 4 : 0) + (demux->vps ? demux->vps_len + 4 : 0);
-            uint8_t *new_buf = (uint8_t*)malloc(demux->frame_size + extra);
+            size_t extra =
+                demux->sps_len + 4 + (demux->pps ? demux->pps_len + 4 : 0) + (demux->vps ? demux->vps_len + 4 : 0);
+            uint8_t *new_buf = (uint8_t *)malloc(demux->frame_size + extra);
             if (new_buf) {
                 size_t p = 0;
                 if (demux->vps && demux->vps_len > 0) {
-                    new_buf[p++] = 0; new_buf[p++] = 0; new_buf[p++] = 0; new_buf[p++] = 1;
+                    new_buf[p++] = 0;
+                    new_buf[p++] = 0;
+                    new_buf[p++] = 0;
+                    new_buf[p++] = 1;
                     memcpy(new_buf + p, demux->vps, demux->vps_len);
                     p += demux->vps_len;
                 }
-                new_buf[p++] = 0; new_buf[p++] = 0; new_buf[p++] = 0; new_buf[p++] = 1;
+                new_buf[p++] = 0;
+                new_buf[p++] = 0;
+                new_buf[p++] = 0;
+                new_buf[p++] = 1;
                 memcpy(new_buf + p, demux->sps, demux->sps_len);
                 p += demux->sps_len;
                 if (demux->pps && demux->pps_len > 0) {
-                    new_buf[p++] = 0; new_buf[p++] = 0; new_buf[p++] = 0; new_buf[p++] = 1;
+                    new_buf[p++] = 0;
+                    new_buf[p++] = 0;
+                    new_buf[p++] = 0;
+                    new_buf[p++] = 1;
                     memcpy(new_buf + p, demux->pps, demux->pps_len);
                     p += demux->pps_len;
                 }
@@ -779,8 +770,10 @@ static void finalize_frame(avx_rtsp_demuxer_t *demux) {
     }
 
     uint32_t fourcc = OAVX_FOURCC_VIDEO_TYPE_H264;
-    if (demux->codec == AVX_RTSP_CODEC_HEVC) fourcc = OAVX_FOURCC_VIDEO_TYPE_HEVC;
-    else if (demux->codec == AVX_RTSP_CODEC_AV1) fourcc = OAVX_FOURCC_VIDEO_TYPE_AV01;
+    if (demux->codec == AVX_RTSP_CODEC_HEVC)
+        fourcc = OAVX_FOURCC_VIDEO_TYPE_HEVC;
+    else if (demux->codec == AVX_RTSP_CODEC_AV1)
+        fourcc = OAVX_FOURCC_VIDEO_TYPE_AV01;
 
     demux->completed_frame.codec = demux->codec;
     demux->completed_frame.frame_type = demux->active_frame_type;
@@ -797,13 +790,8 @@ static void finalize_frame(avx_rtsp_demuxer_t *demux) {
     demux->frame_ready = true;
 }
 
-bool avx_rtsp_demuxer_feed_nalu(
-    avx_rtsp_demuxer_t* demux,
-    const uint8_t* nalu_data,
-    size_t nalu_size,
-    bool is_last_slice,
-    uint32_t timestamp
-) {
+bool avx_rtsp_demuxer_feed_nalu(avx_rtsp_demuxer_t *demux, const uint8_t *nalu_data, size_t nalu_size,
+                                bool is_last_slice, uint32_t timestamp) {
     if (!demux || !nalu_data || nalu_size == 0) return false;
 
     if (!demux->has_active_ts || demux->active_rtp_ts != timestamp) {
@@ -841,13 +829,16 @@ bool avx_rtsp_demuxer_feed_nalu(
     } else if (demux->codec == AVX_RTSP_CODEC_AV1 && nalu_size >= 1) {
         size_t sc = 0;
         if (nalu_size >= 4 && nalu_data[0] == 0 && nalu_data[1] == 0) {
-            if (nalu_data[2] == 1) sc = 3;
-            else if (nalu_data[2] == 0 && nalu_data[3] == 1) sc = 4;
+            if (nalu_data[2] == 1)
+                sc = 3;
+            else if (nalu_data[2] == 0 && nalu_data[3] == 1)
+                sc = 4;
         }
         if (nalu_size > sc && (nalu_data[sc] & 0x80) == 0) {
             int obu_type = (nalu_data[sc] >> 3) & 0x0F;
             if (obu_type == 1) {
-                avx_rtsp_demuxer_set_parameter_sets(demux, demux->codec, nalu_data + sc, nalu_size - sc, NULL, 0, NULL, 0);
+                avx_rtsp_demuxer_set_parameter_sets(demux, demux->codec, nalu_data + sc, nalu_size - sc, NULL, 0, NULL,
+                                                    0);
             }
         }
     }
@@ -862,11 +853,7 @@ bool avx_rtsp_demuxer_feed_nalu(
 }
 
 /* Reassembles fragmented RTP packets (RFC 6184 FU-A, RFC 7798 HEVC FU) into Annex-B Access Units. */
-bool avx_rtsp_demuxer_feed_rtp(
-    avx_rtsp_demuxer_t* demux,
-    const uint8_t* rtp_packet,
-    size_t packet_size
-) {
+bool avx_rtsp_demuxer_feed_rtp(avx_rtsp_demuxer_t *demux, const uint8_t *rtp_packet, size_t packet_size) {
     if (!demux || !rtp_packet || packet_size < 12) return false;
 
     /* RFC 3550 RTP Header */
@@ -878,7 +865,7 @@ bool avx_rtsp_demuxer_feed_rtp(
     int csrc_count = rtp_packet[0] & 0x0F;
     int marker = (rtp_packet[1] >> 7) & 0x01;
     uint32_t timestamp = ((uint32_t)rtp_packet[4] << 24) | ((uint32_t)rtp_packet[5] << 16) |
-                         ((uint32_t)rtp_packet[6] << 8)  | (uint32_t)rtp_packet[7];
+                         ((uint32_t)rtp_packet[6] << 8) | (uint32_t)rtp_packet[7];
 
     size_t header_len = 12 + (size_t)csrc_count * 4;
     if (header_len > packet_size) return false;
@@ -922,7 +909,7 @@ bool avx_rtsp_demuxer_feed_rtp(
             /* STAP-A Aggregation Packet */
             size_t p = 1;
             while (p + 2 <= payload_len) {
-                size_t nalu_len = ((size_t)payload[p] << 8) | (size_t)payload[p+1];
+                size_t nalu_len = ((size_t)payload[p] << 8) | (size_t)payload[p + 1];
                 p += 2;
                 if (p + nalu_len > payload_len) break;
                 avx_rtsp_demuxer_feed_nalu(demux, payload + p, nalu_len, false, timestamp);
@@ -972,7 +959,7 @@ bool avx_rtsp_demuxer_feed_rtp(
             /* AP (Aggregation Packet) */
             size_t p = 2;
             while (p + 2 <= payload_len) {
-                size_t nalu_len = ((size_t)payload[p] << 8) | (size_t)payload[p+1];
+                size_t nalu_len = ((size_t)payload[p] << 8) | (size_t)payload[p + 1];
                 p += 2;
                 if (p + nalu_len > payload_len) break;
                 avx_rtsp_demuxer_feed_nalu(demux, payload + p, nalu_len, false, timestamp);
@@ -1024,10 +1011,7 @@ bool avx_rtsp_demuxer_feed_rtp(
     return false;
 }
 
-bool avx_rtsp_demuxer_get_frame(
-    avx_rtsp_demuxer_t* demux,
-    avx_rtsp_frame_t* out_frame
-) {
+bool avx_rtsp_demuxer_get_frame(avx_rtsp_demuxer_t *demux, avx_rtsp_frame_t *out_frame) {
     if (!demux || !out_frame || !demux->frame_ready) return false;
     *out_frame = demux->completed_frame;
     demux->frame_ready = false;
@@ -1038,16 +1022,40 @@ bool avx_rtsp_demuxer_get_frame(
 /* 4. RTSP 1.0 CLIENT ENGINE (RFC 2326)                                      */
 /* ========================================================================= */
 
+typedef enum { RTSP_AUTH_NONE = 0, RTSP_AUTH_BASIC = 1, RTSP_AUTH_DIGEST = 2 } rtsp_auth_type_t;
+
 struct avx_rtsp_t {
     avx_socket_t tcp_fd;
-    char url[256];
+    char url[512];
     char host[128];
     uint16_t port;
-    char path[128];
+    char path[256];
+    char user[128];
+    char pass[128];
     char session_id[64];
     int cseq;
     avx_rtsp_codec_e codec;
     char control_url[512];
+
+    /* Audio track state */
+    avx_rtsp_audio_codec_e audio_codec;
+    int audio_sample_rate;
+    int audio_channels;
+    char audio_control_url[512];
+    bool has_audio_setup;
+
+    /* Auth state */
+    rtsp_auth_type_t auth_type;
+    char auth_realm[128];
+    char auth_nonce[128];
+    char auth_qop[32];
+    uint32_t auth_nc;
+
+    /* Out-of-band SDP parameter sets & keepalive */
+    char sprop_b64[512];
+    bool sprop_applied;
+    int64_t last_keepalive_ms;
+    int64_t keepalive_interval_ms;
 
     /* Socket read buffer */
     uint8_t rx_buf[65536];
@@ -1055,21 +1063,135 @@ struct avx_rtsp_t {
     size_t rx_pos;
 };
 
-static bool parse_rtsp_url(const char *url, char *host, size_t host_sz, uint16_t *port, char *path, size_t path_sz) {
+/* Compact RFC 1321 MD5 for RTSP HTTP Digest Authentication (RFC 2617) */
+static void rtsp_md5_hex(const uint8_t *data, size_t len, char out_hex[33]) {
+    static const uint32_t k[64] = {
+        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
+        0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
+        0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8,
+        0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a,
+        0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70,
+        0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665,
+        0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
+        0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391};
+    static const uint32_t s[64] = {7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+                                   5, 9,  14, 20, 5, 9,  14, 20, 5, 9,  14, 20, 5, 9,  14, 20,
+                                   4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+                                   6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21};
+    size_t padded_len = ((len + 8) / 64 + 1) * 64;
+    uint8_t *msg = (uint8_t *)calloc(1, padded_len);
+    if (!msg) {
+        out_hex[0] = '\0';
+        return;
+    }
+    if (len > 0) memcpy(msg, data, len);
+    msg[len] = 0x80;
+    uint64_t bit_len = (uint64_t)len * 8ULL;
+    for (int i = 0; i < 8; ++i)
+        msg[padded_len - 8 + i] = (uint8_t)((bit_len >> (8 * i)) & 0xFFu);
+
+    uint32_t a0 = 0x67452301u, b0 = 0xefcdab89u, c0 = 0x98badcfeu, d0 = 0x10325476u;
+    for (size_t off = 0; off < padded_len; off += 64) {
+        uint32_t m[16];
+        for (int i = 0; i < 16; ++i) {
+            const uint8_t *q = msg + off + i * 4;
+            m[i] = (uint32_t)q[0] | ((uint32_t)q[1] << 8) | ((uint32_t)q[2] << 16) | ((uint32_t)q[3] << 24);
+        }
+        uint32_t A = a0, B = b0, C = c0, D = d0;
+        for (int i = 0; i < 64; ++i) {
+            uint32_t f, g;
+            if (i < 16) {
+                f = (B & C) | ((~B) & D);
+                g = (uint32_t)i;
+            } else if (i < 32) {
+                f = (D & B) | ((~D) & C);
+                g = (uint32_t)((5 * i + 1) % 16);
+            } else if (i < 48) {
+                f = B ^ C ^ D;
+                g = (uint32_t)((3 * i + 5) % 16);
+            } else {
+                f = C ^ (B | (~D));
+                g = (uint32_t)((7 * i) % 16);
+            }
+            uint32_t temp = D;
+            D = C;
+            C = B;
+            uint32_t x = A + f + k[i] + m[g];
+            B = B + ((x << s[i]) | (x >> (32 - s[i])));
+            A = temp;
+        }
+        a0 += A;
+        b0 += B;
+        c0 += C;
+        d0 += D;
+    }
+    free(msg);
+    uint32_t st[4] = {a0, b0, c0, d0};
+    static const char hex[] = "0123456789abcdef";
+    for (int i = 0; i < 4; ++i) {
+        for (int j = 0; j < 4; ++j) {
+            uint8_t byte = (uint8_t)((st[i] >> (8 * j)) & 0xFFu);
+            out_hex[(i * 4 + j) * 2 + 0] = hex[(byte >> 4) & 0xF];
+            out_hex[(i * 4 + j) * 2 + 1] = hex[byte & 0xF];
+        }
+    }
+    out_hex[32] = '\0';
+}
+
+static bool parse_rtsp_url(const char *url, char *host, size_t host_sz, uint16_t *port, char *path, size_t path_sz,
+                           char *user, size_t user_sz, char *pass, size_t pass_sz, char *clean_url, size_t clean_sz) {
     if (!url || strncmp(url, "rtsp://", 7) != 0) return false;
     const char *p = url + 7;
     const char *slash = strchr(p, '/');
-    const char *colon = strchr(p, ':');
+    const char *authority_end = slash ? slash : (p + strlen(p));
+    const char *at = strchr(p, '@');
 
-    size_t hlen = slash ? (size_t)(slash - p) : strlen(p);
-    *port = 554;
-    if (colon && (!slash || colon < slash)) {
-        hlen = (size_t)(colon - p);
-        *port = (uint16_t)atoi(colon + 1);
+    user[0] = '\0';
+    pass[0] = '\0';
+    if (at && at < authority_end) {
+        const char *ucolon = strchr(p, ':');
+        if (ucolon && ucolon < at) {
+            size_t ulen = (size_t)(ucolon - p);
+            if (ulen >= user_sz) ulen = user_sz - 1;
+            memcpy(user, p, ulen);
+            user[ulen] = '\0';
+            size_t plen = (size_t)(at - (ucolon + 1));
+            if (plen >= pass_sz) plen = pass_sz - 1;
+            memcpy(pass, ucolon + 1, plen);
+            pass[plen] = '\0';
+        } else {
+            size_t ulen = (size_t)(at - p);
+            if (ulen >= user_sz) ulen = user_sz - 1;
+            memcpy(user, p, ulen);
+            user[ulen] = '\0';
+        }
+        p = at + 1;
     }
-    if (hlen >= host_sz) hlen = host_sz - 1;
-    memcpy(host, p, hlen);
-    host[hlen] = '\0';
+
+    *port = 554;
+    const char *host_end = authority_end;
+    if (*p == '[') {
+        const char *rbr = strchr(p + 1, ']');
+        if (!rbr || rbr >= authority_end) return false;
+        size_t hlen = (size_t)(rbr - (p + 1));
+        if (hlen >= host_sz) hlen = host_sz - 1;
+        memcpy(host, p + 1, hlen);
+        host[hlen] = '\0';
+        if (rbr + 1 < authority_end && rbr[1] == ':') {
+            *port = (uint16_t)atoi(rbr + 2);
+        }
+    } else {
+        const char *colon = strchr(p, ':');
+        if (colon && colon < authority_end) {
+            host_end = colon;
+            *port = (uint16_t)atoi(colon + 1);
+        }
+        size_t hlen = (size_t)(host_end - p);
+        if (hlen >= host_sz) hlen = host_sz - 1;
+        memcpy(host, p, hlen);
+        host[hlen] = '\0';
+    }
+    if (host[0] == '\0') return false;
 
     if (slash) {
         size_t plen = strlen(slash);
@@ -1080,44 +1202,90 @@ static bool parse_rtsp_url(const char *url, char *host, size_t host_sz, uint16_t
         path[0] = '/';
         path[1] = '\0';
     }
+
+    if (strchr(host, ':')) {
+        snprintf(clean_url, clean_sz, "rtsp://[%s]:%u%s", host, *port, path);
+    } else {
+        snprintf(clean_url, clean_sz, "rtsp://%s:%u%s", host, *port, path);
+    }
     return true;
 }
 
 static ssize_t rtsp_send_request(avx_rtsp_t *r, const char *req) {
     if (!r || !avx_socket_is_valid(r->tcp_fd) || !req) return -1;
     size_t len = strlen(req);
-    return send(r->tcp_fd, (const char*)req, (int)len, MSG_NOSIGNAL);
+    size_t sent = 0;
+    while (sent < len) {
+        ssize_t n = send(r->tcp_fd, (const char *)req + sent, (int)(len - sent), MSG_NOSIGNAL);
+        if (n < 0) {
+            int err = avx_socket_errno();
+            if (err == EINTR) continue;
+            if (err == AVX_EWOULDBLOCK || err == EAGAIN || err == EWOULDBLOCK) {
+                avx_pollfd_t pfd = {r->tcp_fd, POLLOUT, 0};
+                if (avx_poll(&pfd, 1, 1000) <= 0) return -1;
+                continue;
+            }
+            return -1;
+        }
+        if (n == 0) return -1;
+        sent += (size_t)n;
+    }
+    return (ssize_t)sent;
+}
+
+static int rtsp_recv_more(avx_socket_t fd, char *dst, size_t max_bytes, int timeout_ms) {
+    avx_pollfd_t pfd = {fd, POLLIN, 0};
+    if (avx_poll(&pfd, 1, timeout_ms) <= 0) return -1;
+    ssize_t n = recv(fd, dst, (int)max_bytes, 0);
+    if (n < 0) {
+        int err = avx_socket_errno();
+        if (err == EINTR || err == AVX_EWOULDBLOCK || err == EAGAIN || err == EWOULDBLOCK) return 0;
+        return -1;
+    }
+    return (int)n;
 }
 
 static int rtsp_read_response(avx_rtsp_t *r, char *out_resp, size_t max_resp, int timeout_ms) {
-    if (!r || !avx_socket_is_valid(r->tcp_fd) || !out_resp || max_resp == 0) return -1;
-
-    avx_pollfd_t pfd = { r->tcp_fd, POLLIN, 0 };
-    int pr = avx_poll(&pfd, 1, timeout_ms);
-    if (pr <= 0) return -1;
+    if (!r || !avx_socket_is_valid(r->tcp_fd) || !out_resp || max_resp < 8) return -1;
 
     size_t total = 0;
+    int64_t deadline = avx_time_ms() + (timeout_ms > 0 ? timeout_ms : 1500);
+    bool got_hdr = false;
     while (total < max_resp - 1) {
+        int rem = (int)(deadline - avx_time_ms());
+        if (rem <= 0) break;
+        avx_pollfd_t pfd = {r->tcp_fd, POLLIN, 0};
+        if (avx_poll(&pfd, 1, rem) <= 0) break;
         ssize_t n = recv(r->tcp_fd, out_resp + total, 1, 0);
-        if (n <= 0) break;
+        if (n < 0) {
+            int err = avx_socket_errno();
+            if (err == EINTR || err == AVX_EWOULDBLOCK || err == EAGAIN || err == EWOULDBLOCK) continue;
+            break;
+        }
+        if (n == 0) break;
         total++;
         if (total >= 4 && memcmp(out_resp + total - 4, "\r\n\r\n", 4) == 0) {
+            got_hdr = true;
             break;
         }
     }
     out_resp[total] = '\0';
+    if (!got_hdr) return (total > 0) ? (int)total : -1;
 
     /* Parse Content-Length for SDP body */
     const char *cl = strstr(out_resp, "Content-Length:");
     if (!cl) cl = strstr(out_resp, "content-length:");
     if (cl) {
         int body_len = atoi(cl + 15);
-        if (body_len > 0 && total + body_len < max_resp - 1) {
+        if (body_len > 0 && total + (size_t)body_len < max_resp - 1) {
             size_t body_read = 0;
             while (body_read < (size_t)body_len) {
-                ssize_t n = recv(r->tcp_fd, out_resp + total + body_read, (size_t)body_len - body_read, 0);
-                if (n <= 0) break;
-                body_read += n;
+                int rem = (int)(deadline - avx_time_ms());
+                if (rem <= 0) break;
+                int rc = rtsp_recv_more(r->tcp_fd, out_resp + total + body_read, (size_t)body_len - body_read, rem);
+                if (rc < 0) break;
+                if (rc == 0) continue;
+                body_read += (size_t)rc;
             }
             total += body_read;
             out_resp[total] = '\0';
@@ -1127,14 +1295,268 @@ static int rtsp_read_response(avx_rtsp_t *r, char *out_resp, size_t max_resp, in
     return (int)total;
 }
 
-/* Connects RTSP 1.0 client (RFC 2326), performs DESCRIBE/SETUP/PLAY handshake, and configures interleaved TCP. */
-avx_rtsp_t* avx_rtsp_connect(const char* url, int timeout_ms) {
+static int rtsp_parse_status(const char *resp) {
+    if (!resp || strncmp(resp, "RTSP/", 5) != 0) return -1;
+    const char *sp = strchr(resp, ' ');
+    if (!sp) return -1;
+    return atoi(sp + 1);
+}
+
+static void rtsp_extract_quoted(const char *src, const char *key, char *dst, size_t dst_sz) {
+    dst[0] = '\0';
+    const char *p = strstr(src, key);
+    if (!p) return;
+    p += strlen(key);
+    while (*p == ' ' || *p == '=')
+        p++;
+    if (*p == '"') {
+        p++;
+        const char *q = strchr(p, '"');
+        if (!q) return;
+        size_t len = (size_t)(q - p);
+        if (len >= dst_sz) len = dst_sz - 1;
+        memcpy(dst, p, len);
+        dst[len] = '\0';
+    } else {
+        const char *q = p;
+        while (*q && *q != ',' && *q != '\r' && *q != '\n' && *q != ' ')
+            q++;
+        size_t len = (size_t)(q - p);
+        if (len >= dst_sz) len = dst_sz - 1;
+        memcpy(dst, p, len);
+        dst[len] = '\0';
+    }
+}
+
+static void rtsp_parse_www_auth(avx_rtsp_t *r, const char *resp) {
+    const char *wa = strstr(resp, "WWW-Authenticate:");
+    if (!wa) wa = strstr(resp, "www-authenticate:");
+    if (!wa) return;
+    const char *eol = strstr(wa, "\r\n");
+    size_t line_len = eol ? (size_t)(eol - wa) : strlen(wa);
+    char line[512];
+    if (line_len >= sizeof(line)) line_len = sizeof(line) - 1;
+    memcpy(line, wa, line_len);
+    line[line_len] = '\0';
+
+    if (strstr(line, "Digest")) {
+        r->auth_type = RTSP_AUTH_DIGEST;
+        rtsp_extract_quoted(line, "realm", r->auth_realm, sizeof(r->auth_realm));
+        rtsp_extract_quoted(line, "nonce", r->auth_nonce, sizeof(r->auth_nonce));
+        rtsp_extract_quoted(line, "qop", r->auth_qop, sizeof(r->auth_qop));
+        r->auth_nc = 0;
+    } else if (strstr(line, "Basic")) {
+        r->auth_type = RTSP_AUTH_BASIC;
+    }
+}
+
+static void rtsp_build_auth_header(avx_rtsp_t *r, const char *method, const char *uri, char *out_hdr, size_t out_sz) {
+    out_hdr[0] = '\0';
+    if (r->user[0] == '\0' || r->auth_type == RTSP_AUTH_NONE) return;
+
+    if (r->auth_type == RTSP_AUTH_BASIC) {
+        char up[260];
+        snprintf(up, sizeof(up), "%s:%s", r->user, r->pass);
+        char b64[384];
+        avx_base64_encode((const uint8_t *)up, strlen(up), b64, sizeof(b64));
+        snprintf(out_hdr, out_sz, "Authorization: Basic %s\r\n", b64);
+        return;
+    }
+
+    if (r->auth_type == RTSP_AUTH_DIGEST) {
+        char ha1_in[384], ha2_in[640], resp_in[512];
+        char ha1[33], ha2[33], digest[33];
+        snprintf(ha1_in, sizeof(ha1_in), "%s:%s:%s", r->user, r->auth_realm, r->pass);
+        rtsp_md5_hex((const uint8_t *)ha1_in, strlen(ha1_in), ha1);
+        snprintf(ha2_in, sizeof(ha2_in), "%s:%s", method, uri);
+        rtsp_md5_hex((const uint8_t *)ha2_in, strlen(ha2_in), ha2);
+
+        if (strstr(r->auth_qop, "auth") != NULL) {
+            r->auth_nc++;
+            char nc_str[16];
+            snprintf(nc_str, sizeof(nc_str), "%08x", r->auth_nc);
+            const char *cnonce = "0a4f113b";
+            snprintf(resp_in, sizeof(resp_in), "%s:%s:%s:%s:auth:%s", ha1, r->auth_nonce, nc_str, cnonce, ha2);
+            rtsp_md5_hex((const uint8_t *)resp_in, strlen(resp_in), digest);
+            snprintf(out_hdr, out_sz,
+                     "Authorization: Digest username=\"%s\", realm=\"%s\", nonce=\"%s\", "
+                     "uri=\"%s\", qop=auth, nc=%s, cnonce=\"%s\", response=\"%s\"\r\n",
+                     r->user, r->auth_realm, r->auth_nonce, uri, nc_str, cnonce, digest);
+        } else {
+            snprintf(resp_in, sizeof(resp_in), "%s:%s:%s", ha1, r->auth_nonce, ha2);
+            rtsp_md5_hex((const uint8_t *)resp_in, strlen(resp_in), digest);
+            snprintf(out_hdr, out_sz,
+                     "Authorization: Digest username=\"%s\", realm=\"%s\", nonce=\"%s\", "
+                     "uri=\"%s\", response=\"%s\"\r\n",
+                     r->user, r->auth_realm, r->auth_nonce, uri, digest);
+        }
+    }
+}
+
+static int rtsp_do_request(avx_rtsp_t *r, const char *method, const char *uri, const char *extra_hdrs, char *resp,
+                           size_t max_resp, int timeout_ms) {
+    char req[2048], auth_hdr[768];
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        rtsp_build_auth_header(r, method, uri, auth_hdr, sizeof(auth_hdr));
+        snprintf(req, sizeof(req), "%s %s RTSP/1.0\r\nCSeq: %d\r\n%s%sUser-Agent: OpenAVX/1.0\r\n\r\n", method, uri,
+                 r->cseq++, auth_hdr, extra_hdrs ? extra_hdrs : "");
+        if (rtsp_send_request(r, req) <= 0) return -1;
+        if (rtsp_read_response(r, resp, max_resp, timeout_ms) <= 0) return -1;
+        int code = rtsp_parse_status(resp);
+        if (code == 401 && attempt == 0 && r->user[0] != '\0') {
+            rtsp_parse_www_auth(r, resp);
+            if (r->auth_type != RTSP_AUTH_NONE) continue;
+        }
+        return code;
+    }
+    return -1;
+}
+
+static void rtsp_parse_sdp(avx_rtsp_t *r, const char *resp) {
+    char base_url[512];
+    snprintf(base_url, sizeof(base_url), "%s", r->url);
+
+    const char *cb = strstr(resp, "Content-Base:");
+    if (!cb) cb = strstr(resp, "content-base:");
+    if (cb) {
+        cb += 13;
+        while (*cb == ' ')
+            cb++;
+        const char *eol = strstr(cb, "\r\n");
+        if (eol && (size_t)(eol - cb) < sizeof(base_url)) {
+            memcpy(base_url, cb, (size_t)(eol - cb));
+            base_url[eol - cb] = '\0';
+        }
+    }
+    char *qmark = strchr(base_url, '?');
+    if (qmark) *qmark = '\0';
+    size_t blen = strlen(base_url);
+    while (blen > 0 && base_url[blen - 1] == '/') {
+        base_url[--blen] = '\0';
+    }
+
+    const char *sdp = strstr(resp, "\r\n\r\n");
+    sdp = sdp ? (sdp + 4) : resp;
+
+    r->codec = AVX_RTSP_CODEC_H264;
+    r->control_url[0] = '\0';
+    r->sprop_b64[0] = '\0';
+    r->audio_codec = AVX_RTSP_AUDIO_NONE;
+    r->audio_sample_rate = 0;
+    r->audio_channels = 1;
+    r->audio_control_url[0] = '\0';
+
+    int media_section = 0; /* 0 = session, 1 = video, 2 = audio */
+    const char *cur = sdp;
+    while (*cur) {
+        const char *eol = strchr(cur, '\n');
+        size_t len = eol ? (size_t)(eol - cur) : strlen(cur);
+        while (len > 0 && (cur[len - 1] == '\r' || cur[len - 1] == '\n'))
+            len--;
+
+        char line[1024];
+        if (len >= sizeof(line)) len = sizeof(line) - 1;
+        memcpy(line, cur, len);
+        line[len] = '\0';
+
+        if (strncmp(line, "m=", 2) == 0) {
+            if (strncmp(line, "m=video ", 8) == 0)
+                media_section = 1;
+            else if (strncmp(line, "m=audio ", 8) == 0) {
+                media_section = 2;
+                int pt = 0;
+                if (sscanf(line, "m=audio %*d %*s %d", &pt) == 1) {
+                    if (pt == 0) {
+                        r->audio_codec = AVX_RTSP_AUDIO_PCMU;
+                        r->audio_sample_rate = 8000;
+                        r->audio_channels = 1;
+                    } else if (pt == 8) {
+                        r->audio_codec = AVX_RTSP_AUDIO_PCMA;
+                        r->audio_sample_rate = 8000;
+                        r->audio_channels = 1;
+                    }
+                }
+            } else
+                media_section = 0;
+        } else if (media_section == 1) {
+            if (strncmp(line, "a=rtpmap:", 9) == 0) {
+                if (strstr(line, "H265") || strstr(line, "HEVC") || strstr(line, "hevc")) {
+                    r->codec = AVX_RTSP_CODEC_HEVC;
+                } else if (strstr(line, "AV1") || strstr(line, "AV01")) {
+                    r->codec = AVX_RTSP_CODEC_AV1;
+                } else if (strstr(line, "H264") || strstr(line, "AVC")) {
+                    r->codec = AVX_RTSP_CODEC_H264;
+                }
+            } else if (strncmp(line, "a=control:", 10) == 0) {
+                const char *trk = line + 10;
+                if (strncmp(trk, "rtsp://", 7) == 0) {
+                    snprintf(r->control_url, sizeof(r->control_url), "%.511s", trk);
+                } else if (strcmp(trk, "*") != 0 && trk[0] != '\0') {
+                    while (*trk == '/')
+                        trk++;
+                    snprintf(r->control_url, sizeof(r->control_url), "%.255s/%.254s", base_url, trk);
+                }
+            } else if (strncmp(line, "a=fmtp:", 7) == 0) {
+                const char *sp = strstr(line, "sprop-parameter-sets=");
+                if (sp) {
+                    sp += 21;
+                    const char *end = strpbrk(sp, "; \t\r\n");
+                    size_t slen = end ? (size_t)(end - sp) : strlen(sp);
+                    if (slen > 0 && slen < sizeof(r->sprop_b64)) {
+                        memcpy(r->sprop_b64, sp, slen);
+                        r->sprop_b64[slen] = '\0';
+                    }
+                }
+            }
+        } else if (media_section == 2) {
+            if (strncmp(line, "a=rtpmap:", 9) == 0) {
+                const char *sp = strchr(line, ' ');
+                if (sp) {
+                    sp++;
+                    char cname[64] = {0};
+                    int rate = 0, ch = 1;
+                    if (sscanf(sp, "%63[^/]/%d/%d", cname, &rate, &ch) >= 2) {
+                        if (strcasecmp(cname, "PCMU") == 0)
+                            r->audio_codec = AVX_RTSP_AUDIO_PCMU;
+                        else if (strcasecmp(cname, "PCMA") == 0)
+                            r->audio_codec = AVX_RTSP_AUDIO_PCMA;
+                        else if (strcasecmp(cname, "opus") == 0)
+                            r->audio_codec = AVX_RTSP_AUDIO_OPUS;
+                        else if (strcasecmp(cname, "mpeg4-generic") == 0)
+                            r->audio_codec = AVX_RTSP_AUDIO_AAC;
+                        if (rate > 0) r->audio_sample_rate = rate;
+                        if (ch > 0) r->audio_channels = ch;
+                    }
+                }
+            } else if (strncmp(line, "a=control:", 10) == 0) {
+                const char *trk = line + 10;
+                if (strncmp(trk, "rtsp://", 7) == 0) {
+                    snprintf(r->audio_control_url, sizeof(r->audio_control_url), "%.511s", trk);
+                } else if (strcmp(trk, "*") != 0 && trk[0] != '\0') {
+                    while (*trk == '/')
+                        trk++;
+                    snprintf(r->audio_control_url, sizeof(r->audio_control_url), "%.255s/%.254s", base_url, trk);
+                }
+            }
+        }
+
+        if (!eol) break;
+        cur = eol + 1;
+    }
+
+    if (r->control_url[0] == '\0') {
+        snprintf(r->control_url, sizeof(r->control_url), "%s", r->url);
+    }
+}
+
+/* Connects RTSP 1.0 client (RFC 2326), performs OPTIONS/DESCRIBE/SETUP/PLAY handshake with Digest/Basic auth. */
+avx_rtsp_t *avx_rtsp_connect(const char *url, int timeout_ms) {
     if (!url) return NULL;
-    avx_rtsp_t *r = (avx_rtsp_t*)calloc(1, sizeof(*r));
+    avx_rtsp_t *r = (avx_rtsp_t *)calloc(1, sizeof(*r));
     if (!r) return NULL;
 
-    strncpy(r->url, url, sizeof(r->url) - 1);
-    if (!parse_rtsp_url(url, r->host, sizeof(r->host), &r->port, r->path, sizeof(r->path))) {
+    if (!parse_rtsp_url(url, r->host, sizeof(r->host), &r->port, r->path, sizeof(r->path), r->user, sizeof(r->user),
+                        r->pass, sizeof(r->pass), r->url, sizeof(r->url))) {
         free(r);
         return NULL;
     }
@@ -1145,99 +1567,99 @@ avx_rtsp_t* avx_rtsp_connect(const char* url, int timeout_ms) {
         return NULL;
     }
 
-    char req[1024];
     char resp[8192];
-
-    /* 1. OPTIONS */
     r->cseq = 1;
-    snprintf(req, sizeof(req), "OPTIONS %s RTSP/1.0\r\nCSeq: %d\r\nUser-Agent: OpenAVX/1.0\r\n\r\n", r->url, r->cseq++);
-    rtsp_send_request(r, req);
-    if (rtsp_read_response(r, resp, sizeof(resp), timeout_ms) <= 0) {
-        avx_socket_close(r->tcp_fd);
-        free(r);
-        return NULL;
-    }
+    r->keepalive_interval_ms = 25000;
+
+    /* 1. OPTIONS (non-fatal if server skips OPTIONS, but captures 401 auth challenge if present) */
+    rtsp_do_request(r, "OPTIONS", r->url, NULL, resp, sizeof(resp), timeout_ms);
 
     /* 2. DESCRIBE */
-    snprintf(req, sizeof(req), "DESCRIBE %s RTSP/1.0\r\nCSeq: %d\r\nAccept: application/sdp\r\nUser-Agent: OpenAVX/1.0\r\n\r\n", r->url, r->cseq++);
-    rtsp_send_request(r, req);
-    if (rtsp_read_response(r, resp, sizeof(resp), timeout_ms) <= 0) {
+    int code = rtsp_do_request(r, "DESCRIBE", r->url, "Accept: application/sdp\r\n", resp, sizeof(resp), timeout_ms);
+    if (code < 200 || code >= 300) {
         avx_socket_close(r->tcp_fd);
         free(r);
         return NULL;
     }
 
-    /* Parse SDP for codec and control track */
-    r->codec = AVX_RTSP_CODEC_H264;
-    if (strstr(resp, "H265") || strstr(resp, "hevc") || strstr(resp, "HEVC")) {
-        r->codec = AVX_RTSP_CODEC_HEVC;
-    }
-
-    /* Find control track URL */
-    const char *ctrl = strstr(resp, "a=control:");
-    if (ctrl) {
-        const char *eol = strstr(ctrl, "\r\n");
-        if (eol) {
-            size_t clen = (size_t)(eol - (ctrl + 10));
-            if (clen < sizeof(r->control_url)) {
-                strncpy(r->control_url, ctrl + 10, clen);
-                r->control_url[clen] = '\0';
-            }
-        }
-    }
-    if (r->control_url[0] == '\0' || strcmp(r->control_url, "*") == 0) {
-        snprintf(r->control_url, sizeof(r->control_url), "%s", r->url);
-    } else if (strncmp(r->control_url, "rtsp://", 7) != 0) {
-        /* Relative control track: append to url */
-        char rel_track[128];
-        snprintf(rel_track, sizeof(rel_track), "%s", r->control_url);
-        snprintf(r->control_url, sizeof(r->control_url), "%s/%s", r->url, rel_track);
-    }
+    rtsp_parse_sdp(r, resp);
 
     /* 3. SETUP (RTP over TCP Interleaved channel 0-1) */
-    snprintf(req, sizeof(req),
-        "SETUP %s RTSP/1.0\r\nCSeq: %d\r\nTransport: RTP/AVP/TCP;unicast;interleaved=0-1\r\nUser-Agent: OpenAVX/1.0\r\n\r\n",
-        r->control_url, r->cseq++);
-    rtsp_send_request(r, req);
-    if (rtsp_read_response(r, resp, sizeof(resp), timeout_ms) <= 0) {
+    code = rtsp_do_request(r, "SETUP", r->control_url, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n", resp,
+                           sizeof(resp), timeout_ms);
+    if (code < 200 || code >= 300) {
         avx_socket_close(r->tcp_fd);
         free(r);
         return NULL;
     }
 
-    /* Extract Session ID */
+    /* Extract Session ID and optional timeout= */
     const char *sess = strstr(resp, "Session:");
     if (!sess) sess = strstr(resp, "session:");
     if (sess) {
         sess += 8;
-        while (*sess == ' ') sess++;
+        while (*sess == ' ')
+            sess++;
         const char *e = sess;
-        while (*e && *e != ';' && *e != '\r' && *e != '\n' && *e != ' ') e++;
+        while (*e && *e != ';' && *e != '\r' && *e != '\n' && *e != ' ')
+            e++;
         size_t slen = (size_t)(e - sess);
         if (slen < sizeof(r->session_id)) {
-            strncpy(r->session_id, sess, slen);
+            memcpy(r->session_id, sess, slen);
             r->session_id[slen] = '\0';
+        }
+        const char *to = strstr(sess, "timeout=");
+        if (to) {
+            int sec = atoi(to + 8);
+            if (sec >= 4) r->keepalive_interval_ms = (int64_t)(sec / 2) * 1000LL;
+        }
+    }
+
+    /* 3b. Optional Audio SETUP (RTP over TCP Interleaved channel 2-3, non-fatal if rejected) */
+    if (r->audio_codec != AVX_RTSP_AUDIO_NONE && r->audio_control_url[0] != '\0') {
+        char asetup_hdr[192];
+        snprintf(asetup_hdr, sizeof(asetup_hdr), "Transport: RTP/AVP/TCP;unicast;interleaved=2-3\r\n%s%s",
+                 r->session_id[0] ? "Session: " : "", r->session_id[0] ? r->session_id : "");
+        if (r->session_id[0]) {
+            size_t al = strlen(asetup_hdr);
+            snprintf(asetup_hdr + al, sizeof(asetup_hdr) - al, "\r\n");
+        }
+        int acode = rtsp_do_request(r, "SETUP", r->audio_control_url, asetup_hdr, resp, sizeof(resp), timeout_ms);
+        if (acode >= 200 && acode < 300) {
+            r->has_audio_setup = true;
         }
     }
 
     /* 4. PLAY */
-    snprintf(req, sizeof(req),
-        "PLAY %s RTSP/1.0\r\nCSeq: %d\r\nSession: %s\r\nRange: npt=0.000-\r\nUser-Agent: OpenAVX/1.0\r\n\r\n",
-        r->url, r->cseq++, r->session_id);
-    rtsp_send_request(r, req);
-    rtsp_read_response(r, resp, sizeof(resp), timeout_ms);
+    char play_hdr[128];
+    snprintf(play_hdr, sizeof(play_hdr), "Session: %s\r\nRange: npt=0.000-\r\n", r->session_id);
+    code = rtsp_do_request(r, "PLAY", r->url, play_hdr, resp, sizeof(resp), timeout_ms);
+    if (code < 200 || code >= 300) {
+        avx_socket_close(r->tcp_fd);
+        free(r);
+        return NULL;
+    }
 
+    r->last_keepalive_ms = avx_time_ms();
     return r;
 }
 
-void avx_rtsp_close(avx_rtsp_t* rtsp) {
+avx_rtsp_codec_e avx_rtsp_get_codec(const avx_rtsp_t *rtsp) {
+    return rtsp ? rtsp->codec : AVX_RTSP_CODEC_UNKNOWN;
+}
+
+avx_rtsp_audio_codec_e avx_rtsp_get_audio_codec(const avx_rtsp_t *rtsp) {
+    return rtsp ? rtsp->audio_codec : AVX_RTSP_AUDIO_NONE;
+}
+
+void avx_rtsp_close(avx_rtsp_t *rtsp) {
     if (!rtsp) return;
     if (avx_socket_is_valid(rtsp->tcp_fd)) {
         if (rtsp->session_id[0] != '\0') {
-            char req[512];
-            snprintf(req, sizeof(req),
-                "TEARDOWN %s RTSP/1.0\r\nCSeq: %d\r\nSession: %s\r\n\r\n",
-                rtsp->url, rtsp->cseq++, rtsp->session_id);
+            char req[1536], auth_hdr[768];
+            rtsp_build_auth_header(rtsp, "TEARDOWN", rtsp->url, auth_hdr, sizeof(auth_hdr));
+            snprintf(req, sizeof(req), "TEARDOWN %s RTSP/1.0\r\nCSeq: %d\r\n%sSession: %s\r\n\r\n", rtsp->url,
+                     rtsp->cseq++, auth_hdr, rtsp->session_id);
             rtsp_send_request(rtsp, req);
         }
         avx_socket_close(rtsp->tcp_fd);
@@ -1246,7 +1668,7 @@ void avx_rtsp_close(avx_rtsp_t* rtsp) {
     free(rtsp);
 }
 
-bool avx_rtsp_send_keyframe_request(avx_rtsp_t* rtsp) {
+bool avx_rtsp_send_keyframe_request(avx_rtsp_t *rtsp) {
     if (!rtsp || !avx_socket_is_valid(rtsp->tcp_fd)) return false;
 
     /* RFC 4585 RTCP PLI (Picture Loss Indication) packet */
@@ -1258,68 +1680,193 @@ bool avx_rtsp_send_keyframe_request(avx_rtsp_t* rtsp) {
         0x00, 0x00, 0x00, 0x00  /* Media source SSRC = 0 (all) */
     };
 
-    ssize_t s = send(rtsp->tcp_fd, (const char*)pli, sizeof(pli), MSG_NOSIGNAL);
+    ssize_t s = send(rtsp->tcp_fd, (const char *)pli, sizeof(pli), MSG_NOSIGNAL);
     return (s == (ssize_t)sizeof(pli));
 }
 
-int avx_rtsp_read_frame(
-    avx_rtsp_t* rtsp,
-    avx_rtsp_demuxer_t* demux,
-    avx_rtsp_frame_t* out_frame,
-    int timeout_ms
-) {
-    if (!rtsp || !avx_socket_is_valid(rtsp->tcp_fd) || !demux || !out_frame) return -1;
+static size_t rtsp_b64_decode(const char *src, size_t src_len, uint8_t *dst, size_t dst_max) {
+    uint32_t val = 0;
+    int valb = -8;
+    size_t out = 0;
+    for (size_t i = 0; i < src_len; ++i) {
+        unsigned char c = (unsigned char)src[i];
+        int d = -1;
+        if (c >= 'A' && c <= 'Z')
+            d = c - 'A';
+        else if (c >= 'a' && c <= 'z')
+            d = c - 'a' + 26;
+        else if (c >= '0' && c <= '9')
+            d = c - '0' + 52;
+        else if (c == '+')
+            d = 62;
+        else if (c == '/')
+            d = 63;
+        else if (c == '=')
+            break;
+        else
+            continue;
+        val = (val << 6) + (uint32_t)d;
+        valb += 6;
+        if (valb >= 0) {
+            if (out >= dst_max) break;
+            dst[out++] = (uint8_t)((val >> valb) & 0xFFu);
+            valb -= 8;
+        }
+    }
+    return out;
+}
+
+static bool rtsp_depacketize_audio(const avx_rtsp_t *rtsp, const uint8_t *pkt, size_t pkt_len,
+                                   avx_rtsp_audio_frame_t *out_audio) {
+    if (!rtsp || !pkt || pkt_len < 12 || !out_audio) return false;
+    uint8_t v = (pkt[0] >> 6) & 0x03;
+    if (v != 2) return false;
+    bool has_pad = (pkt[0] & 0x20) != 0;
+    bool has_ext = (pkt[0] & 0x10) != 0;
+    uint8_t cc = pkt[0] & 0x0F;
+
+    size_t hdr_len = 12 + (size_t)cc * 4;
+    if (pkt_len < hdr_len) return false;
+    if (has_ext) {
+        if (pkt_len < hdr_len + 4) return false;
+        uint16_t ext_words = ((uint16_t)pkt[hdr_len + 2] << 8) | (uint16_t)pkt[hdr_len + 3];
+        hdr_len += 4 + (size_t)ext_words * 4;
+        if (pkt_len < hdr_len) return false;
+    }
+
+    size_t end_len = pkt_len;
+    if (has_pad) {
+        uint8_t pad = pkt[pkt_len - 1];
+        if (pad == 0 || (size_t)pad > pkt_len - hdr_len) return false;
+        end_len -= pad;
+    }
+
+    const uint8_t *pay = pkt + hdr_len;
+    size_t pay_len = end_len - hdr_len;
+    if (pay_len == 0) return false;
+
+    uint32_t ts = ((uint32_t)pkt[4] << 24) | ((uint32_t)pkt[5] << 16) | ((uint32_t)pkt[6] << 8) | (uint32_t)pkt[7];
+
+    out_audio->codec = rtsp->audio_codec;
+    out_audio->sample_rate = rtsp->audio_sample_rate;
+    out_audio->channels = rtsp->audio_channels;
+    out_audio->rtp_timestamp = ts;
+
+    if (rtsp->audio_codec == AVX_RTSP_AUDIO_AAC) {
+        /* RFC 3640 mpeg4-generic: 2-byte AU-headers-length (bits) + 2-byte AU-header (13-bit size) */
+        if (pay_len < 4) return false;
+        uint16_t au_hdr_bits = ((uint16_t)pay[0] << 8) | (uint16_t)pay[1];
+        size_t au_hdr_bytes = (size_t)(au_hdr_bits + 7) / 8;
+        if (au_hdr_bytes < 2 || pay_len < 2 + au_hdr_bytes) return false;
+        uint16_t au_size = (uint16_t)((((uint16_t)pay[2] << 8) | (uint16_t)pay[3]) >> 3);
+        const uint8_t *au_data = pay + 2 + au_hdr_bytes;
+        size_t avail = pay_len - (2 + au_hdr_bytes);
+        if (au_size == 0 || au_size > avail || au_size > sizeof(out_audio->data)) return false;
+        memcpy(out_audio->data, au_data, au_size);
+        out_audio->size = au_size;
+        return true;
+    }
+
+    if (pay_len > sizeof(out_audio->data)) return false;
+    memcpy(out_audio->data, pay, pay_len);
+    out_audio->size = pay_len;
+    return true;
+}
+
+int avx_rtsp_read_media(avx_rtsp_t *rtsp, avx_rtsp_demuxer_t *demux, avx_rtsp_frame_t *out_video,
+                        avx_rtsp_audio_frame_t *out_audio, bool *out_is_audio, int timeout_ms) {
+    if (!rtsp || !avx_socket_is_valid(rtsp->tcp_fd)) return -1;
+    if (out_is_audio) *out_is_audio = false;
+
+    if (demux && !rtsp->sprop_applied && rtsp->sprop_b64[0] != '\0') {
+        const char *comma = strchr(rtsp->sprop_b64, ',');
+        uint8_t sps[256], pps[256];
+        size_t sps_len = 0, pps_len = 0;
+        if (comma) {
+            sps_len = rtsp_b64_decode(rtsp->sprop_b64, (size_t)(comma - rtsp->sprop_b64), sps, sizeof(sps));
+            pps_len = rtsp_b64_decode(comma + 1, strlen(comma + 1), pps, sizeof(pps));
+        } else {
+            sps_len = rtsp_b64_decode(rtsp->sprop_b64, strlen(rtsp->sprop_b64), sps, sizeof(sps));
+        }
+        if (sps_len > 0) {
+            avx_rtsp_demuxer_set_parameter_sets(demux, rtsp->codec, sps, sps_len, pps_len > 0 ? pps : NULL, pps_len,
+                                                NULL, 0);
+        }
+        rtsp->sprop_applied = true;
+    }
 
     int64_t start_ms = avx_time_ms();
 
     while (1) {
+        int64_t now_ms = avx_time_ms();
+        if (rtsp->session_id[0] != '\0' && rtsp->keepalive_interval_ms > 0 &&
+            (now_ms - rtsp->last_keepalive_ms) >= rtsp->keepalive_interval_ms) {
+            char ka_req[1536], auth_hdr[768];
+            rtsp_build_auth_header(rtsp, "GET_PARAMETER", rtsp->url, auth_hdr, sizeof(auth_hdr));
+            snprintf(ka_req, sizeof(ka_req), "GET_PARAMETER %s RTSP/1.0\r\nCSeq: %d\r\n%sSession: %s\r\n\r\n",
+                     rtsp->url, rtsp->cseq++, auth_hdr, rtsp->session_id);
+            rtsp_send_request(rtsp, ka_req);
+            rtsp->last_keepalive_ms = now_ms;
+        }
+
         int rem_ms = timeout_ms;
         if (timeout_ms > 0) {
-            int64_t elapsed = avx_time_ms() - start_ms;
+            int64_t elapsed = now_ms - start_ms;
             if (elapsed >= timeout_ms) return 0; /* Timed out */
             rem_ms = timeout_ms - (int)elapsed;
         }
 
-        avx_pollfd_t pfd = { rtsp->tcp_fd, POLLIN, 0 };
+        avx_pollfd_t pfd = {rtsp->tcp_fd, POLLIN, 0};
         int pr = avx_poll(&pfd, 1, rem_ms);
         if (pr <= 0) return 0; /* Timeout */
 
-        /* Read interleaved framing: '$' + channel (1 byte) + length (2 bytes) */
-        uint8_t hdr[4];
-        size_t rd = 0;
-        while (rd < 4) {
-            ssize_t n = recv(rtsp->tcp_fd, (char*)hdr + rd, (int)(4 - rd), 0);
-            if (n <= 0) return -1;
-            rd += (size_t)n;
-        }
-
-        if (hdr[0] != 0x24) {
-            /* Out of sync, scan for next '$' */
+        /* Scan for interleaved '$' (0x24), skipping any RTSP keepalive response text */
+        uint8_t b0 = 0;
+        int rc0 = rtsp_recv_more(rtsp->tcp_fd, (char *)&b0, 1, rem_ms > 0 ? rem_ms : 200);
+        if (rc0 < 0) return -1;
+        if (rc0 == 0) continue;
+        if (b0 != 0x24) {
             continue;
         }
 
-        uint8_t channel = hdr[1];
-        uint16_t pkt_len = ((uint16_t)hdr[2] << 8) | (uint16_t)hdr[3];
+        uint8_t hdr_rest[3];
+        size_t rd = 0;
+        while (rd < 3) {
+            int rc = rtsp_recv_more(rtsp->tcp_fd, (char *)hdr_rest + rd, 3 - rd, 500);
+            if (rc < 0) return -1;
+            if (rc == 0) continue;
+            rd += (size_t)rc;
+        }
 
-        uint8_t *pkt = (uint8_t*)malloc(pkt_len);
+        uint8_t channel = hdr_rest[0];
+        uint16_t pkt_len = ((uint16_t)hdr_rest[1] << 8) | (uint16_t)hdr_rest[2];
+        if (pkt_len == 0) continue;
+
+        uint8_t *pkt = (uint8_t *)malloc(pkt_len);
         if (!pkt) return -1;
 
         size_t pkt_rd = 0;
         while (pkt_rd < pkt_len) {
-            ssize_t n = recv(rtsp->tcp_fd, (char*)pkt + pkt_rd, (int)((size_t)pkt_len - pkt_rd), 0);
-            if (n <= 0) {
+            int rc = rtsp_recv_more(rtsp->tcp_fd, (char *)pkt + pkt_rd, (size_t)pkt_len - pkt_rd, 1000);
+            if (rc < 0) {
                 free(pkt);
                 return -1;
             }
-            pkt_rd += (size_t)n;
+            if (rc == 0) continue;
+            pkt_rd += (size_t)rc;
         }
 
         bool frame_completed = false;
-        if (channel == 0) {
-            /* Video RTP packet */
+        if (channel == 0 && demux && out_video) {
             frame_completed = avx_rtsp_demuxer_feed_rtp(demux, pkt, pkt_len);
             if (frame_completed) {
-                avx_rtsp_demuxer_get_frame(demux, out_frame);
+                avx_rtsp_demuxer_get_frame(demux, out_video);
+                if (out_is_audio) *out_is_audio = false;
+            }
+        } else if (channel == 2 && out_audio && rtsp->has_audio_setup) {
+            if (rtsp_depacketize_audio(rtsp, pkt, pkt_len, out_audio)) {
+                frame_completed = true;
+                if (out_is_audio) *out_is_audio = true;
             }
         }
 
@@ -1328,6 +1875,11 @@ int avx_rtsp_read_frame(
             return 1;
         }
     }
+}
+
+int avx_rtsp_read_frame(avx_rtsp_t *rtsp, avx_rtsp_demuxer_t *demux, avx_rtsp_frame_t *out_frame, int timeout_ms) {
+    if (!demux || !out_frame) return -1;
+    return avx_rtsp_read_media(rtsp, demux, out_frame, NULL, NULL, timeout_ms);
 }
 
 /* ========================================================================= */
@@ -1367,14 +1919,8 @@ OPENAVX_API size_t avx_base64_encode(const uint8_t *src, size_t src_len, char *d
 
 #define AVX_RTP_MAX_PAYLOAD 1400
 
-static inline void avx_write_rtp_header(
-    uint8_t *hdr,
-    bool marker,
-    uint8_t payload_type,
-    uint16_t seq,
-    uint32_t timestamp,
-    uint32_t ssrc
-) {
+static inline void avx_write_rtp_header(uint8_t *hdr, bool marker, uint8_t payload_type, uint16_t seq,
+                                        uint32_t timestamp, uint32_t ssrc) {
     hdr[0] = 0x80; /* V=2, P=0, X=0, CC=0 */
     hdr[1] = (marker ? 0x80 : 0x00) | (payload_type & 0x7F);
     hdr[2] = (uint8_t)(seq >> 8);
@@ -1390,17 +1936,9 @@ static inline void avx_write_rtp_header(
 }
 
 /* Fragments NALU into MTU-safe RTP packets with RFC-compliant FU headers and sets marker bit on final slice. */
-OPENAVX_API size_t avx_rtsp_rtp_packetize_nalu(
-    avx_rtsp_codec_e codec,
-    const uint8_t *nalu,
-    size_t nalu_len,
-    uint32_t rtp_timestamp,
-    uint16_t *seq_num,
-    uint32_t ssrc,
-    bool is_last_nalu_in_frame,
-    avx_rtsp_rtp_packet_cb cb,
-    void *user_data
-) {
+OPENAVX_API size_t avx_rtsp_rtp_packetize_nalu(avx_rtsp_codec_e codec, const uint8_t *nalu, size_t nalu_len,
+                                               uint32_t rtp_timestamp, uint16_t *seq_num, uint32_t ssrc,
+                                               bool is_last_nalu_in_frame, avx_rtsp_rtp_packet_cb cb, void *user_data) {
     if (!nalu || nalu_len == 0 || !seq_num || !cb) return 0;
 
     /* Skip leading zero byte or prefix if passed by accident */
@@ -1438,7 +1976,7 @@ OPENAVX_API size_t avx_rtsp_rtp_packetize_nalu(
 
                 uint8_t fu_header = (orig_header & 0x1F);
                 if (is_start) fu_header |= 0x80;
-                if (is_end)   fu_header |= 0x40;
+                if (is_end) fu_header |= 0x40;
 
                 uint8_t pkt[12 + 2 + AVX_RTP_MAX_PAYLOAD];
                 avx_write_rtp_header(pkt, marker, 96, (*seq_num)++, rtp_timestamp, ssrc);
@@ -1483,7 +2021,7 @@ OPENAVX_API size_t avx_rtsp_rtp_packetize_nalu(
 
                 uint8_t fu_header = (uint8_t)(nal_unit_type & 0x3F);
                 if (is_start) fu_header |= 0x80;
-                if (is_end)   fu_header |= 0x40;
+                if (is_end) fu_header |= 0x40;
 
                 uint8_t pkt[12 + 3 + AVX_RTP_MAX_PAYLOAD];
                 avx_write_rtp_header(pkt, marker, 96, (*seq_num)++, rtp_timestamp, ssrc);
@@ -1591,23 +2129,23 @@ static void generate_sdp(avx_rtsp_server_t *srv, char *sdp, size_t sdp_max, cons
             uint8_t p2 = srv->sps_len > 3 ? srv->sps[3] : 0x1F;
 
             snprintf(fmtp, sizeof(fmtp),
-                "a=fmtp:96 packetization-mode=1;profile-level-id=%02X%02X%02X;sprop-parameter-sets=%s,%s\r\n",
-                p0, p1, p2, sps_b64, pps_b64);
+                     "a=fmtp:96 packetization-mode=1;profile-level-id=%02X%02X%02X;sprop-parameter-sets=%s,%s\r\n", p0,
+                     p1, p2, sps_b64, pps_b64);
         } else {
             snprintf(fmtp, sizeof(fmtp), "a=fmtp:96 packetization-mode=1\r\n");
         }
         snprintf(sdp, sdp_max,
-            "v=0\r\n"
-            "o=- %u 1 IN IP4 127.0.0.1\r\n"
-            "s=OpenAVX Live Stream\r\n"
-            "t=0 0\r\n"
-            "m=video 0 RTP/AVP 96\r\n"
-            "c=IN IP4 0.0.0.0\r\n"
-            "b=AS:10000\r\n"
-            "a=rtpmap:96 H264/90000\r\n"
-            "%s"
-            "a=control:trackID=0\r\n",
-            (uint32_t)srv->ssrc, fmtp);
+                 "v=0\r\n"
+                 "o=- %u 1 IN IP4 127.0.0.1\r\n"
+                 "s=OpenAVX Live Stream\r\n"
+                 "t=0 0\r\n"
+                 "m=video 0 RTP/AVP 96\r\n"
+                 "c=IN IP4 0.0.0.0\r\n"
+                 "b=AS:10000\r\n"
+                 "a=rtpmap:96 H264/90000\r\n"
+                 "%s"
+                 "a=control:trackID=0\r\n",
+                 (uint32_t)srv->ssrc, fmtp);
     } else if (srv->codec == AVX_RTSP_CODEC_HEVC) {
         if (srv->sps && srv->pps && srv->sps_len > 0 && srv->pps_len > 0) {
             char sps_b64[256] = {0};
@@ -1617,50 +2155,44 @@ static void generate_sdp(avx_rtsp_server_t *srv, char *sdp, size_t sdp_max, cons
             avx_base64_encode(srv->pps, srv->pps_len, pps_b64, sizeof(pps_b64));
             if (srv->vps && srv->vps_len > 0) {
                 avx_base64_encode(srv->vps, srv->vps_len, vps_b64, sizeof(vps_b64));
-                snprintf(fmtp, sizeof(fmtp), "a=fmtp:96 sprop-vps=%s;sprop-sps=%s;sprop-pps=%s\r\n",
-                         vps_b64, sps_b64, pps_b64);
+                snprintf(fmtp, sizeof(fmtp), "a=fmtp:96 sprop-vps=%s;sprop-sps=%s;sprop-pps=%s\r\n", vps_b64, sps_b64,
+                         pps_b64);
             } else {
-                snprintf(fmtp, sizeof(fmtp), "a=fmtp:96 sprop-sps=%s;sprop-pps=%s\r\n",
-                         sps_b64, pps_b64);
+                snprintf(fmtp, sizeof(fmtp), "a=fmtp:96 sprop-sps=%s;sprop-pps=%s\r\n", sps_b64, pps_b64);
             }
         } else {
             snprintf(fmtp, sizeof(fmtp), "a=fmtp:96\r\n");
         }
         snprintf(sdp, sdp_max,
-            "v=0\r\n"
-            "o=- %u 1 IN IP4 127.0.0.1\r\n"
-            "s=OpenAVX Live Stream\r\n"
-            "t=0 0\r\n"
-            "m=video 0 RTP/AVP 96\r\n"
-            "c=IN IP4 0.0.0.0\r\n"
-            "b=AS:10000\r\n"
-            "a=rtpmap:96 H265/90000\r\n"
-            "%s"
-            "a=control:trackID=0\r\n",
-            (uint32_t)srv->ssrc, fmtp);
+                 "v=0\r\n"
+                 "o=- %u 1 IN IP4 127.0.0.1\r\n"
+                 "s=OpenAVX Live Stream\r\n"
+                 "t=0 0\r\n"
+                 "m=video 0 RTP/AVP 96\r\n"
+                 "c=IN IP4 0.0.0.0\r\n"
+                 "b=AS:10000\r\n"
+                 "a=rtpmap:96 H265/90000\r\n"
+                 "%s"
+                 "a=control:trackID=0\r\n",
+                 (uint32_t)srv->ssrc, fmtp);
     } else {
         snprintf(sdp, sdp_max,
-            "v=0\r\n"
-            "o=- %u 1 IN IP4 127.0.0.1\r\n"
-            "s=OpenAVX Live Stream\r\n"
-            "t=0 0\r\n"
-            "m=video 0 RTP/AVP 96\r\n"
-            "c=IN IP4 0.0.0.0\r\n"
-            "b=AS:10000\r\n"
-            "a=rtpmap:96 AV1/90000\r\n"
-            "a=fmtp:96 profile=0;level-idx-0=0\r\n"
-            "a=control:trackID=0\r\n",
-            (uint32_t)srv->ssrc);
+                 "v=0\r\n"
+                 "o=- %u 1 IN IP4 127.0.0.1\r\n"
+                 "s=OpenAVX Live Stream\r\n"
+                 "t=0 0\r\n"
+                 "m=video 0 RTP/AVP 96\r\n"
+                 "c=IN IP4 0.0.0.0\r\n"
+                 "b=AS:10000\r\n"
+                 "a=rtpmap:96 AV1/90000\r\n"
+                 "a=fmtp:96 profile=0;level-idx-0=0\r\n"
+                 "a=control:trackID=0\r\n",
+                 (uint32_t)srv->ssrc);
     }
 }
 
-static void handle_rtsp_client_request(
-    avx_rtsp_server_t *srv,
-    avx_rtsp_client_t *c,
-    const char *req,
-    size_t req_len,
-    bool *out_trigger_keyframe
-) {
+static void handle_rtsp_client_request(avx_rtsp_server_t *srv, avx_rtsp_client_t *c, const char *req, size_t req_len,
+                                       bool *out_trigger_keyframe) {
     (void)req_len;
     char method[32] = {0};
     char url[256] = {0};
@@ -1678,10 +2210,10 @@ static void handle_rtsp_client_request(
     if (strcmp(method, "OPTIONS") == 0) {
         char resp[512];
         snprintf(resp, sizeof(resp),
-            "RTSP/1.0 200 OK\r\n"
-            "CSeq: %d\r\n"
-            "Public: OPTIONS, DESCRIBE, SETUP, TEARDOWN, PLAY, PAUSE\r\n\r\n",
-            cseq);
+                 "RTSP/1.0 200 OK\r\n"
+                 "CSeq: %d\r\n"
+                 "Public: OPTIONS, DESCRIBE, SETUP, TEARDOWN, PLAY, PAUSE\r\n\r\n",
+                 cseq);
         send(c->fd, resp, strlen(resp), MSG_NOSIGNAL);
     } else if (strcmp(method, "DESCRIBE") == 0) {
         char sdp[2048] = {0};
@@ -1689,13 +2221,13 @@ static void handle_rtsp_client_request(
         size_t sdp_len = strlen(sdp);
         char resp[4096];
         snprintf(resp, sizeof(resp),
-            "RTSP/1.0 200 OK\r\n"
-            "CSeq: %d\r\n"
-            "Content-Type: application/sdp\r\n"
-            "Content-Base: %s/\r\n"
-            "Content-Length: %zu\r\n\r\n"
-            "%s",
-            cseq, url, sdp_len, sdp);
+                 "RTSP/1.0 200 OK\r\n"
+                 "CSeq: %d\r\n"
+                 "Content-Type: application/sdp\r\n"
+                 "Content-Base: %s/\r\n"
+                 "Content-Length: %zu\r\n\r\n"
+                 "%s",
+                 cseq, url, sdp_len, sdp);
         send(c->fd, resp, strlen(resp), MSG_NOSIGNAL);
     } else if (strcmp(method, "SETUP") == 0) {
         const char *il = strstr(req, "interleaved=");
@@ -1709,22 +2241,22 @@ static void handle_rtsp_client_request(
         snprintf(c->session_id, sizeof(c->session_id), "%08X", (uint32_t)(c->fd ^ 0xA5A5A5A5));
         char resp[512];
         snprintf(resp, sizeof(resp),
-            "RTSP/1.0 200 OK\r\n"
-            "CSeq: %d\r\n"
-            "Transport: RTP/AVP/TCP;unicast;interleaved=%d-%d\r\n"
-            "Session: %s\r\n\r\n",
-            cseq, c->rtp_channel, c->rtcp_channel, c->session_id);
+                 "RTSP/1.0 200 OK\r\n"
+                 "CSeq: %d\r\n"
+                 "Transport: RTP/AVP/TCP;unicast;interleaved=%d-%d\r\n"
+                 "Session: %s\r\n\r\n",
+                 cseq, c->rtp_channel, c->rtcp_channel, c->session_id);
         send(c->fd, resp, strlen(resp), MSG_NOSIGNAL);
     } else if (strcmp(method, "PLAY") == 0) {
         c->playing = true;
         char resp[512];
         snprintf(resp, sizeof(resp),
-            "RTSP/1.0 200 OK\r\n"
-            "CSeq: %d\r\n"
-            "Session: %s\r\n"
-            "Range: npt=0.000-\r\n"
-            "RTP-Info: url=%s/trackID=0;seq=%u;rtptime=%u\r\n\r\n",
-            cseq, c->session_id, url, srv->rtp_seq, srv->last_rtp_ts);
+                 "RTSP/1.0 200 OK\r\n"
+                 "CSeq: %d\r\n"
+                 "Session: %s\r\n"
+                 "Range: npt=0.000-\r\n"
+                 "RTP-Info: url=%s/trackID=0;seq=%u;rtptime=%u\r\n\r\n",
+                 cseq, c->session_id, url, srv->rtp_seq, srv->last_rtp_ts);
         send(c->fd, resp, strlen(resp), MSG_NOSIGNAL);
 
         if (out_trigger_keyframe) *out_trigger_keyframe = true;
@@ -1732,18 +2264,18 @@ static void handle_rtsp_client_request(
         c->playing = false;
         char resp[512];
         snprintf(resp, sizeof(resp),
-            "RTSP/1.0 200 OK\r\n"
-            "CSeq: %d\r\n"
-            "Session: %s\r\n\r\n",
-            cseq, c->session_id);
+                 "RTSP/1.0 200 OK\r\n"
+                 "CSeq: %d\r\n"
+                 "Session: %s\r\n\r\n",
+                 cseq, c->session_id);
         send(c->fd, resp, strlen(resp), MSG_NOSIGNAL);
     } else if (strcmp(method, "TEARDOWN") == 0) {
         char resp[512];
         snprintf(resp, sizeof(resp),
-            "RTSP/1.0 200 OK\r\n"
-            "CSeq: %d\r\n"
-            "Session: %s\r\n\r\n",
-            cseq, c->session_id);
+                 "RTSP/1.0 200 OK\r\n"
+                 "CSeq: %d\r\n"
+                 "Session: %s\r\n\r\n",
+                 cseq, c->session_id);
         send(c->fd, resp, strlen(resp), MSG_NOSIGNAL);
         avx_socket_close(c->fd);
         c->fd = AVX_INVALID_SOCKET;
@@ -1752,8 +2284,8 @@ static void handle_rtsp_client_request(
     }
 }
 
-static void* avx_rtsp_server_worker(void *arg) {
-    avx_rtsp_server_t *srv = (avx_rtsp_server_t*)arg;
+static void *avx_rtsp_server_worker(void *arg) {
+    avx_rtsp_server_t *srv = (avx_rtsp_server_t *)arg;
 
     while (srv->running) {
         avx_pollfd_t pfds[AVX_RTSP_MAX_CLIENTS + 1];
@@ -1797,7 +2329,7 @@ static void* avx_rtsp_server_worker(void *arg) {
                 /* New connection on listener */
                 struct sockaddr_in client_addr;
                 socklen_t addr_len = sizeof(client_addr);
-                avx_socket_t cfd = accept(srv->listen_fd, (struct sockaddr*)&client_addr, &addr_len);
+                avx_socket_t cfd = accept(srv->listen_fd, (struct sockaddr *)&client_addr, &addr_len);
                 if (avx_socket_is_valid(cfd)) {
                     avx_socket_set_tcp_nodelay(cfd, true);
                     avx_mutex_lock(&srv->lock);
@@ -1843,7 +2375,8 @@ static void* avx_rtsp_server_worker(void *arg) {
                             while (c->req_len > 0) {
                                 if ((uint8_t)c->req_buf[0] == 0x24) { /* '$' interleaved framing */
                                     if (c->req_len < 4) break;
-                                    uint16_t plen = ((uint16_t)(uint8_t)c->req_buf[2] << 8) | (uint16_t)(uint8_t)c->req_buf[3];
+                                    uint16_t plen =
+                                        ((uint16_t)(uint8_t)c->req_buf[2] << 8) | (uint16_t)(uint8_t)c->req_buf[3];
                                     if (c->req_len < (size_t)(4 + plen)) break;
 
                                     uint8_t ch = (uint8_t)c->req_buf[1];
@@ -1889,9 +2422,9 @@ static void* avx_rtsp_server_worker(void *arg) {
     return NULL;
 }
 
-OPENAVX_API avx_rtsp_server_t* avx_rtsp_server_create(const avx_rtsp_server_config_t *config) {
+OPENAVX_API avx_rtsp_server_t *avx_rtsp_server_create(const avx_rtsp_server_config_t *config) {
     avx_platform_sockets_init();
-    avx_rtsp_server_t *srv = (avx_rtsp_server_t*)calloc(1, sizeof(*srv));
+    avx_rtsp_server_t *srv = (avx_rtsp_server_t *)calloc(1, sizeof(*srv));
     if (!srv) return NULL;
 
     srv->port = (config && config->port != 0) ? config->port : 8554;
@@ -1920,7 +2453,7 @@ OPENAVX_API avx_rtsp_server_t* avx_rtsp_server_create(const avx_rtsp_server_conf
     }
 
     int opt = 1;
-    setsockopt(srv->listen_fd, SOL_SOCKET, SO_REUSEADDR, (const char*)&opt, sizeof(opt));
+    setsockopt(srv->listen_fd, SOL_SOCKET, SO_REUSEADDR, (const char *)&opt, sizeof(opt));
 
     struct sockaddr_in sin;
     memset(&sin, 0, sizeof(sin));
@@ -1928,11 +2461,11 @@ OPENAVX_API avx_rtsp_server_t* avx_rtsp_server_create(const avx_rtsp_server_conf
     sin.sin_addr.s_addr = htonl(INADDR_ANY);
     sin.sin_port = htons(srv->port);
 
-    if (bind(srv->listen_fd, (struct sockaddr*)&sin, sizeof(sin)) != 0) {
+    if (bind(srv->listen_fd, (struct sockaddr *)&sin, sizeof(sin)) != 0) {
         /* If port was 8554 and busy, try ephemeral port 0 */
         if (srv->port == 8554) {
             sin.sin_port = 0;
-            if (bind(srv->listen_fd, (struct sockaddr*)&sin, sizeof(sin)) != 0) {
+            if (bind(srv->listen_fd, (struct sockaddr *)&sin, sizeof(sin)) != 0) {
                 avx_socket_close(srv->listen_fd);
                 avx_mutex_destroy(&srv->lock);
                 free(srv);
@@ -1955,7 +2488,7 @@ OPENAVX_API avx_rtsp_server_t* avx_rtsp_server_create(const avx_rtsp_server_conf
 
     /* Retrieve actual bound port */
     socklen_t slen = sizeof(sin);
-    if (getsockname(srv->listen_fd, (struct sockaddr*)&sin, &slen) == 0) {
+    if (getsockname(srv->listen_fd, (struct sockaddr *)&sin, &slen) == 0) {
         srv->port = ntohs(sin.sin_port);
     }
 
@@ -2021,7 +2554,7 @@ typedef struct {
 } rtp_send_arg_t;
 
 static void rtp_broadcast_cb(const uint8_t *rtp_pkt, size_t rtp_len, void *user_data) {
-    rtp_send_arg_t *arg = (rtp_send_arg_t*)user_data;
+    rtp_send_arg_t *arg = (rtp_send_arg_t *)user_data;
     avx_rtsp_server_t *srv = arg->srv;
 
     uint8_t prefix[4];
@@ -2034,8 +2567,8 @@ static void rtp_broadcast_cb(const uint8_t *rtp_pkt, size_t rtp_len, void *user_
         if (!srv->clients[i].active || !srv->clients[i].playing) continue;
         prefix[1] = srv->clients[i].rtp_channel;
 
-        ssize_t s1 = send(srv->clients[i].fd, (const char*)prefix, 4, MSG_NOSIGNAL);
-        ssize_t s2 = send(srv->clients[i].fd, (const char*)rtp_pkt, (int)rtp_len, MSG_NOSIGNAL);
+        ssize_t s1 = send(srv->clients[i].fd, (const char *)prefix, 4, MSG_NOSIGNAL);
+        ssize_t s2 = send(srv->clients[i].fd, (const char *)rtp_pkt, (int)rtp_len, MSG_NOSIGNAL);
         if (s1 <= 0 || s2 <= 0) {
             avx_socket_close(srv->clients[i].fd);
             srv->clients[i].fd = AVX_INVALID_SOCKET;
@@ -2045,13 +2578,8 @@ static void rtp_broadcast_cb(const uint8_t *rtp_pkt, size_t rtp_len, void *user_
     }
 }
 
-OPENAVX_API bool avx_rtsp_server_feed_frame(
-    avx_rtsp_server_t *srv,
-    const uint8_t *data,
-    size_t size,
-    int64_t pts_ns,
-    bool is_keyframe
-) {
+OPENAVX_API bool avx_rtsp_server_feed_frame(avx_rtsp_server_t *srv, const uint8_t *data, size_t size, int64_t pts_ns,
+                                            bool is_keyframe) {
     (void)is_keyframe;
     if (!srv || !data || size == 0) return false;
 
@@ -2068,17 +2596,20 @@ OPENAVX_API bool avx_rtsp_server_feed_frame(
     size_t pos = 0;
     while (pos + 3 <= size && num_nalus < 128) {
         size_t sc_len = 0;
-        if (data[pos] == 0 && data[pos+1] == 0) {
-            if (data[pos+2] == 1) sc_len = 3;
-            else if (pos + 4 <= size && data[pos+2] == 0 && data[pos+3] == 1) sc_len = 4;
+        if (data[pos] == 0 && data[pos + 1] == 0) {
+            if (data[pos + 2] == 1)
+                sc_len = 3;
+            else if (pos + 4 <= size && data[pos + 2] == 0 && data[pos + 3] == 1)
+                sc_len = 4;
         }
 
         if (sc_len > 0) {
             size_t nalu_start = pos + sc_len;
             size_t next_pos = nalu_start;
             while (next_pos + 3 <= size) {
-                if (data[next_pos] == 0 && data[next_pos+1] == 0 &&
-                    (data[next_pos+2] == 1 || (next_pos + 4 <= size && data[next_pos+2] == 0 && data[next_pos+3] == 1))) {
+                if (data[next_pos] == 0 && data[next_pos + 1] == 0 &&
+                    (data[next_pos + 2] == 1 ||
+                     (next_pos + 4 <= size && data[next_pos + 2] == 0 && data[next_pos + 3] == 1))) {
                     break;
                 }
                 next_pos++;
@@ -2113,15 +2644,16 @@ OPENAVX_API bool avx_rtsp_server_feed_frame(
             uint8_t type = np[0] & 0x1F;
             if (type == 7) { /* SPS */
                 free(srv->sps);
-                srv->sps = (uint8_t*)malloc(nl);
+                srv->sps = (uint8_t *)malloc(nl);
                 if (srv->sps) {
                     memcpy(srv->sps, np, nl);
                     srv->sps_len = nl;
-                    avx_rtsp_parse_sps_h264(srv->sps, srv->sps_len, &srv->width, &srv->height, &srv->profile, &srv->level);
+                    avx_rtsp_parse_sps_h264(srv->sps, srv->sps_len, &srv->width, &srv->height, &srv->profile,
+                                            &srv->level);
                 }
             } else if (type == 8) { /* PPS */
                 free(srv->pps);
-                srv->pps = (uint8_t*)malloc(nl);
+                srv->pps = (uint8_t *)malloc(nl);
                 if (srv->pps) {
                     memcpy(srv->pps, np, nl);
                     srv->pps_len = nl;
@@ -2131,22 +2663,23 @@ OPENAVX_API bool avx_rtsp_server_feed_frame(
             uint8_t type = (np[0] >> 1) & 0x3F;
             if (type == 32) { /* VPS */
                 free(srv->vps);
-                srv->vps = (uint8_t*)malloc(nl);
+                srv->vps = (uint8_t *)malloc(nl);
                 if (srv->vps) {
                     memcpy(srv->vps, np, nl);
                     srv->vps_len = nl;
                 }
             } else if (type == 33) { /* SPS */
                 free(srv->sps);
-                srv->sps = (uint8_t*)malloc(nl);
+                srv->sps = (uint8_t *)malloc(nl);
                 if (srv->sps) {
                     memcpy(srv->sps, np, nl);
                     srv->sps_len = nl;
-                    avx_rtsp_parse_sps_hevc(srv->sps, srv->sps_len, &srv->width, &srv->height, &srv->profile, &srv->level);
+                    avx_rtsp_parse_sps_hevc(srv->sps, srv->sps_len, &srv->width, &srv->height, &srv->profile,
+                                            &srv->level);
                 }
             } else if (type == 34) { /* PPS */
                 free(srv->pps);
-                srv->pps = (uint8_t*)malloc(nl);
+                srv->pps = (uint8_t *)malloc(nl);
                 if (srv->pps) {
                     memcpy(srv->pps, np, nl);
                     srv->pps_len = nl;
@@ -2156,11 +2689,12 @@ OPENAVX_API bool avx_rtsp_server_feed_frame(
             uint8_t type = (np[0] >> 3) & 0x0F;
             if (type == 1) { /* Sequence Header */
                 free(srv->sps);
-                srv->sps = (uint8_t*)malloc(nl);
+                srv->sps = (uint8_t *)malloc(nl);
                 if (srv->sps) {
                     memcpy(srv->sps, np, nl);
                     srv->sps_len = nl;
-                    avx_rtsp_parse_sequence_header_av1(srv->sps, srv->sps_len, &srv->width, &srv->height, &srv->profile, &srv->level);
+                    avx_rtsp_parse_sequence_header_av1(srv->sps, srv->sps_len, &srv->width, &srv->height, &srv->profile,
+                                                       &srv->level);
                 }
             }
         }
@@ -2190,20 +2724,11 @@ OPENAVX_API bool avx_rtsp_server_feed_frame(
     srv->last_rtp_ts = rtp_ts;
 
     /* 5. Packetize and broadcast each NALU */
-    rtp_send_arg_t send_arg = { srv, 0 };
+    rtp_send_arg_t send_arg = {srv, 0};
     for (size_t i = 0; i < num_nalus; ++i) {
         bool is_last_nalu = (i == num_nalus - 1);
-        avx_rtsp_rtp_packetize_nalu(
-            srv->codec,
-            nalus[i].ptr,
-            nalus[i].len,
-            rtp_ts,
-            &srv->rtp_seq,
-            srv->ssrc,
-            is_last_nalu,
-            rtp_broadcast_cb,
-            &send_arg
-        );
+        avx_rtsp_rtp_packetize_nalu(srv->codec, nalus[i].ptr, nalus[i].len, rtp_ts, &srv->rtp_seq, srv->ssrc,
+                                    is_last_nalu, rtp_broadcast_cb, &send_arg);
     }
 
     avx_mutex_unlock(&srv->lock);
