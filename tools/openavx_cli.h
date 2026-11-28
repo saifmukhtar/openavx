@@ -12,6 +12,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "avx_audio_codec.h"
 #include "avx_rtsp.h"
 #include "openavx.h"
 
@@ -36,8 +37,8 @@ int openavx_cmd_virtcam(int argc, char **argv);
 int openavx_cmd_tally(int argc, char **argv);
 int openavx_cmd_onvif(int argc, char **argv);
 
-int openavx_cli_decode_rtsp_audio(const avx_rtsp_audio_frame_t *src, float *pcm_buf, size_t max_samples,
-                                  oavx_audio_frame_t *out_af);
+int openavx_cli_decode_rtsp_audio(const avx_rtsp_audio_frame_t *src, avx_audio_decoder_t **opus_dec, float *pcm_buf,
+                                  size_t max_samples, oavx_audio_frame_t *out_af);
 
 #ifdef __cplusplus
 }

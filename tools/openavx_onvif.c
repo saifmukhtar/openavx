@@ -356,9 +356,37 @@ static inline float alaw_to_float(uint8_t a) {
     return (float)(sign * sample) / 32768.0f;
 }
 
-int openavx_cli_decode_rtsp_audio(const avx_rtsp_audio_frame_t *src, float *pcm_buf, size_t max_samples,
-                                  oavx_audio_frame_t *out_af) {
+int openavx_cli_decode_rtsp_audio(const avx_rtsp_audio_frame_t *src, avx_audio_decoder_t **opus_dec, float *pcm_buf,
+                                  size_t max_samples, oavx_audio_frame_t *out_af) {
     if (!src || !pcm_buf || !out_af || src->size == 0 || max_samples == 0) return -1;
+
+    if (src->codec == AVX_RTSP_AUDIO_OPUS) {
+        if (!opus_dec || !avx_audio_codec_has_opus()) return -1;
+        uint32_t sr = (src->sample_rate > 0) ? (uint32_t)src->sample_rate : 48000U;
+        uint16_t ch = (uint16_t)((src->channels > 0 && src->channels <= 2) ? src->channels : 2);
+        if (!*opus_dec) {
+            *opus_dec = avx_audio_decoder_create((int)sr, (int)ch, OAVX_FOURCC_AUDIO_TYPE_OPUS);
+            if (!*opus_dec) return -1;
+        }
+        size_t per_ch_max = max_samples / ch;
+        if (per_ch_max == 0) return -1;
+        float *planes[2] = {pcm_buf, (ch > 1) ? (pcm_buf + per_ch_max) : NULL};
+        int decoded = avx_audio_decoder_decode(*opus_dec, OAVX_FOURCC_AUDIO_TYPE_OPUS, src->data, src->size, planes,
+                                               (int)per_ch_max);
+        if (decoded <= 0) return -1;
+
+        memset(out_af, 0, sizeof(*out_af));
+        out_af->sample_rate = sr;
+        out_af->channels = ch;
+        out_af->frames = (uint32_t)decoded;
+        out_af->format = OAVX_AUDIO_FMT_FLT_PLANAR;
+        out_af->planes[0] = planes[0];
+        out_af->planes[1] = planes[1];
+        out_af->stride_bytes = (size_t)decoded * sizeof(float);
+        out_af->pts_ns = (int64_t)src->rtp_timestamp * 1000000000LL / (int64_t)sr;
+        return 0;
+    }
+
     if (src->codec != AVX_RTSP_AUDIO_PCMU && src->codec != AVX_RTSP_AUDIO_PCMA) return -1;
 
     size_t n = src->size < max_samples ? src->size : max_samples;

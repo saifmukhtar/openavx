@@ -482,6 +482,7 @@ int openavx_cmd_monitor(int argc, char **argv) {
     int render_h = user_height;
 
     avx_audio_output_t *audio_out = NULL;
+    avx_audio_decoder_t *opus_dec = NULL;
 
     /* Frame buffer for atomic terminal writing */
     size_t out_buf_cap = 512 * 1024;
@@ -524,7 +525,7 @@ int openavx_cmd_monitor(int argc, char **argv) {
         oavx_video_frame_t vframe = {0};
         oavx_audio_frame_t aframe = {0};
         oavx_metadata_frame_t mframe = {0};
-        float rtsp_pcm_buf[4096];
+        float rtsp_pcm_buf[8192];
 
         oavx_frame_type_t ftype = OAVX_FRAME_TYPE_NONE;
         if (rtsp_in) {
@@ -534,7 +535,7 @@ int openavx_cmd_monitor(int argc, char **argv) {
             int rc = avx_rtsp_read_media(rtsp_in, rtsp_demux, &rvf, &raf, &is_audio, 30);
             if (rc > 0) {
                 if (is_audio) {
-                    if (openavx_cli_decode_rtsp_audio(&raf, rtsp_pcm_buf, 4096, &aframe) == 0) {
+                    if (openavx_cli_decode_rtsp_audio(&raf, &opus_dec, rtsp_pcm_buf, 8192, &aframe) == 0) {
                         ftype = OAVX_FRAME_TYPE_AUDIO;
                     }
                 } else {
@@ -756,6 +757,7 @@ int openavx_cmd_monitor(int argc, char **argv) {
     }
 
     free(out_buf);
+    if (opus_dec) avx_audio_decoder_destroy(opus_dec);
     if (vdec) avx_video_decoder_destroy(vdec);
     if (rtsp_demux) avx_rtsp_demuxer_destroy(rtsp_demux);
     if (rtsp_in) avx_rtsp_close(rtsp_in);

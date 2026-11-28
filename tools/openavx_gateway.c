@@ -294,6 +294,7 @@ int openavx_cmd_gateway(int argc, char **argv) {
     bool warned_codec = false;
     uint64_t v_count = 0, a_count = 0;
     int64_t last_stat_time = avx_time_ms();
+    avx_audio_decoder_t *opus_dec = NULL;
 
     while (g_running) {
         if (rtsp_in) {
@@ -323,9 +324,9 @@ int openavx_cmd_gateway(int argc, char **argv) {
                     oavx_stream_send_video(tx, &vf);
                     v_count++;
                 } else {
-                    float pcm_buf[4096];
+                    float pcm_buf[8192];
                     oavx_audio_frame_t af;
-                    if (openavx_cli_decode_rtsp_audio(&raf, pcm_buf, 4096, &af) == 0) {
+                    if (openavx_cli_decode_rtsp_audio(&raf, &opus_dec, pcm_buf, 8192, &af) == 0) {
                         oavx_stream_send_audio(tx, &af);
                         a_count++;
                     }
@@ -382,6 +383,7 @@ int openavx_cmd_gateway(int argc, char **argv) {
     oavx_stream_close(tx);
     if (rtsp_demux) avx_rtsp_demuxer_destroy(rtsp_demux);
     if (rtsp_in) avx_rtsp_close(rtsp_in);
+    if (opus_dec) avx_audio_decoder_destroy(opus_dec);
     if (rx) oavx_stream_close(rx);
     oavx_context_destroy(ctx);
     oavx_log_write(OAVX_LOG_INFO, "gateway", "Gateway stopped cleanly");
