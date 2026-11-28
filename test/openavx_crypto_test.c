@@ -3,521 +3,301 @@
  * Copyright (c) 2026 Saif Mukhtar
  *
  * OpenAVX - Open Audio-Video eXchange
- * test/openavx_crypto_test.c - Native End-to-End Encryption (ChaCha20-Poly1305 / Monocypher) Verification
+ * test/openavx_crypto_test.c - E2EE v2 (X25519 + XChaCha20-Poly1305) Verification
  */
 
 #define _GNU_SOURCE
+#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <assert.h>
 
-#include "avx_platform.h"
-#include "openavx.h"
 #include "avx_crypto.h"
+#include "avx_platform.h"
 #include "avx_udp.h"
-#include "avx_discovery_server.h"
+#include "openavx.h"
 
-#define TEST_CRYPTO_TCP_PORT   17971
-#define TEST_CRYPTO_RELAY_PORT 17972
+#if defined(AVX_OS_POSIX)
+    #include <arpa/inet.h>
+    #include <sys/socket.h>
+    #include <unistd.h>
+#endif
 
-static void test_crypto_key_derivation(void)
-{
-    printf("[*] Test 1: Key Derivation & Domain Separation (BLAKE2b)...\n");
-
-    avx_crypto_ctx_t ctx1, ctx2, ctx3;
-
-    /* 1.1 Deterministic key derivation: same passphrase + stream name produces identical key */
-    assert(avx_crypto_init(&ctx1, "SuperSecret123", "StreamAlpha") == 0);
-    assert(ctx1.enabled == true);
-    assert(avx_crypto_init(&ctx2, "SuperSecret123", "StreamAlpha") == 0);
-    assert(ctx2.enabled == true);
-
-    assert(memcmp(ctx1.key, ctx2.key, AVX_CRYPTO_KEY_SIZE) == 0);
-
-    /* 1.2 Domain separation: different stream name produces completely different key */
-    assert(avx_crypto_init(&ctx3, "SuperSecret123", "StreamBeta") == 0);
-    assert(ctx3.enabled == true);
-    assert(memcmp(ctx1.key, ctx3.key, AVX_CRYPTO_KEY_SIZE) != 0);
-
-    /* 1.3 Different passphrase produces completely different key */
-    avx_crypto_ctx_t ctx4;
-    assert(avx_crypto_init(&ctx4, "DifferentSecret456", "StreamAlpha") == 0);
-    assert(memcmp(ctx1.key, ctx4.key, AVX_CRYPTO_KEY_SIZE) != 0);
-
-    /* 1.4 Empty or NULL passphrase disables crypto */
-    avx_crypto_ctx_t ctx_disabled;
-    assert(avx_crypto_init(&ctx_disabled, NULL, "StreamAlpha") == 0);
-    assert(ctx_disabled.enabled == false);
-    assert(avx_crypto_init(&ctx_disabled, "", "StreamAlpha") == 0);
-    assert(ctx_disabled.enabled == false);
-
-    /* 1.5 Wipe zeroes memory securely */
-    avx_crypto_wipe(&ctx1);
-    assert(ctx1.enabled == false);
-    uint8_t zero_buf[AVX_CRYPTO_KEY_SIZE] = {0};
-    assert(memcmp(ctx1.key, zero_buf, AVX_CRYPTO_KEY_SIZE) == 0);
-
-    avx_crypto_wipe(&ctx2);
-    avx_crypto_wipe(&ctx3);
-    avx_crypto_wipe(&ctx4);
-
-    printf("    [PASS] Test 1: Key derivation and domain separation verified.\n");
+static uint16_t get_bound_port(avx_socket_t sock) {
+    struct sockaddr_storage ss;
+    avx_socklen_t len = sizeof(ss);
+    if (getsockname(sock, (struct sockaddr *)&ss, &len) != 0) return 0;
+    if (ss.ss_family == AF_INET) return ntohs(((struct sockaddr_in *)&ss)->sin_port);
+    if (ss.ss_family == AF_INET6) return ntohs(((struct sockaddr_in6 *)&ss)->sin6_port);
+    return 0;
 }
 
-static void test_crypto_aead_encrypt_decrypt(void)
-{
-    printf("[*] Test 2: Payload AEAD Encryption / Decryption Verification...\n");
-
-    avx_crypto_ctx_t sender_ctx, receiver_ctx;
-    const char *pass = "MasterProductionKey2026!";
-    const char *stream = "Cam1_Main";
-
-    assert(avx_crypto_init(&sender_ctx, pass, stream) == 0);
-    assert(avx_crypto_init(&receiver_ctx, pass, stream) == 0);
-
-    /* Construct a synthetic 32-byte UDP header as Additional Data (AD) */
-    avx_udp_header_t hdr;
-    memset(&hdr, 0, sizeof(hdr));
-    hdr.magic = OAVX_UDP_MAGIC;
-    hdr.frame_seq = 42;
-    hdr.frag_idx = 3;
-    hdr.frag_count = 10;
-    hdr.fourcc = 0x32315659; /* YV12 */
-    hdr.timecode = 123456789LL;
-    hdr.payload_len = 1000;
-    hdr.reserved = AVX_UDP_FLAG_ENCRYPTED;
-
-    /* Create sample payload */
-    uint8_t plain[1000];
-    for (size_t i = 0; i < sizeof(plain); ++i) {
-        plain[i] = (uint8_t)((i * 31 + 7) & 0xFF);
-    }
-
-    /* Buffer for encrypted output: [salt (8B)] [cipher (1000B)] [mac (16B)] */
-    uint8_t enc_buf[1000 + AVX_CRYPTO_OVERHEAD];
-    size_t enc_len = sizeof(enc_buf);
-
-    int ret = avx_crypto_encrypt_payload(&sender_ctx, hdr.frame_seq, hdr.frag_idx, hdr.frag_count,
-                                         &hdr, sizeof(hdr),
-                                         plain, sizeof(plain),
-                                         enc_buf, &enc_len);
-    assert(ret == 0);
-    assert(enc_len == sizeof(plain) + AVX_CRYPTO_OVERHEAD);
-
-    /* Verify ciphertext is not equal to plaintext */
-    assert(memcmp(enc_buf + AVX_CRYPTO_SALT_SIZE, plain, sizeof(plain)) != 0);
-
-    /* Decrypt using receiver context */
-    uint8_t dec_buf[1000];
-    size_t dec_len = sizeof(dec_buf);
-
-    ret = avx_crypto_decrypt_payload(&receiver_ctx, hdr.frame_seq, hdr.frag_idx, hdr.frag_count,
-                                     &hdr, sizeof(hdr),
-                                     enc_buf, enc_len,
-                                     dec_buf, &dec_len);
-    assert(ret == 0);
-    assert(dec_len == sizeof(plain));
-    assert(memcmp(dec_buf, plain, sizeof(plain)) == 0);
-
-    avx_crypto_wipe(&sender_ctx);
-    avx_crypto_wipe(&receiver_ctx);
-
-    printf("    [PASS] Test 2: AEAD encryption and bit-exact decryption verified.\n");
+static void make_loopback(struct sockaddr_in *sa, uint16_t port) {
+    memset(sa, 0, sizeof(*sa));
+    sa->sin_family = AF_INET;
+    sa->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    sa->sin_port = htons(port);
 }
 
-static void test_crypto_tampering_and_mac_failure(void)
-{
-    printf("[*] Test 3: Bit-flip Tampering & Poly1305 MAC Failure Rejection...\n");
+static void test_x25519_and_tcp_records(void) {
+    printf("[*] Test 1: X25519 Key Derivation, Low-Order Reject & TCP Records...\n");
+    uint8_t sk_s[AVX_CRYPTO_KEY_SIZE], pk_s[AVX_CRYPTO_PK_SIZE];
+    uint8_t sk_r[AVX_CRYPTO_KEY_SIZE], pk_r[AVX_CRYPTO_PK_SIZE];
+    assert(avx_crypto_x25519_keypair(sk_s, pk_s) == 0);
+    assert(avx_crypto_x25519_keypair(sk_r, pk_r) == 0);
 
-    avx_crypto_ctx_t sender_ctx, receiver_ctx;
-    assert(avx_crypto_init(&sender_ctx, "TamperProofTestPass", "VideoFeed") == 0);
-    assert(avx_crypto_init(&receiver_ctx, "TamperProofTestPass", "VideoFeed") == 0);
+    uint8_t zero_pk[AVX_CRYPTO_PK_SIZE] = {0};
+    avx_crypto_tcp_ctx_t bad_ctx;
+    assert(avx_crypto_tcp_derive(&bad_ctx, true, sk_s, pk_s, zero_pk, NULL) != 0);
 
-    avx_udp_header_t hdr;
-    memset(&hdr, 0, sizeof(hdr));
-    hdr.magic = OAVX_UDP_MAGIC;
-    hdr.frame_seq = 100;
-    hdr.frag_idx = 1;
-    hdr.frag_count = 5;
-    hdr.payload_len = 512;
-    hdr.reserved = AVX_UDP_FLAG_ENCRYPTED;
+    avx_crypto_tcp_ctx_t s_ctx, r_ctx;
+    assert(avx_crypto_tcp_derive(&s_ctx, true, sk_s, pk_s, pk_r, NULL) == 0);
+    assert(avx_crypto_tcp_derive(&r_ctx, false, sk_r, pk_r, pk_s, NULL) == 0);
+    avx_crypto_secure_wipe(sk_s, sizeof(sk_s));
+    avx_crypto_secure_wipe(sk_r, sizeof(sk_r));
 
-    uint8_t plain[512];
-    memset(plain, 0xAB, sizeof(plain));
+#if defined(AVX_OS_POSIX)
+    int sv[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+    const char *msg = "OpenAVX_E2EE_v2_TCP_Record";
+    assert(avx_crypto_tcp_sendv(&s_ctx, (avx_socket_t)sv[0], msg, strlen(msg), NULL, 0));
+    char rbuf[64] = {0};
+    assert(avx_crypto_tcp_recv_all(&r_ctx, (avx_socket_t)sv[1], rbuf, strlen(msg), 500) == (ssize_t)strlen(msg));
+    assert(memcmp(rbuf, msg, strlen(msg)) == 0);
 
-    uint8_t enc_buf[512 + AVX_CRYPTO_OVERHEAD];
-    size_t enc_len = sizeof(enc_buf);
+    /* Tamper 1 bit in MAC -> must fail */
+    assert(avx_crypto_tcp_sendv(&s_ctx, (avx_socket_t)sv[0], msg, strlen(msg), NULL, 0));
+    uint8_t wire[128];
+    ssize_t wlen = recv(sv[1], wire, sizeof(wire), 0);
+    assert(wlen > (ssize_t)sizeof(avx_crypto_tcp_hdr_t));
+    wire[wlen - 1] ^= 0x01;
+    assert(send(sv[0], wire, (size_t)wlen, 0) == wlen);
+    assert(avx_crypto_tcp_recv_all(&r_ctx, (avx_socket_t)sv[1], rbuf, strlen(msg), 200) < 0);
+    close(sv[0]);
+    close(sv[1]);
+#endif
 
-    assert(avx_crypto_encrypt_payload(&sender_ctx, hdr.frame_seq, hdr.frag_idx, hdr.frag_count,
-                                      &hdr, sizeof(hdr),
-                                      plain, sizeof(plain),
-                                      enc_buf, &enc_len) == 0);
-
-    uint8_t dec_buf[512];
-    size_t dec_len = sizeof(dec_buf);
-
-    /* 3.1 Tamper: Flip 1 bit in ciphertext */
-    uint8_t tampered[512 + AVX_CRYPTO_OVERHEAD];
-    memcpy(tampered, enc_buf, enc_len);
-    tampered[AVX_CRYPTO_SALT_SIZE + 10] ^= 0x01; /* Bit flip in ciphertext */
-
-    int ret = avx_crypto_decrypt_payload(&receiver_ctx, hdr.frame_seq, hdr.frag_idx, hdr.frag_count,
-                                         &hdr, sizeof(hdr),
-                                         tampered, enc_len,
-                                         dec_buf, &dec_len);
-    assert(ret != 0); /* MUST fail */
-
-    /* 3.2 Tamper: Flip 1 bit in MAC tag */
-    memcpy(tampered, enc_buf, enc_len);
-    tampered[enc_len - 1] ^= 0x80; /* Bit flip in authentication tag */
-    ret = avx_crypto_decrypt_payload(&receiver_ctx, hdr.frame_seq, hdr.frag_idx, hdr.frag_count,
-                                     &hdr, sizeof(hdr),
-                                     tampered, enc_len,
-                                     dec_buf, &dec_len);
-    assert(ret != 0); /* MUST fail */
-
-    /* 3.3 Tamper: Modify Additional Data (header sequence spoofing) */
-    avx_udp_header_t forged_hdr = hdr;
-    forged_hdr.frame_seq = 101; /* Tampered sequence number */
-    ret = avx_crypto_decrypt_payload(&receiver_ctx, forged_hdr.frame_seq, forged_hdr.frag_idx, forged_hdr.frag_count,
-                                     &forged_hdr, sizeof(forged_hdr),
-                                     enc_buf, enc_len,
-                                     dec_buf, &dec_len);
-    assert(ret != 0); /* MUST fail due to header AD mismatch */
-
-    /* 3.4 Tamper: Truncate packet below minimum overhead */
-    ret = avx_crypto_decrypt_payload(&receiver_ctx, hdr.frame_seq, hdr.frag_idx, hdr.frag_count,
-                                     &hdr, sizeof(hdr),
-                                     enc_buf, AVX_CRYPTO_OVERHEAD - 1,
-                                     dec_buf, &dec_len);
-    assert(ret != 0);
-
-    avx_crypto_wipe(&sender_ctx);
-    avx_crypto_wipe(&receiver_ctx);
-
-    printf("    [PASS] Test 3: All tampering attempts rejected by Poly1305 MAC.\n");
+    avx_crypto_tcp_destroy(&s_ctx);
+    avx_crypto_tcp_destroy(&r_ctx);
+    printf("    [PASS] Test 1 passed.\n");
 }
 
-static void test_crypto_wrong_passphrase(void)
-{
-    printf("[*] Test 4: Wrong Passphrase Rejection...\n");
+static void test_rudp_aead_and_bitmap_resilience(void) {
+    printf("[*] Test 2: RUDP AEAD, Forged-Bitmap Resilience & Session Isolation...\n");
+    avx_socket_t tx_sock = avx_udp_create_socket_bind("127.0.0.1", 0, true);
+    avx_socket_t rx_sock = avx_udp_create_socket_bind("127.0.0.1", 0, true);
+    avx_socket_t atk_sock = avx_udp_create_socket_bind("127.0.0.1", 0, true);
+    assert(tx_sock != AVX_INVALID_SOCKET && rx_sock != AVX_INVALID_SOCKET && atk_sock != AVX_INVALID_SOCKET);
 
-    avx_crypto_ctx_t sender_ctx, wrong_receiver_ctx;
-    assert(avx_crypto_init(&sender_ctx, "CorrectPassword999", "LiveStream") == 0);
-    assert(avx_crypto_init(&wrong_receiver_ctx, "WrongPassword888", "LiveStream") == 0);
+    struct sockaddr_in tx_sa, rx_sa;
+    make_loopback(&tx_sa, get_bound_port(tx_sock));
+    make_loopback(&rx_sa, get_bound_port(rx_sock));
 
-    avx_udp_header_t hdr;
-    memset(&hdr, 0, sizeof(hdr));
-    hdr.magic = OAVX_UDP_MAGIC;
-    hdr.frame_seq = 7;
-    hdr.frag_idx = 0;
-    hdr.frag_count = 1;
-    hdr.payload_len = 256;
-    hdr.reserved = AVX_UDP_FLAG_ENCRYPTED;
+    avx_crypto_rudp_ctx_t kctx;
+    assert(avx_crypto_rudp_init_random(&kctx) == 0);
 
-    uint8_t plain[256];
-    memset(plain, 0x42, sizeof(plain));
+    avx_udp_rudp_sender_t *tx = avx_udp_rudp_sender_create(tx_sock, 8);
+    avx_udp_rudp_receiver_t *rx = avx_udp_rudp_receiver_create(rx_sock);
+    assert(avx_udp_rudp_sender_set_key(tx, kctx.key, kctx.session_salt) == 0);
+    assert(avx_udp_rudp_receiver_set_key(rx, kctx.key, kctx.session_salt) == 0);
 
-    uint8_t enc_buf[256 + AVX_CRYPTO_OVERHEAD];
-    size_t enc_len = sizeof(enc_buf);
+    /* Send forged fragment with garbage MAC before real frame */
+    uint8_t forged[sizeof(avx_udp_header_t) + AVX_UDP_MAX_FRAG_SIZE + AVX_CRYPTO_RUDP_OVERHEAD];
+    memset(forged, 0xAA, sizeof(forged));
+    avx_udp_header_t *fh = (avx_udp_header_t *)forged;
+    memset(fh, 0, sizeof(*fh));
+    fh->magic = OAVX_UDP_MAGIC;
+    fh->frame_seq = 10;
+    fh->frag_idx = 1;
+    fh->frag_count = 4;
+    fh->fourcc = OAVX_FOURCC_VIDEO_TYPE_BGRA;
+    fh->payload_len = AVX_UDP_MAX_FRAG_SIZE;
+    fh->reserved = AVX_UDP_FLAG_ENCRYPTED;
+    sendto(atk_sock, (const char *)forged, sizeof(forged), 0, (struct sockaddr *)&rx_sa, sizeof(rx_sa));
+    avx_sleep_ms(5);
 
-    assert(avx_crypto_encrypt_payload(&sender_ctx, hdr.frame_seq, hdr.frag_idx, hdr.frag_count,
-                                      &hdr, sizeof(hdr),
-                                      plain, sizeof(plain),
-                                      enc_buf, &enc_len) == 0);
+    uint8_t payload[5000], out[8192];
+    for (size_t i = 0; i < sizeof(payload); ++i) payload[i] = (uint8_t)((i * 31 + 7) & 0xFF);
+    assert(avx_udp_rudp_send_frame(tx, &rx_sa, 10, OAVX_FOURCC_VIDEO_TYPE_BGRA, 1000, payload, sizeof(payload)) == 0);
 
-    uint8_t dec_buf[256];
-    size_t dec_len = sizeof(dec_buf);
+    size_t out_len = 0;
+    uint32_t out_fcc = 0;
+    int64_t out_tc = 0;
+    assert(avx_udp_rudp_recv_frame(rx, &tx_sa, out, sizeof(out), &out_len, &out_fcc, &out_tc, 200) == 0);
+    assert(out_len == sizeof(payload));
+    assert(memcmp(out, payload, sizeof(payload)) == 0);
 
-    int ret = avx_crypto_decrypt_payload(&wrong_receiver_ctx, hdr.frame_seq, hdr.frag_idx, hdr.frag_count,
-                                         &hdr, sizeof(hdr),
-                                         enc_buf, enc_len,
-                                         dec_buf, &dec_len);
-    assert(ret != 0); /* MUST fail */
+    /* Cross-session key isolation: rotate receiver to a new random key -> old key rejected */
+    avx_crypto_rudp_ctx_t kctx2;
+    assert(avx_crypto_rudp_init_random(&kctx2) == 0);
+    assert(avx_udp_rudp_receiver_set_key(rx, kctx2.key, kctx2.session_salt) == 0);
+    assert(avx_udp_rudp_send_frame(tx, &rx_sa, 11, OAVX_FOURCC_VIDEO_TYPE_BGRA, 1100, payload, sizeof(payload)) == 0);
+    assert(avx_udp_rudp_recv_frame(rx, &tx_sa, out, sizeof(out), &out_len, &out_fcc, &out_tc, 60) != 0);
 
-    avx_crypto_wipe(&sender_ctx);
-    avx_crypto_wipe(&wrong_receiver_ctx);
-
-    printf("    [PASS] Test 4: Wrong passphrase correctly rejected without leaking plaintext.\n");
-}
-
-static void test_rudp_e2ee_loopback(void)
-{
-    printf("[*] Test 5: End-to-End RUDP Sender -> Receiver with Native E2EE...\n");
-
-    avx_socket_t tx_sock = avx_udp_create_socket_bind("127.0.0.1", 0, false);
-    avx_socket_t rx_sock = avx_udp_create_socket_bind("127.0.0.1", 0, false);
-    assert(tx_sock != AVX_INVALID_SOCKET);
-    assert(rx_sock != AVX_INVALID_SOCKET);
-
-    struct sockaddr_in rx_addr;
-    avx_socklen_t rx_len = sizeof(rx_addr);
-    assert(getsockname(rx_sock, (struct sockaddr*)&rx_addr, &rx_len) == 0);
-
-    struct sockaddr_in tx_dest;
-    memset(&tx_dest, 0, sizeof(tx_dest));
-    tx_dest.sin_family = AF_INET;
-    tx_dest.sin_port = rx_addr.sin_port;
-    inet_pton(AF_INET, "127.0.0.1", &tx_dest.sin_addr);
-
-    struct sockaddr_in tx_addr;
-    avx_socklen_t tx_len = sizeof(tx_addr);
-    assert(getsockname(tx_sock, (struct sockaddr*)&tx_addr, &tx_len) == 0);
-
-    struct sockaddr_in rx_src;
-    memset(&rx_src, 0, sizeof(rx_src));
-    rx_src.sin_family = AF_INET;
-    rx_src.sin_port = tx_addr.sin_port;
-    inet_pton(AF_INET, "127.0.0.1", &rx_src.sin_addr);
-
-    avx_udp_rudp_sender_t *sender = avx_udp_rudp_sender_create(tx_sock, 8);
-    avx_udp_rudp_receiver_t *receiver = avx_udp_rudp_receiver_create(rx_sock);
-    assert(sender != NULL && receiver != NULL);
-
-    /* Configure identical E2EE passphrase */
-    const char *pass = "OpenAVX_Native_ChaCha20_Poly1305_Secret!";
-    const char *stream = "TestStream_Loopback";
-    assert(avx_udp_rudp_sender_set_passphrase(sender, pass, stream) == 0);
-    assert(avx_udp_rudp_receiver_set_passphrase(receiver, pass, stream) == 0);
-
-    /* Send a 50 KB multi-fragment video frame (36 fragments) */
-    const size_t frame_bytes = 50 * 1024;
-    uint8_t *tx_buf = (uint8_t*)malloc(frame_bytes);
-    uint8_t *rx_buf = (uint8_t*)malloc(frame_bytes);
-    assert(tx_buf && rx_buf);
-
-    for (size_t i = 0; i < frame_bytes; ++i) {
-        tx_buf[i] = (uint8_t)((i * 17 + 5) & 0xFF);
-    }
-
-    uint32_t fourcc = 0x32315659; /* YV12 */
-    int64_t timecode = 987654321LL;
-
-    int send_ret = avx_udp_rudp_send_frame(sender, (struct sockaddr*)&tx_dest,
-                                           1, fourcc, timecode, tx_buf, frame_bytes);
-    assert(send_ret == 0);
-
-    uint32_t out_fourcc = 0;
-    int64_t out_timecode = 0;
-    size_t out_size = 0;
-    int recv_ret = -1;
-
-    for (int poll = 0; poll < 100 && recv_ret < 0; ++poll) {
-        recv_ret = avx_udp_rudp_recv_frame(receiver, (struct sockaddr*)&rx_src,
-                                           rx_buf, frame_bytes,
-                                           &out_size, &out_fourcc, &out_timecode, 15);
-    }
-
-    assert(recv_ret == 0);
-    assert(out_size == frame_bytes);
-    assert(out_fourcc == fourcc);
-    assert(out_timecode == timecode);
-    assert(memcmp(tx_buf, rx_buf, frame_bytes) == 0);
-
-    free(tx_buf);
-    free(rx_buf);
-    avx_udp_rudp_sender_destroy(sender);
-    avx_udp_rudp_receiver_destroy(receiver);
+    avx_crypto_rudp_wipe(&kctx);
+    avx_crypto_rudp_wipe(&kctx2);
+    avx_udp_rudp_sender_destroy(tx);
+    avx_udp_rudp_receiver_destroy(rx);
+    avx_socket_close(atk_sock);
     avx_socket_close(tx_sock);
     avx_socket_close(rx_sock);
-
-    printf("    [PASS] Test 5: End-to-End RUDP with ChaCha20-Poly1305 encryption verified.\n");
+    printf("    [PASS] Test 2 passed.\n");
 }
 
-static void test_rudp_e2ee_over_relay(void)
-{
-    printf("[*] Test 6: E2EE Stream Over UDP Relay (Zero-Knowledge Relay Verification)...\n");
+static void test_e2e_stream_tcp_and_rudp(void) {
+    printf("[*] Test 3: End-to-End Zero-Config E2EE v2 (TCP, RUDP & UDP)...\n");
+    oavx_context_t *ctx = oavx_context_create();
+    assert(ctx != NULL);
 
-    avx_discovery_server_config_t cfg = {
-        .bind_ip = "127.0.0.1",
-        .tcp_port = TEST_CRYPTO_TCP_PORT,
-        .relay_udp_port = TEST_CRYPTO_RELAY_PORT,
-        .enable_relay = true,
-        .public_ip = "127.0.0.1"
+    oavx_transport_e transports[3] = { OAVX_TRANSPORT_TCP, OAVX_TRANSPORT_RUDP, OAVX_TRANSPORT_UDP };
+    for (int t = 0; t < 3; ++t) {
+        oavx_stream_config_t sc = {
+            .name = (t == 0) ? "E2EE_TCP" : (t == 1 ? "E2EE_RUDP" : "E2EE_UDP"),
+            .direction = OAVX_DIR_TRANSMIT,
+            .clock_sync = false,
+            .transport = transports[t]
+        };
+        oavx_stream_t *tx = oavx_stream_open(ctx, &sc);
+        assert(tx != NULL);
+        const oavx_endpoint_t *ep = oavx_stream_get_endpoint(tx);
+
+        oavx_stream_config_t rc = {
+            .name = "E2EE_RX",
+            .endpoint = ep->address,
+            .direction = OAVX_DIR_RECEIVE,
+            .color_format = OAVX_COLOR_FORMAT_BGRX_BGRA,
+            .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+            .clock_sync = false,
+            .transport = transports[t]
+        };
+        oavx_stream_t *rx = oavx_stream_open(ctx, &rc);
+        assert(rx != NULL);
+        assert(oavx_stream_get_connection_count(tx, 1000) >= 1);
+
+        uint8_t fb[320 * 180 * 4];
+        memset(fb, 0x5A, sizeof(fb));
+        oavx_video_frame_t vf = {
+            .width = 320, .height = 180, .fourcc = OAVX_FOURCC_VIDEO_TYPE_BGRA,
+            .scan_type = OAVX_SCAN_PROGRESSIVE, .planes = { fb }, .strides = { 320 * 4 },
+            .framerate = { 30, 1 }
+        };
+
+        bool got = false;
+        for (int i = 0; i < 10 && !got; ++i) {
+            vf.pts_ns = (uint64_t)(i + 1) * 33333333ULL;
+            oavx_stream_send_video(tx, &vf);
+            oavx_video_frame_t out = {0};
+            if (oavx_stream_receive(rx, &out, NULL, NULL, 100) == OAVX_FRAME_TYPE_VIDEO) {
+                got = true;
+                oavx_stream_release_video(rx, &out);
+            }
+        }
+        assert(got);
+        oavx_stream_close(rx);
+        oavx_stream_close(tx);
+    }
+    oavx_context_destroy(ctx);
+    printf("    [PASS] Test 3 passed.\n");
+}
+
+static void test_psk_auth_and_keygen(void) {
+    printf("[*] Test 4: oavx_generate_psk() & Mutual PSK Auth (TCP & RUDP)...\n");
+    char psk1[65] = {0}, psk2[65] = {0};
+    assert(oavx_generate_psk(psk1, 64) == OAVX_ERR_INVALID_ARG);
+    assert(oavx_generate_psk(psk1, sizeof(psk1)) == OAVX_SUCCESS);
+    assert(oavx_generate_psk(psk2, sizeof(psk2)) == OAVX_SUCCESS);
+    assert(strlen(psk1) == 64 && strlen(psk2) == 64);
+    assert(strcmp(psk1, psk2) != 0);
+
+    oavx_context_t *ctx = oavx_context_create();
+    assert(ctx != NULL);
+
+    uint8_t fb[320 * 180 * 4];
+    memset(fb, 0x3C, sizeof(fb));
+    oavx_video_frame_t vf = {
+        .width = 320, .height = 180, .fourcc = OAVX_FOURCC_VIDEO_TYPE_BGRA,
+        .scan_type = OAVX_SCAN_PROGRESSIVE, .planes = { fb }, .strides = { 320 * 4 },
+        .framerate = { 30, 1 }
     };
 
-    avx_discovery_server_t *srv = avx_discovery_server_create_ex(&cfg);
-    assert(srv != NULL);
+    oavx_transport_e transports[3] = { OAVX_TRANSPORT_TCP, OAVX_TRANSPORT_RUDP, OAVX_TRANSPORT_UDP };
+    for (int t = 0; t < 3; ++t) {
+        oavx_stream_config_t sc = {
+            .name = (t == 0) ? "PSK_TCP" : (t == 1 ? "PSK_RUDP" : "PSK_UDP"),
+            .direction = OAVX_DIR_TRANSMIT,
+            .clock_sync = false,
+            .transport = transports[t],
+            .passphrase = psk1 /* ggignore */
+        };
+        oavx_stream_t *tx = oavx_stream_open(ctx, &sc);
+        assert(tx != NULL);
+        const oavx_endpoint_t *ep = oavx_stream_get_endpoint(tx);
 
-    avx_socket_t tx_sock = avx_udp_create_socket(0, false);
-    avx_socket_t rx_sock = avx_udp_create_socket(0, false);
-    assert(tx_sock != AVX_INVALID_SOCKET);
-    assert(rx_sock != AVX_INVALID_SOCKET);
+        /* Wrong PSK and NULL PSK must both be rejected */
+        oavx_stream_config_t rc_wrong = {
+            .name = "PSK_RX_WRONG",
+            .endpoint = ep->address,
+            .direction = OAVX_DIR_RECEIVE,
+            .color_format = OAVX_COLOR_FORMAT_BGRX_BGRA,
+            .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+            .clock_sync = false,
+            .transport = transports[t],
+            .passphrase = psk2 /* ggignore */
+        };
+        oavx_stream_t *rx_wrong = oavx_stream_open(ctx, &rc_wrong);
 
-    const uint32_t session_id = 707;
-    assert(avx_relay_client_bind_session(tx_sock, "127.0.0.1", TEST_CRYPTO_RELAY_PORT, session_id, true) == 0);
-    assert(avx_relay_client_bind_session(rx_sock, "127.0.0.1", TEST_CRYPTO_RELAY_PORT, session_id, false) == 0);
+        oavx_stream_config_t rc_none = rc_wrong;
+        rc_none.name = "PSK_RX_NONE";
+        rc_none.passphrase = NULL;
+        oavx_stream_t *rx_none = oavx_stream_open(ctx, &rc_none);
 
-    struct sockaddr_in relay_sa;
-    memset(&relay_sa, 0, sizeof(relay_sa));
-    relay_sa.sin_family = AF_INET;
-    relay_sa.sin_port = htons(TEST_CRYPTO_RELAY_PORT);
-    inet_pton(AF_INET, "127.0.0.1", &relay_sa.sin_addr);
+        oavx_stream_config_t rc_good = rc_wrong;
+        rc_good.name = "PSK_RX_GOOD";
+        rc_good.passphrase = psk1; /* ggignore */
+        oavx_stream_t *rx_good = oavx_stream_open(ctx, &rc_good);
 
-    avx_udp_rudp_sender_t *sender = avx_udp_rudp_sender_create(tx_sock, 8);
-    avx_udp_rudp_receiver_t *receiver = avx_udp_rudp_receiver_create(rx_sock);
-    assert(sender != NULL && receiver != NULL);
+        assert(oavx_stream_get_connection_count(tx, 1000) >= 1);
 
-    /* Configure identical E2EE passphrase on publisher and subscriber */
-    const char *pass = "ZeroKnowledgeRelaySecret2026!";
-    const char *stream = "RelaySecuredStream";
-    assert(avx_udp_rudp_sender_set_passphrase(sender, pass, stream) == 0);
-    assert(avx_udp_rudp_receiver_set_passphrase(receiver, pass, stream) == 0);
+        bool got_good = false, got_wrong = false, got_none = false;
+        for (int i = 0; i < 10 && !got_good; ++i) {
+            vf.pts_ns = (uint64_t)(i + 1) * 33333333ULL;
+            oavx_stream_send_video(tx, &vf);
+            oavx_video_frame_t out = {0};
+            if (!got_good && oavx_stream_receive(rx_good, &out, NULL, NULL, 100) == OAVX_FRAME_TYPE_VIDEO) {
+                got_good = true;
+                oavx_stream_release_video(rx_good, &out);
+            }
+            if (!got_wrong && oavx_stream_receive(rx_wrong, &out, NULL, NULL, 20) == OAVX_FRAME_TYPE_VIDEO) {
+                got_wrong = true;
+                oavx_stream_release_video(rx_wrong, &out);
+            }
+            if (!got_none && oavx_stream_receive(rx_none, &out, NULL, NULL, 20) == OAVX_FRAME_TYPE_VIDEO) {
+                got_none = true;
+                oavx_stream_release_video(rx_none, &out);
+            }
+        }
+        assert(got_good);
+        assert(!got_wrong);
+        assert(!got_none);
 
-    /* Configure 2D FEC on both ends */
-    avx_fec_config_t fec_cfg = {
-        .enabled = true,
-        .matrix_d = 4,
-        .matrix_l = 4,
-        .enable_row_fec = true
-    };
-    avx_udp_rudp_sender_set_fec(sender, &fec_cfg);
-    avx_udp_rudp_receiver_set_fec(receiver, &fec_cfg);
-
-    const size_t frame_bytes = 48 * 1024;
-    uint8_t *tx_frame = (uint8_t*)malloc(frame_bytes);
-    uint8_t *rx_frame = (uint8_t*)malloc(frame_bytes);
-    assert(tx_frame && rx_frame);
-
-    for (size_t i = 0; i < frame_bytes; ++i) {
-        tx_frame[i] = (uint8_t)((i * 13 + 3) & 0xFF);
+        oavx_stream_close(rx_good);
+        oavx_stream_close(rx_wrong);
+        oavx_stream_close(rx_none);
+        oavx_stream_close(tx);
     }
 
-    int send_ret = avx_udp_rudp_send_frame(sender, (struct sockaddr*)&relay_sa,
-                                           10, 0x32315659, 55555LL,
-                                           tx_frame, frame_bytes);
-    assert(send_ret == 0);
-
-    uint32_t rx_fourcc = 0;
-    int64_t rx_timecode = 0;
-    size_t rx_size = 0;
-    int recv_ret = -1;
-
-    for (int poll = 0; poll < 100 && recv_ret < 0; ++poll) {
-        recv_ret = avx_udp_rudp_recv_frame(receiver, (struct sockaddr*)&relay_sa,
-                                           rx_frame, frame_bytes,
-                                           &rx_size, &rx_fourcc, &rx_timecode, 15);
-    }
-
-    assert(recv_ret == 0);
-    assert(rx_size == frame_bytes);
-    assert(rx_fourcc == 0x32315659);
-    assert(rx_timecode == 55555LL);
-    assert(memcmp(tx_frame, rx_frame, frame_bytes) == 0);
-
-    /* Verify relay server statistics */
-    avx_relay_stats_t stats;
-    assert(avx_relay_server_get_stats(srv, &stats) == true);
-    assert(stats.packets_relayed > 0);
-    assert(stats.bytes_relayed > 0);
-    printf("    [+] Zero-Knowledge Relay forwarded %llu encrypted packets (%llu bytes) without possessing keys\n",
-           (unsigned long long)stats.packets_relayed, (unsigned long long)stats.bytes_relayed);
-
-    free(tx_frame);
-    free(rx_frame);
-    avx_udp_rudp_sender_destroy(sender);
-    avx_udp_rudp_receiver_destroy(receiver);
-    avx_socket_close(tx_sock);
-    avx_socket_close(rx_sock);
-    avx_discovery_server_destroy(srv);
-
-    printf("    [PASS] Test 6: E2EE stream through Zero-Knowledge relay verified.\n");
+    oavx_context_destroy(ctx);
+    printf("    [PASS] Test 4 passed.\n");
 }
 
-static void test_rudp_e2ee_mismatch_rejection(void)
-{
-    printf("[*] Test 7: Encryption Mismatch Rejection (Plaintext vs Encrypted)...\n");
-
-    avx_socket_t tx_sock = avx_udp_create_socket_bind("127.0.0.1", 0, false);
-    avx_socket_t rx_sock = avx_udp_create_socket_bind("127.0.0.1", 0, false);
-    assert(tx_sock != AVX_INVALID_SOCKET);
-    assert(rx_sock != AVX_INVALID_SOCKET);
-
-    struct sockaddr_in rx_addr;
-    avx_socklen_t rx_len = sizeof(rx_addr);
-    assert(getsockname(rx_sock, (struct sockaddr*)&rx_addr, &rx_len) == 0);
-
-    struct sockaddr_in tx_dest;
-    memset(&tx_dest, 0, sizeof(tx_dest));
-    tx_dest.sin_family = AF_INET;
-    tx_dest.sin_port = rx_addr.sin_port;
-    inet_pton(AF_INET, "127.0.0.1", &tx_dest.sin_addr);
-
-    struct sockaddr_in tx_addr;
-    avx_socklen_t tx_len = sizeof(tx_addr);
-    assert(getsockname(tx_sock, (struct sockaddr*)&tx_addr, &tx_len) == 0);
-
-    struct sockaddr_in rx_src;
-    memset(&rx_src, 0, sizeof(rx_src));
-    rx_src.sin_family = AF_INET;
-    rx_src.sin_port = tx_addr.sin_port;
-    inet_pton(AF_INET, "127.0.0.1", &rx_src.sin_addr);
-
-    avx_udp_rudp_sender_t *sender = avx_udp_rudp_sender_create(tx_sock, 8);
-    avx_udp_rudp_receiver_t *receiver = avx_udp_rudp_receiver_create(rx_sock);
-    assert(sender != NULL && receiver != NULL);
-
-    /* 7.1 Sender is ENCRYPTED, Receiver is PLAINTEXT (no passphrase) */
-    assert(avx_udp_rudp_sender_set_passphrase(sender, "EncryptedSecretKey!", "MismatchTest") == 0);
-
-    uint8_t payload[2048];
-    memset(payload, 0xEE, sizeof(payload));
-
-    int send_ret = avx_udp_rudp_send_frame(sender, (struct sockaddr*)&tx_dest,
-                                           1, 0x32315659, 100LL, payload, sizeof(payload));
-    assert(send_ret == 0);
-
-    uint8_t rx_buf[2048];
-    uint32_t out_fourcc = 0;
-    int64_t out_timecode = 0;
-    size_t out_size = 0;
-
-    /* Receiver must NOT deliver encrypted frame when crypto is disabled */
-    int recv_ret = avx_udp_rudp_recv_frame(receiver, (struct sockaddr*)&rx_src,
-                                          rx_buf, sizeof(rx_buf),
-                                          &out_size, &out_fourcc, &out_timecode, 50);
-    assert(recv_ret != 0); /* Must fail / timeout */
-
-    /* 7.2 Now Sender is PLAINTEXT (disable crypto), Receiver is ENCRYPTED */
-    assert(avx_udp_rudp_sender_set_passphrase(sender, NULL, NULL) == 0);
-    assert(avx_udp_rudp_receiver_set_passphrase(receiver, "EncryptedSecretKey!", "MismatchTest") == 0);
-
-    send_ret = avx_udp_rudp_send_frame(sender, (struct sockaddr*)&tx_dest,
-                                       2, 0x32315659, 200LL, payload, sizeof(payload));
-    assert(send_ret == 0);
-
-    /* Receiver must NOT accept plaintext frame when encryption is enforced */
-    recv_ret = avx_udp_rudp_recv_frame(receiver, (struct sockaddr*)&rx_src,
-                                       rx_buf, sizeof(rx_buf),
-                                       &out_size, &out_fourcc, &out_timecode, 50);
-    assert(recv_ret != 0); /* Must fail / timeout */
-
-    avx_udp_rudp_sender_destroy(sender);
-    avx_udp_rudp_receiver_destroy(receiver);
-    avx_socket_close(tx_sock);
-    avx_socket_close(rx_sock);
-
-    printf("    [PASS] Test 7: Encryption state mismatches cleanly rejected.\n");
-}
-
-int main(void)
-{
-    printf("=================================================================\n");
-    printf("OpenAVX Native End-to-End Encryption (E2EE) Test Suite\n");
-    printf("Cipher: XChaCha20-Poly1305 (Monocypher) with BLAKE2b KDF\n");
-    printf("=================================================================\n");
-
-    test_crypto_key_derivation();
-    test_crypto_aead_encrypt_decrypt();
-    test_crypto_tampering_and_mac_failure();
-    test_crypto_wrong_passphrase();
-    test_rudp_e2ee_loopback();
-    test_rudp_e2ee_over_relay();
-    test_rudp_e2ee_mismatch_rejection();
-
-    printf("=================================================================\n");
-    printf("All Native E2EE Crypto Tests Passed Successfully (100%%)!\n");
-    printf("=================================================================\n");
+int main(void) {
+    oavx_context_t *net_init = oavx_context_create();
+    assert(net_init != NULL);
+    test_x25519_and_tcp_records();
+    test_rudp_aead_and_bitmap_resilience();
+    test_e2e_stream_tcp_and_rudp();
+    test_psk_auth_and_keygen();
+    oavx_context_destroy(net_init);
+    printf("[*] All E2EE v2 tests passed.\n");
     return 0;
 }

@@ -316,6 +316,8 @@ typedef struct avx_client_slot_t {
     bool              is_wan_client;
     bool              is_wan_registered;
     uint32_t          negotiated_codec_fourcc;
+    avx_crypto_tcp_ctx_t e2ee_tcp;
+    volatile bool     handshake_ready;
 } avx_client_slot_t;
 
 /* Internal Sender Session */
@@ -371,6 +373,9 @@ struct avx_send_ctx_t {
     avx_socket_t udp_sock;
     uint16_t udp_port;
     avx_udp_rudp_sender_t *rudp_sender;
+    avx_crypto_rudp_ctx_t e2ee_stream;
+    uint8_t e2ee_psk[AVX_CRYPTO_KEY_SIZE];
+    bool e2ee_has_psk;
     avx_thread_t nack_thread;
     bool nack_thread_active;
     volatile bool nack_thread_running;
@@ -484,7 +489,10 @@ typedef struct avx_recv_ctx_t {
     avx_udp_rudp_receiver_t *rudp_receiver;
     struct sockaddr_storage sender_udp_addr;
     bool has_sender_udp;
-    char passphrase[256];
+    avx_crypto_tcp_ctx_t e2ee_tcp;
+    avx_crypto_rudp_ctx_t e2ee_udp_rx;
+    uint8_t e2ee_psk[AVX_CRYPTO_KEY_SIZE];
+    bool e2ee_has_psk;
 
     /* High-Efficiency Audio Decompression Subsystem */
     avx_audio_decoder_t          *audio_decoder;

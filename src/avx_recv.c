@@ -13,7 +13,6 @@
 #include "avx_rtsp.h"
 #include "avx_color.h"
 #include "avx_wire.h"
-#include "avx_crypto.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -29,6 +28,10 @@ static ssize_t recv_all(avx_socket_t fd, void *buf, size_t len) {
         total += (size_t)r;
     }
     return (ssize_t)total;
+}
+
+static ssize_t recv_all_e2ee(avx_recv_ctx_t *slot, void *buf, size_t len) {
+    return avx_crypto_tcp_recv_all(&slot->e2ee_tcp, slot->tcp_conn_fd, buf, len, -1);
 }
 
 static bool avx_parse_url_host_port(const char *url, uint16_t default_port, char *host_out, size_t host_out_size,
@@ -404,14 +407,74 @@ static void avx_rx_execute_failback(avx_recv_ctx_t *slot) {
 
 static bool avx_recv_finish_tcp_handshake_locked(avx_recv_ctx_t *slot, avx_socket_t fd, const char *host,
                                                  const char *target_url_snap) {
-    /* Unlock slot->lock during bounded XML handshake read so concurrent telemetry never stalls */
+    avx_crypto_tcp_destroy(&slot->e2ee_tcp);
+    bool has_psk = slot->e2ee_has_psk;
+    uint8_t psk[AVX_CRYPTO_KEY_SIZE];
+    memcpy(psk, slot->e2ee_psk, sizeof(psk));
+
+    /* Unlock slot->lock during bounded E2EE + XML handshake so concurrent telemetry never stalls */
     avx_mutex_unlock(&slot->lock);
+
+    avx_crypto_tcp_ctx_t e2ee_local;
+    memset(&e2ee_local, 0, sizeof(e2ee_local));
+    uint8_t rudp_key[AVX_CRYPTO_KEY_SIZE];
+    uint8_t rudp_salt[AVX_CRYPTO_SALT_SIZE];
+    bool has_rudp_ks = false;
+
+    /* Send AVE2 ephemeral X25519 hello immediately */
+    uint8_t sk_r[AVX_CRYPTO_KEY_SIZE], pk_r[AVX_CRYPTO_PK_SIZE];
+    if (avx_crypto_x25519_keypair(sk_r, pk_r) == 0) {
+        avx_crypto_hello_t tx_hello;
+        memset(&tx_hello, 0, sizeof(tx_hello));
+        tx_hello.magic = AVX_E2EE_HELLO_MAGIC;
+        memcpy(tx_hello.pk, pk_r, AVX_CRYPTO_PK_SIZE);
+        if (has_psk) {
+            avx_crypto_hello_auth_r(tx_hello.auth, psk, pk_r);
+        }
+        avx_crypto_tcp_sendv(NULL, fd, &tx_hello, sizeof(tx_hello), NULL, 0);
+    } else {
+        memset(sk_r, 0, sizeof(sk_r));
+        memset(pk_r, 0, sizeof(pk_r));
+    }
+
+    uint32_t first_u32 = 0;
+    bool hdr_ok = (recv_all_timeout(fd, &first_u32, sizeof(first_u32), 1500) == (ssize_t)sizeof(first_u32));
     uint32_t xml_len = 0;
-    bool hdr_ok = (recv_all_timeout(fd, &xml_len, sizeof(xml_len), 1500) == (ssize_t)sizeof(xml_len));
+
+    if (hdr_ok && first_u32 == AVX_E2EE_HELLO_MAGIC) {
+        uint8_t rest[sizeof(avx_crypto_hello_t) - sizeof(uint32_t)];
+        if (recv_all_timeout(fd, rest, sizeof(rest), 1500) == (ssize_t)sizeof(rest)) {
+            const uint8_t *pk_s = rest;
+            const uint8_t *auth_s = rest + AVX_CRYPTO_PK_SIZE;
+            if (avx_crypto_hello_verify_s(auth_s, has_psk, psk, pk_s, pk_r) &&
+                avx_crypto_tcp_derive(&e2ee_local, false, sk_r, pk_r, pk_s, has_psk ? psk : NULL) == 0) {
+                uint8_t ks[AVX_CRYPTO_KEY_SIZE + AVX_CRYPTO_SALT_SIZE];
+                if (avx_crypto_tcp_recv_all(&e2ee_local, fd, ks, sizeof(ks), 1500) == (ssize_t)sizeof(ks)) {
+                    memcpy(rudp_key, ks, AVX_CRYPTO_KEY_SIZE);
+                    memcpy(rudp_salt, ks + AVX_CRYPTO_KEY_SIZE, AVX_CRYPTO_SALT_SIZE);
+                    has_rudp_ks = true;
+                }
+                avx_crypto_secure_wipe(ks, sizeof(ks));
+                hdr_ok = (avx_crypto_tcp_recv_all(&e2ee_local, fd, &xml_len, sizeof(xml_len), 1500) ==
+                          (ssize_t)sizeof(xml_len));
+            } else {
+                hdr_ok = false;
+            }
+        } else {
+            hdr_ok = false;
+        }
+    } else if (hdr_ok && !has_psk) {
+        xml_len = first_u32;
+    } else {
+        hdr_ok = false;
+    }
+    avx_crypto_secure_wipe(sk_r, sizeof(sk_r));
+    avx_crypto_secure_wipe(psk, sizeof(psk));
+
     char *xml_data = NULL;
     if (hdr_ok && xml_len > 0 && xml_len < 65536) {
         xml_data = (char *)malloc(xml_len + 1);
-        if (xml_data && recv_all_timeout(fd, xml_data, xml_len, 1500) == (ssize_t)xml_len) {
+        if (xml_data && avx_crypto_tcp_recv_all(&e2ee_local, fd, xml_data, xml_len, 1500) == (ssize_t)xml_len) {
             xml_data[xml_len] = '\0';
         } else {
             free(xml_data);
@@ -421,30 +484,25 @@ static bool avx_recv_finish_tcp_handshake_locked(avx_recv_ctx_t *slot, avx_socke
     avx_mutex_lock(&slot->lock);
 
     if (!hdr_ok || !slot->in_use || slot->offline_mode || strcmp(slot->target_url, target_url_snap) != 0) {
+        avx_crypto_tcp_destroy(&e2ee_local);
+        avx_crypto_secure_wipe(rudp_key, sizeof(rudp_key));
         free(xml_data);
         avx_socket_close(fd);
         return false;
     }
 
+    slot->e2ee_tcp = e2ee_local;
+    if (has_rudp_ks) {
+        if (slot->rudp_receiver) {
+            avx_udp_rudp_receiver_set_key((avx_udp_rudp_receiver_t *)slot->rudp_receiver, rudp_key, rudp_salt);
+        }
+        avx_crypto_rudp_set_key(&slot->e2ee_udp_rx, rudp_key, rudp_salt);
+    }
+    avx_crypto_secure_wipe(rudp_key, sizeof(rudp_key));
+
     if (xml_data) {
         avx_trace_packet("[RX]", "TCP HANDSHAKE", xml_data, xml_len);
         avx_rx_parse_failover_metadata(slot, xml_data);
-
-        /* Re-derive RUDP E2EE key using the sender's advertised stream name */
-        const char *sname = strstr(xml_data, "name=\"");
-        if (sname && slot->rudp_receiver && slot->passphrase[0] != '\0') {
-            sname += 6;
-            const char *end_quote = strchr(sname, '"');
-            if (end_quote && end_quote > sname) {
-                char sender_name[256];
-                size_t nlen = (size_t)(end_quote - sname);
-                if (nlen >= sizeof(sender_name)) nlen = sizeof(sender_name) - 1;
-                memcpy(sender_name, sname, nlen);
-                sender_name[nlen] = '\0';
-                avx_udp_rudp_receiver_set_passphrase((avx_udp_rudp_receiver_t *)slot->rudp_receiver, slot->passphrase,
-                                                     sender_name);
-            }
-        }
 
         /* Parse UDP port and transport advertised by sender */
         const char *uport = strstr(xml_data, "udp_port=\"");
@@ -516,8 +574,7 @@ static bool avx_recv_finish_tcp_handshake_locked(avx_recv_ctx_t *slot, avx_socke
         mhdr.magic = slot->wire_profile.magic_metadata;
         mhdr.timecode = 0;
         mhdr.payload_len = (uint32_t)mlen;
-        send(fd, (const char *)&mhdr, sizeof(mhdr), MSG_NOSIGNAL);
-        send(fd, slot->conn_metadata[m], mlen, MSG_NOSIGNAL);
+        avx_crypto_tcp_sendv(&slot->e2ee_tcp, fd, &mhdr, sizeof(mhdr), slot->conn_metadata[m], mlen);
     }
 
     /* Send transport negotiation XML to sender if RUDP or UDP active */
@@ -549,8 +606,7 @@ static bool avx_recv_finish_tcp_handshake_locked(avx_recv_ctx_t *slot, avx_socke
         mhdr.magic = slot->wire_profile.magic_metadata;
         mhdr.timecode = 0;
         mhdr.payload_len = (uint32_t)rlen;
-        send(fd, (const char *)&mhdr, sizeof(mhdr), MSG_NOSIGNAL);
-        send(fd, resp, rlen, MSG_NOSIGNAL);
+        avx_crypto_tcp_sendv(&slot->e2ee_tcp, fd, &mhdr, sizeof(mhdr), resp, (size_t)rlen);
 
         /* Initial punch datagram to sender's UDP port */
         if (slot->has_sender_udp && slot->udp_sock != AVX_INVALID_SOCKET) {
@@ -734,9 +790,12 @@ OPENAVX_API avx_rx_instance_t avx_rx_create(const avx_rx_config_t *p_create_sett
     slot->udp_port = 0;
     slot->rudp_receiver = NULL;
     slot->has_sender_udp = false;
-    slot->passphrase[0] = '\0';
+    slot->e2ee_has_psk = false;
+    memset(slot->e2ee_psk, 0, sizeof(slot->e2ee_psk));
     if (p_create_settings && p_create_settings->passphrase && p_create_settings->passphrase[0] != '\0') {
-        snprintf(slot->passphrase, sizeof(slot->passphrase), "%s", p_create_settings->passphrase);
+        if (avx_crypto_derive_psk(slot->e2ee_psk, p_create_settings->passphrase) == 0) {
+            slot->e2ee_has_psk = true;
+        }
     }
 
     slot->audio_decoder = NULL;
@@ -768,10 +827,6 @@ OPENAVX_API avx_rx_instance_t avx_rx_create(const avx_rx_config_t *p_create_sett
             }
             if (slot->transport == OAVX_TRANSPORT_RUDP) {
                 slot->rudp_receiver = avx_udp_rudp_receiver_create(slot->udp_sock);
-                if (slot->rudp_receiver && p_create_settings && p_create_settings->passphrase) {
-                    avx_udp_rudp_receiver_set_passphrase((avx_udp_rudp_receiver_t *)slot->rudp_receiver,
-                                                         p_create_settings->passphrase, p_create_settings->name);
-                }
             }
         }
     }
@@ -868,9 +923,10 @@ OPENAVX_API void avx_rx_destroy(avx_rx_instance_t p_instance) {
         avx_udp_rudp_receiver_destroy((avx_udp_rudp_receiver_t *)slot->rudp_receiver);
         slot->rudp_receiver = NULL;
     }
-    volatile char *vp = slot->passphrase;
-    for (size_t i = 0; i < sizeof(slot->passphrase); ++i)
-        vp[i] = 0;
+    avx_crypto_tcp_destroy(&slot->e2ee_tcp);
+    avx_crypto_rudp_wipe(&slot->e2ee_udp_rx);
+    avx_crypto_secure_wipe(slot->e2ee_psk, sizeof(slot->e2ee_psk));
+    slot->e2ee_has_psk = false;
     if (slot->udp_sock != AVX_INVALID_SOCKET) {
         avx_socket_close(slot->udp_sock);
         slot->udp_sock = AVX_INVALID_SOCKET;
@@ -1341,14 +1397,11 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
         /* Check TCP for control / metadata packets non-blockingly */
         if (slot->tcp_conn_fd != AVX_INVALID_SOCKET) {
             avx_pollfd_t cpfd = {.fd = slot->tcp_conn_fd, .events = POLLIN, .revents = 0};
-            if (avx_poll(&cpfd, 1, 0) > 0 && (cpfd.revents & POLLIN)) {
+            if (avx_crypto_tcp_has_buffered(&slot->e2ee_tcp) ||
+                (avx_poll(&cpfd, 1, 0) > 0 && (cpfd.revents & POLLIN))) {
                 uint32_t cmagic = 0;
-#ifdef MSG_DONTWAIT
-                const int recv_flags = MSG_DONTWAIT;
-#else
-                const int recv_flags = 0;
-#endif
-                if (recv(slot->tcp_conn_fd, (char *)&cmagic, sizeof(cmagic), recv_flags) == (ssize_t)sizeof(cmagic)) {
+                if (avx_crypto_tcp_recv_all(&slot->e2ee_tcp, slot->tcp_conn_fd, &cmagic, sizeof(cmagic), 1000) ==
+                    (ssize_t)sizeof(cmagic)) {
                     if (cmagic == slot->wire_profile.magic_metadata ||
                         (slot->wire_profile.compat_magic_metadata &&
                          cmagic == slot->wire_profile.compat_magic_metadata)) {
@@ -1358,7 +1411,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
                             uint32_t payload_len;
                         } AVX_PACKED mhdr;
                         AVX_PACKED_END
-                        if (recv_all(slot->tcp_conn_fd, &mhdr, sizeof(mhdr)) == (ssize_t)sizeof(mhdr)) {
+                        if (recv_all_e2ee(slot, &mhdr, sizeof(mhdr)) == (ssize_t)sizeof(mhdr)) {
                             if (mhdr.payload_len > 0 && mhdr.payload_len < 65536) {
                                 if (slot->metadata_buf_size < mhdr.payload_len + 1) {
                                     char *nb = (char *)realloc(slot->metadata_buf, mhdr.payload_len + 1);
@@ -1367,7 +1420,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
                                         slot->metadata_buf_size = mhdr.payload_len + 1;
                                     }
                                 }
-                                if (slot->metadata_buf && recv_all(slot->tcp_conn_fd, slot->metadata_buf,
+                                if (slot->metadata_buf && recv_all_e2ee(slot, slot->metadata_buf,
                                                                    mhdr.payload_len) == (ssize_t)mhdr.payload_len) {
                                     slot->metadata_buf[mhdr.payload_len] = '\0';
                                     avx_rx_parse_tally_metadata_locked(slot, slot->metadata_buf);
@@ -1406,8 +1459,9 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
                                           slot->video_buf, slot->video_buf_size, &assembled_len, &assembled_fourcc,
                                           &assembled_tc, (int)timeout_in_ms);
         } else if (slot->udp_sock != AVX_INVALID_SOCKET) {
-            ret = avx_udp_recv_frame(slot->udp_sock, slot->video_buf, slot->video_buf_size, &assembled_len,
-                                     &assembled_fourcc, &assembled_tc, (int)timeout_in_ms);
+            ret = avx_udp_recv_frame_e2ee(slot->udp_sock, slot->video_buf, slot->video_buf_size, &assembled_len,
+                                          &assembled_fourcc, &assembled_tc, (int)timeout_in_ms,
+                                          slot->e2ee_udp_rx.enabled ? &slot->e2ee_udp_rx : NULL);
         }
 
         if (ret == 0 && assembled_len > 0) {
@@ -1550,11 +1604,14 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
         return OAVX_FRAME_TYPE_NONE;
     }
 
-    avx_pollfd_t pfd = {.fd = slot->tcp_conn_fd, .events = POLLIN, .revents = 0};
-
-    avx_mutex_unlock(&slot->lock);
-    int poll_res = avx_poll(&pfd, 1, (int)timeout_in_ms);
-    avx_mutex_lock(&slot->lock);
+    int poll_res = 1;
+    avx_pollfd_t pfd = {.fd = slot->tcp_conn_fd, .events = POLLIN, .revents = POLLIN};
+    if (!avx_crypto_tcp_has_buffered(&slot->e2ee_tcp)) {
+        pfd.revents = 0;
+        avx_mutex_unlock(&slot->lock);
+        poll_res = avx_poll(&pfd, 1, (int)timeout_in_ms);
+        avx_mutex_lock(&slot->lock);
+    }
 
     if (slot->tcp_conn_fd == AVX_INVALID_SOCKET || !slot->connected) {
         avx_mutex_unlock(&slot->lock);
@@ -1585,7 +1642,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
 
     /* Read packet magic (4 bytes) */
     uint32_t magic = 0;
-    if (recv_all(slot->tcp_conn_fd, &magic, sizeof(magic)) != (ssize_t)sizeof(magic)) {
+    if (recv_all_e2ee(slot, &magic, sizeof(magic)) != (ssize_t)sizeof(magic)) {
         avx_socket_close(slot->tcp_conn_fd);
         slot->tcp_conn_fd = AVX_INVALID_SOCKET;
         slot->connected = false;
@@ -1611,7 +1668,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
         } AVX_PACKED vhdr;
         AVX_PACKED_END
 
-        if (recv_all(slot->tcp_conn_fd, &vhdr, sizeof(vhdr)) != (ssize_t)sizeof(vhdr)) {
+        if (recv_all_e2ee(slot, &vhdr, sizeof(vhdr)) != (ssize_t)sizeof(vhdr)) {
             avx_socket_close(slot->tcp_conn_fd);
             slot->tcp_conn_fd = AVX_INVALID_SOCKET;
             slot->connected = false;
@@ -1642,7 +1699,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
             slot->video_buf_size = vhdr.payload_len;
         }
 
-        if (recv_all(slot->tcp_conn_fd, slot->video_buf, vhdr.payload_len) != (ssize_t)vhdr.payload_len) {
+        if (recv_all_e2ee(slot, slot->video_buf, vhdr.payload_len) != (ssize_t)vhdr.payload_len) {
             avx_socket_close(slot->tcp_conn_fd);
             slot->tcp_conn_fd = AVX_INVALID_SOCKET;
             slot->connected = false;
@@ -1705,7 +1762,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
         } AVX_PACKED ahdr;
         AVX_PACKED_END
 
-        if (recv_all(slot->tcp_conn_fd, &ahdr, sizeof(ahdr)) != (ssize_t)sizeof(ahdr)) {
+        if (recv_all_e2ee(slot, &ahdr, sizeof(ahdr)) != (ssize_t)sizeof(ahdr)) {
             avx_socket_close(slot->tcp_conn_fd);
             slot->tcp_conn_fd = AVX_INVALID_SOCKET;
             slot->connected = false;
@@ -1738,7 +1795,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
             slot->audio_buf_size = ahdr.payload_len;
         }
 
-        if (recv_all(slot->tcp_conn_fd, slot->audio_buf, ahdr.payload_len) != (ssize_t)ahdr.payload_len) {
+        if (recv_all_e2ee(slot, slot->audio_buf, ahdr.payload_len) != (ssize_t)ahdr.payload_len) {
             avx_socket_close(slot->tcp_conn_fd);
             slot->tcp_conn_fd = AVX_INVALID_SOCKET;
             slot->connected = false;
@@ -1792,7 +1849,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
         } AVX_PACKED cahdr;
         AVX_PACKED_END
 
-        if (recv_all(slot->tcp_conn_fd, &cahdr, sizeof(cahdr)) != (ssize_t)sizeof(cahdr)) {
+        if (recv_all_e2ee(slot, &cahdr, sizeof(cahdr)) != (ssize_t)sizeof(cahdr)) {
             avx_socket_close(slot->tcp_conn_fd);
             slot->tcp_conn_fd = AVX_INVALID_SOCKET;
             slot->connected = false;
@@ -1824,7 +1881,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
             slot->decompressed_buf_size = cahdr.payload_len;
         }
 
-        if (recv_all(slot->tcp_conn_fd, slot->decompressed_buf, cahdr.payload_len) != (ssize_t)cahdr.payload_len) {
+        if (recv_all_e2ee(slot, slot->decompressed_buf, cahdr.payload_len) != (ssize_t)cahdr.payload_len) {
             avx_socket_close(slot->tcp_conn_fd);
             slot->tcp_conn_fd = AVX_INVALID_SOCKET;
             slot->connected = false;
@@ -1856,7 +1913,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
         } AVX_PACKED mhdr;
         AVX_PACKED_END
 
-        if (recv_all(slot->tcp_conn_fd, &mhdr, sizeof(mhdr)) != (ssize_t)sizeof(mhdr)) {
+        if (recv_all_e2ee(slot, &mhdr, sizeof(mhdr)) != (ssize_t)sizeof(mhdr)) {
             avx_socket_close(slot->tcp_conn_fd);
             slot->tcp_conn_fd = AVX_INVALID_SOCKET;
             slot->connected = false;
@@ -1886,7 +1943,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
             slot->metadata_buf_size = mhdr.payload_len + 1;
         }
 
-        if (recv_all(slot->tcp_conn_fd, slot->metadata_buf, mhdr.payload_len) != (ssize_t)mhdr.payload_len) {
+        if (recv_all_e2ee(slot, slot->metadata_buf, mhdr.payload_len) != (ssize_t)mhdr.payload_len) {
             avx_socket_close(slot->tcp_conn_fd);
             slot->tcp_conn_fd = AVX_INVALID_SOCKET;
             slot->connected = false;
@@ -2013,10 +2070,7 @@ bool avx_rx_send_metadata(avx_rx_instance_t p_instance, const oavx_metadata_fram
     hdr.timecode = metadata->pts_ns;
     hdr.payload_len = (uint32_t)len;
 
-    ssize_t ret1 = send(slot->tcp_conn_fd, (const char *)&hdr, sizeof(hdr), MSG_NOSIGNAL);
-    ssize_t ret2 = send(slot->tcp_conn_fd, (const char *)metadata->data, len, MSG_NOSIGNAL);
-
-    bool ok = (ret1 == (ssize_t)sizeof(hdr) && ret2 == (ssize_t)len);
+    bool ok = avx_crypto_tcp_sendv(&slot->e2ee_tcp, slot->tcp_conn_fd, &hdr, sizeof(hdr), metadata->data, len);
     if (ok) {
         avx_trace_packet("[TX]", "AVX METADATA (UPSTREAM)", metadata->data, len);
     }
@@ -2288,8 +2342,7 @@ OPENAVX_API bool avx_rx_request_profile(avx_rx_instance_t p_instance, const char
     mhdr.timecode = 0;
     mhdr.payload_len = (uint32_t)rlen;
 
-    ssize_t s1 = send(slot->tcp_conn_fd, (const char *)&mhdr, sizeof(mhdr), MSG_NOSIGNAL);
-    ssize_t s2 = send(slot->tcp_conn_fd, resp, rlen, MSG_NOSIGNAL);
+    bool ok = avx_crypto_tcp_sendv(&slot->e2ee_tcp, slot->tcp_conn_fd, &mhdr, sizeof(mhdr), resp, (size_t)rlen);
     avx_mutex_unlock(&slot->lock);
-    return (s1 == (ssize_t)sizeof(mhdr) && s2 == (ssize_t)rlen);
+    return ok;
 }
