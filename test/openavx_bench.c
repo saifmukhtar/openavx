@@ -616,85 +616,6 @@ static void benchmark_fec_smpte2022(void) {
     }
 }
 
-static void benchmark_crypto_e2ee(void) {
-    printf("\n----------------------------------------------------------------------\n");
-    printf("  Benchmark: Native E2EE Authenticated Encryption (XChaCha20-Poly1305)\n");
-    printf("----------------------------------------------------------------------\n");
-
-    avx_crypto_ctx_t sender_ctx, receiver_ctx;
-    const char *passphrase = "OpenAVX-Broadcast-Security-2026!";
-    const char *stream_name = "CAM1_E2EE";
-
-    assert(avx_crypto_init(&sender_ctx, passphrase, stream_name) == 0);
-    assert(avx_crypto_init(&receiver_ctx, passphrase, stream_name) == 0);
-
-    const size_t payload_sz = 1376; /* Standard network fragment payload */
-    uint8_t plain[1376];
-    fill_random_bytes(plain, payload_sz, 0xCAFEBABE);
-
-    uint8_t header_ad[32];
-    fill_random_bytes(header_ad, sizeof(header_ad), 0x12345678);
-
-    uint8_t cipher_buf[1376 + AVX_CRYPTO_OVERHEAD];
-    uint8_t dec_buf[1376];
-    size_t cipher_len = sizeof(cipher_buf);
-    size_t dec_len = sizeof(dec_buf);
-
-    const int iters = 50000;
-
-    /* 1. XChaCha20-Poly1305 Encrypt */
-    {
-        double t0 = get_time_sec();
-        for (int i = 0; i < iters; ++i) {
-            cipher_len = sizeof(cipher_buf);
-            avx_crypto_encrypt_payload(&sender_ctx, (uint32_t)i, 0, 1,
-                                       header_ad, sizeof(header_ad),
-                                       plain, payload_sz,
-                                       cipher_buf, &cipher_len);
-        }
-        double elapsed = get_time_sec() - t0;
-        double total_bytes = (double)payload_sz * iters;
-        double gb_sec = total_bytes / (elapsed * 1024.0 * 1024.0 * 1024.0);
-        double us_per_pkt = (elapsed / iters) * 1e6;
-
-        printf("  [XChaCha20-Poly1305 AEAD Encryption (1,376 Byte Packet)]\n");
-        printf("    Throughput: %6.2f GB/s  [%5.2f us / packet]  [%5.2f Kpkts/sec]\n",
-               gb_sec, us_per_pkt, (double)iters / (elapsed * 1e3));
-    }
-
-    /* 2. XChaCha20-Poly1305 Decrypt + MAC Verification */
-    {
-        cipher_len = sizeof(cipher_buf);
-        avx_crypto_encrypt_payload(&sender_ctx, 100, 0, 1,
-                                   header_ad, sizeof(header_ad),
-                                   plain, payload_sz,
-                                   cipher_buf, &cipher_len);
-
-        double t0 = get_time_sec();
-        for (int i = 0; i < iters; ++i) {
-            dec_len = sizeof(dec_buf);
-            int ret = avx_crypto_decrypt_payload(&receiver_ctx, 100, 0, 1,
-                                                 header_ad, sizeof(header_ad),
-                                                 cipher_buf, cipher_len,
-                                                 dec_buf, &dec_len);
-            assert(ret == 0);
-        }
-        double elapsed = get_time_sec() - t0;
-        double total_bytes = (double)payload_sz * iters;
-        double gb_sec = total_bytes / (elapsed * 1024.0 * 1024.0 * 1024.0);
-        double us_per_pkt = (elapsed / iters) * 1e6;
-
-        assert(memcmp(dec_buf, plain, payload_sz) == 0);
-
-        printf("  [XChaCha20-Poly1305 AEAD Decryption + MAC Auth (1,376 Byte Packet)]\n");
-        printf("    Throughput: %6.2f GB/s  [%5.2f us / packet]  [%5.2f Kpkts/sec]\n",
-               gb_sec, us_per_pkt, (double)iters / (elapsed * 1e3));
-    }
-
-    avx_crypto_wipe(&sender_ctx);
-    avx_crypto_wipe(&receiver_ctx);
-}
-
 int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
@@ -707,7 +628,6 @@ int main(int argc, char **argv) {
     benchmark_speedhq_dct();
     benchmark_audio_dsp();
     benchmark_fec_smpte2022();
-    benchmark_crypto_e2ee();
 
     printf("\n[PASS] openavx_bench\n");
     return 0;

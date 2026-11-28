@@ -222,6 +222,15 @@ OPENAVX_API avx_tx_instance_t avx_tx_create(const avx_tx_config_t *p_create_sett
     slot->rtsp_server = NULL;
     slot->web_server = NULL;
 
+    avx_crypto_rudp_init_random(&slot->e2ee_stream);
+    slot->e2ee_has_psk = false;
+    memset(slot->e2ee_psk, 0, sizeof(slot->e2ee_psk));
+    if (p_create_settings && p_create_settings->passphrase && p_create_settings->passphrase[0] != '\0') {
+        if (avx_crypto_derive_psk(slot->e2ee_psk, p_create_settings->passphrase) == 0) {
+            slot->e2ee_has_psk = true;
+        }
+    }
+
     if (slot->transport == OAVX_TRANSPORT_RUDP || slot->transport == OAVX_TRANSPORT_UDP) {
         uint16_t udp_p = slot->port + 1;
         const char *bind_addr = (slot->bind_ip[0] != '\0') ? slot->bind_ip : NULL;
@@ -243,9 +252,9 @@ OPENAVX_API avx_tx_instance_t avx_tx_create(const avx_tx_config_t *p_create_sett
                     if (slot->rate_ctl) {
                         avx_rate_controller_apply_to_sender(slot->rate_ctl, slot->rudp_sender);
                     }
-                    if (p_create_settings && p_create_settings->passphrase) {
-                        avx_udp_rudp_sender_set_passphrase((avx_udp_rudp_sender_t *)slot->rudp_sender,
-                                                           p_create_settings->passphrase, p_create_settings->name);
+                    if (slot->e2ee_stream.enabled) {
+                        avx_udp_rudp_sender_set_key((avx_udp_rudp_sender_t *)slot->rudp_sender,
+                                                    slot->e2ee_stream.key, slot->e2ee_stream.session_salt);
                     }
                     slot->nack_thread_running = true;
                     if (avx_thread_create(&slot->nack_thread, avx_send_nack_service_worker, slot) == 0) {
@@ -331,6 +340,7 @@ OPENAVX_API void avx_tx_destroy(avx_tx_instance_t p_instance) {
     avx_cond_destroy(&slot->tally_cond);
 
     for (int c = 0; c < AVX_MAX_CLIENTS; ++c) {
+        avx_crypto_tcp_destroy(&slot->clients[c].e2ee_tcp);
         avx_mutex_destroy(&slot->clients[c].tx_lock);
         avx_cond_destroy(&slot->clients[c].tx_cond);
     }
@@ -374,6 +384,9 @@ OPENAVX_API void avx_tx_destroy(avx_tx_instance_t p_instance) {
         avx_udp_rudp_sender_destroy((avx_udp_rudp_sender_t *)slot->rudp_sender);
         slot->rudp_sender = NULL;
     }
+    avx_crypto_rudp_wipe(&slot->e2ee_stream);
+    avx_crypto_secure_wipe(slot->e2ee_psk, sizeof(slot->e2ee_psk));
+    slot->e2ee_has_psk = false;
     if (slot->udp_sock != AVX_INVALID_SOCKET) {
         avx_socket_close(slot->udp_sock);
         slot->udp_sock = AVX_INVALID_SOCKET;

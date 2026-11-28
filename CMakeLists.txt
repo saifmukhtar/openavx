@@ -68,7 +68,7 @@ find_package(Threads REQUIRED)
 set(SYSTEM_LIBS "")
 
 if(WIN32)
-    list(APPEND SYSTEM_LIBS ws2_32 mfuuid)
+    list(APPEND SYSTEM_LIBS ws2_32 mfuuid bcrypt)
     include_directories(${CMAKE_CURRENT_SOURCE_DIR}/include/compat/win32)
 elseif(UNIX)
     # Math library

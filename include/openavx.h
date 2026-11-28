@@ -631,6 +631,12 @@ OPENAVX_API oavx_log_level_e oavx_get_log_level(void);
 OPENAVX_API void             oavx_set_log_callback(oavx_log_callback_t cb, void *user_ctx);
 OPENAVX_API void             oavx_log_write(oavx_log_level_e level, const char *module, const char *fmt, ...);
 
+/**
+ * Generates a cryptographically random 256-bit pre-shared key as a
+ * null-terminated 64-character lowercase hex string (requires out_cap >= 65).
+ */
+OPENAVX_API oavx_status_t    oavx_generate_psk(char *out_buf, size_t out_cap);
+
 #ifdef __cplusplus
 }
 #endif

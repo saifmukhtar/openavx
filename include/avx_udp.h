@@ -141,18 +141,15 @@ OPENAVX_API void avx_udp_rudp_sender_set_fec(avx_udp_rudp_sender_t *s, const avx
 OPENAVX_API void avx_udp_rudp_receiver_set_fec(avx_udp_rudp_receiver_t *r, const avx_fec_config_t *cfg);
 
 /**
- * Configures native end-to-end encryption (ChaCha20-Poly1305) on the RUDP sender.
- * If passphrase is NULL or empty, encryption is disabled.
+ * Configures native end-to-end encryption v2 (XChaCha20-Poly1305) on RUDP sender/receiver.
+ * Pass NULL key/salt to disable.
  */
-OPENAVX_API int avx_udp_rudp_sender_set_passphrase(avx_udp_rudp_sender_t *s, const char *passphrase,
-                                                   const char *stream_name);
-
-/**
- * Configures native end-to-end encryption (ChaCha20-Poly1305) on the RUDP receiver.
- * If passphrase is NULL or empty, decryption is disabled.
- */
-OPENAVX_API int avx_udp_rudp_receiver_set_passphrase(avx_udp_rudp_receiver_t *r, const char *passphrase,
-                                                     const char *stream_name);
+OPENAVX_API int avx_udp_rudp_sender_set_key(avx_udp_rudp_sender_t *s,
+                                            const uint8_t key[AVX_CRYPTO_KEY_SIZE],
+                                            const uint8_t salt[AVX_CRYPTO_SALT_SIZE]);
+OPENAVX_API int avx_udp_rudp_receiver_set_key(avx_udp_rudp_receiver_t *r,
+                                              const uint8_t key[AVX_CRYPTO_KEY_SIZE],
+                                              const uint8_t salt[AVX_CRYPTO_SALT_SIZE]);
 
 /**
  * Retrieves current RUDP sender telemetry statistics (RTT, variance, packet counters).
@@ -207,6 +204,9 @@ OPENAVX_API bool avx_udp_set_multicast_loop(avx_socket_t sock, bool loop);
  */
 OPENAVX_API int avx_udp_send_frame(avx_socket_t sock, const void *dest, uint32_t frame_seq, uint32_t fourcc,
                                    int64_t timecode, const void *payload, size_t payload_len);
+OPENAVX_API int avx_udp_send_frame_e2ee(avx_socket_t sock, const void *dest, uint32_t frame_seq, uint32_t fourcc,
+                                        int64_t timecode, const void *payload, size_t payload_len,
+                                        const avx_crypto_rudp_ctx_t *crypto);
 
 /**
  * Receive and reassemble fragments into a complete frame.
@@ -214,6 +214,9 @@ OPENAVX_API int avx_udp_send_frame(avx_socket_t sock, const void *dest, uint32_t
  */
 OPENAVX_API int avx_udp_recv_frame(avx_socket_t sock, void *out_buf, size_t out_max, size_t *out_size,
                                    uint32_t *out_fourcc, int64_t *out_timecode, int timeout_ms);
+OPENAVX_API int avx_udp_recv_frame_e2ee(avx_socket_t sock, void *out_buf, size_t out_max, size_t *out_size,
+                                        uint32_t *out_fourcc, int64_t *out_timecode, int timeout_ms,
+                                        const avx_crypto_rudp_ctx_t *crypto);
 
 #ifdef __cplusplus
 }

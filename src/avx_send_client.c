@@ -53,7 +53,8 @@ bool avx_send_video_datagram(avx_send_ctx_t *slot, avx_client_slot_t *client, co
 
     int rc = use_rudp
                  ? avx_udp_rudp_send_frame(slot->rudp_sender, &client->udp_dest_addr, seq, fourcc, tc, bundle, total_sz)
-                 : avx_udp_send_frame(slot->udp_sock, &client->udp_dest_addr, seq, fourcc, tc, bundle, total_sz);
+                 : avx_udp_send_frame_e2ee(slot->udp_sock, &client->udp_dest_addr, seq, fourcc, tc, bundle, total_sz,
+                                           slot->e2ee_stream.enabled ? &slot->e2ee_stream : NULL);
     free(bundle);
     return (rc == 0);
 }
@@ -243,12 +244,14 @@ void *avx_send_client_tx_worker(void *arg) {
                             memcpy(&fourcc, item.shared_pkt->data + 12, sizeof(fourcc));
                             memcpy(&tc, item.shared_pkt->data + 24, sizeof(tc));
                         }
-                        if (avx_udp_send_frame(slot->udp_sock, &client->udp_dest_addr, seq, fourcc, tc,
-                                               item.shared_pkt->data, item.shared_pkt->size) != 0) {
+                        if (avx_udp_send_frame_e2ee(slot->udp_sock, &client->udp_dest_addr, seq, fourcc, tc,
+                                                    item.shared_pkt->data, item.shared_pkt->size,
+                                                    slot->e2ee_stream.enabled ? &slot->e2ee_stream : NULL) != 0) {
                             send_ok = false;
                         }
                     } else {
-                        if (!avx_socket_send_all(fd, item.shared_pkt->data, item.shared_pkt->size)) {
+                        if (!avx_crypto_tcp_sendv(&client->e2ee_tcp, fd, item.shared_pkt->data,
+                                                  item.shared_pkt->size, NULL, 0)) {
                             send_ok = false;
                         } else {
                             tcp_sent_bytes += (uint64_t)item.shared_pkt->size;
@@ -268,16 +271,17 @@ void *avx_send_client_tx_worker(void *arg) {
                             send_ok = avx_send_video_datagram(slot, client, vslot, false);
                         } else {
                             if (vslot->metadata_buf && vslot->metadata_len > 0) {
-                                if (!avx_socket_send_all(fd, vslot->metadata_hdr, vslot->metadata_hdr_len) ||
-                                    !avx_socket_send_all(fd, vslot->metadata_buf, vslot->metadata_len)) {
+                                if (!avx_crypto_tcp_sendv(&client->e2ee_tcp, fd, vslot->metadata_hdr,
+                                                          vslot->metadata_hdr_len, vslot->metadata_buf,
+                                                          vslot->metadata_len)) {
                                     send_ok = false;
                                 } else {
                                     tcp_sent_bytes += (uint64_t)vslot->metadata_hdr_len + (uint64_t)vslot->metadata_len;
                                 }
                             }
                             if (send_ok) {
-                                if (!avx_socket_send_all(fd, vslot->header, vslot->header_len) ||
-                                    !avx_socket_send_all(fd, vslot->payload, vslot->payload_size)) {
+                                if (!avx_crypto_tcp_sendv(&client->e2ee_tcp, fd, vslot->header, vslot->header_len,
+                                                          vslot->payload, vslot->payload_size)) {
                                     send_ok = false;
                                 } else {
                                     tcp_sent_bytes += (uint64_t)vslot->header_len + (uint64_t)vslot->payload_size;
@@ -314,12 +318,14 @@ void *avx_send_client_tx_worker(void *arg) {
                                 memcpy(&udp_fourcc, item.shared_pkt->data + 4, 4);
                             }
                         }
-                        if (avx_udp_send_frame(slot->udp_sock, &client->udp_dest_addr, seq, udp_fourcc, 0,
-                                               item.shared_pkt->data, item.shared_pkt->size) != 0) {
+                        if (avx_udp_send_frame_e2ee(slot->udp_sock, &client->udp_dest_addr, seq, udp_fourcc, 0,
+                                                    item.shared_pkt->data, item.shared_pkt->size,
+                                                    slot->e2ee_stream.enabled ? &slot->e2ee_stream : NULL) != 0) {
                             send_ok = false;
                         }
                     } else {
-                        if (!avx_socket_send_all(fd, item.shared_pkt->data, item.shared_pkt->size)) {
+                        if (!avx_crypto_tcp_sendv(&client->e2ee_tcp, fd, item.shared_pkt->data,
+                                                  item.shared_pkt->size, NULL, 0)) {
                             send_ok = false;
                         } else {
                             tcp_sent_bytes += (uint64_t)item.shared_pkt->size;
@@ -395,10 +401,10 @@ void *avx_send_client_rx_worker(void *arg) {
                 reap_fds[nreap++] = slot->clients[i].pending_close_fd;
                 slot->clients[i].pending_close_fd = AVX_INVALID_SOCKET;
             }
-            if (keep_running && slot->clients[i].fd != AVX_INVALID_SOCKET) {
+            if (keep_running && slot->clients[i].fd != AVX_INVALID_SOCKET && slot->clients[i].handshake_ready) {
                 pfds[nfds].fd = slot->clients[i].fd;
                 pfds[nfds].events = POLLIN;
-                pfds[nfds].revents = 0;
+                pfds[nfds].revents = avx_crypto_tcp_has_buffered(&slot->clients[i].e2ee_tcp) ? POLLIN : 0;
                 client_indices[nfds] = i;
                 nfds++;
             }
@@ -415,8 +421,17 @@ void *avx_send_client_rx_worker(void *arg) {
             continue;
         }
 
-        int pr = avx_poll(pfds, nfds, 100);
-        if (pr <= 0) continue;
+        bool any_buffered = false;
+        for (int p = 0; p < nfds; ++p) {
+            if (pfds[p].revents & POLLIN) {
+                any_buffered = true;
+                break;
+            }
+        }
+        if (!any_buffered) {
+            int pr = avx_poll(pfds, nfds, 100);
+            if (pr <= 0) continue;
+        }
 
         for (int p = 0; p < nfds; ++p) {
             if (pfds[p].revents == 0) continue;
@@ -435,7 +450,7 @@ void *avx_send_client_rx_worker(void *arg) {
 
             if (pfds[p].revents & POLLIN) {
                 uint32_t magic = 0;
-                ssize_t n = recv(fd, (char *)&magic, sizeof(magic), MSG_WAITALL);
+                ssize_t n = avx_crypto_tcp_recv_all(&slot->clients[c_idx].e2ee_tcp, fd, &magic, sizeof(magic), 1000);
                 if (n <= 0) {
                     avx_mutex_lock(&slot->lock);
                     if (slot->clients[c_idx].fd == fd) {
@@ -454,7 +469,8 @@ void *avx_send_client_rx_worker(void *arg) {
                     } AVX_PACKED mhdr;
                     AVX_PACKED_END
 
-                    if (recv(fd, (char *)&mhdr, sizeof(mhdr), MSG_WAITALL) != (ssize_t)sizeof(mhdr)) {
+                    if (avx_crypto_tcp_recv_all(&slot->clients[c_idx].e2ee_tcp, fd, &mhdr, sizeof(mhdr), 1000) !=
+                        (ssize_t)sizeof(mhdr)) {
                         avx_mutex_lock(&slot->lock);
                         if (slot->clients[c_idx].fd == fd) {
                             avx_send_remove_client_locked(slot, c_idx);
@@ -466,7 +482,8 @@ void *avx_send_client_rx_worker(void *arg) {
                     if (mhdr.payload_len > 0 && mhdr.payload_len < 65536) {
                         char *mbuf = (char *)malloc(mhdr.payload_len + 1);
                         if (!mbuf) continue;
-                        if (recv(fd, mbuf, mhdr.payload_len, MSG_WAITALL) != (ssize_t)mhdr.payload_len) {
+                        if (avx_crypto_tcp_recv_all(&slot->clients[c_idx].e2ee_tcp, fd, mbuf, mhdr.payload_len, 1000) !=
+                            (ssize_t)mhdr.payload_len) {
                             free(mbuf);
                             avx_mutex_lock(&slot->lock);
                             if (slot->clients[c_idx].fd == fd) {
@@ -787,6 +804,8 @@ void *avx_send_listen_worker(void *arg) {
         slot->clients[assigned_slot].last_rtt_sample_ns = 0;
         slot->clients[assigned_slot].tx_running = true;
         slot->clients[assigned_slot].tx_exited = false;
+        avx_crypto_tcp_destroy(&slot->clients[assigned_slot].e2ee_tcp);
+        slot->clients[assigned_slot].handshake_ready = false;
         avx_mutex_unlock(&slot->clients[assigned_slot].tx_lock);
 
         /* Start reverse reader worker if not running */
@@ -803,7 +822,67 @@ void *avx_send_listen_worker(void *arg) {
             avx_video_encoder_request_keyframe(slot->wan_encoder);
         }
 
+        avx_crypto_rudp_ctx_t stream_e2ee = slot->e2ee_stream;
+        bool has_psk = slot->e2ee_has_psk;
+        uint8_t psk[AVX_CRYPTO_KEY_SIZE];
+        memcpy(psk, slot->e2ee_psk, sizeof(psk));
         avx_mutex_unlock(&slot->lock);
+
+        /* E2EE v2 handshake: peek for client AVE2 hello (up to 50ms for legacy raw clients) */
+        avx_crypto_tcp_ctx_t e2ee_local;
+        memset(&e2ee_local, 0, sizeof(e2ee_local));
+        bool client_auth_ok = !has_psk;
+        {
+            avx_pollfd_t hpfd = {.fd = client_fd, .events = POLLIN, .revents = 0};
+            if (avx_poll(&hpfd, 1, has_psk ? 1500 : 50) > 0 && (hpfd.revents & POLLIN)) {
+                uint32_t peek_magic = 0;
+                if (recv(client_fd, (char *)&peek_magic, sizeof(peek_magic), MSG_PEEK) == (ssize_t)sizeof(peek_magic) &&
+                    peek_magic == AVX_E2EE_HELLO_MAGIC) {
+                    avx_crypto_hello_t rx_hello;
+                    if (avx_crypto_tcp_recv_all(NULL, client_fd, &rx_hello, sizeof(rx_hello), 1500) ==
+                        (ssize_t)sizeof(rx_hello)) {
+                        if (avx_crypto_hello_verify_r(rx_hello.auth, has_psk, psk, rx_hello.pk)) {
+                            uint8_t sk_s[AVX_CRYPTO_KEY_SIZE], pk_s[AVX_CRYPTO_PK_SIZE];
+                            if (avx_crypto_x25519_keypair(sk_s, pk_s) == 0) {
+                                avx_crypto_hello_t tx_hello;
+                                memset(&tx_hello, 0, sizeof(tx_hello));
+                                tx_hello.magic = AVX_E2EE_HELLO_MAGIC;
+                                memcpy(tx_hello.pk, pk_s, AVX_CRYPTO_PK_SIZE);
+                                if (has_psk) {
+                                    avx_crypto_hello_auth_s(tx_hello.auth, psk, pk_s, rx_hello.pk);
+                                }
+                                if (avx_crypto_tcp_sendv(NULL, client_fd, &tx_hello, sizeof(tx_hello), NULL, 0) &&
+                                    avx_crypto_tcp_derive(&e2ee_local, true, sk_s, pk_s, rx_hello.pk,
+                                                          has_psk ? psk : NULL) == 0) {
+                                    /* Deliver shared RUDP stream key + salt over encrypted TCP */
+                                    uint8_t ks[AVX_CRYPTO_KEY_SIZE + AVX_CRYPTO_SALT_SIZE];
+                                    memcpy(ks, stream_e2ee.key, AVX_CRYPTO_KEY_SIZE);
+                                    memcpy(ks + AVX_CRYPTO_KEY_SIZE, stream_e2ee.session_salt, AVX_CRYPTO_SALT_SIZE);
+                                    avx_crypto_tcp_sendv(&e2ee_local, client_fd, ks, sizeof(ks), NULL, 0);
+                                    avx_crypto_secure_wipe(ks, sizeof(ks));
+                                    client_auth_ok = true;
+                                }
+                                avx_crypto_secure_wipe(sk_s, sizeof(sk_s));
+                            }
+                        } else {
+                            client_auth_ok = false;
+                        }
+                    }
+                }
+            }
+            avx_crypto_rudp_wipe(&stream_e2ee);
+            avx_crypto_secure_wipe(psk, sizeof(psk));
+        }
+
+        if (!client_auth_ok) {
+            avx_crypto_tcp_destroy(&e2ee_local);
+            avx_mutex_lock(&slot->lock);
+            if (slot->clients[assigned_slot].fd == client_fd) {
+                avx_send_remove_client_locked(slot, assigned_slot);
+            }
+            avx_mutex_unlock(&slot->lock);
+            continue;
+        }
 
         /* Send standard wire protocol XML handshake */
         const char *t_str =
@@ -819,10 +898,9 @@ void *avx_send_listen_worker(void *arg) {
 
         uint32_t payload_len = (uint32_t)xml_len;
         uint64_t init_tcp_bytes = 0;
-        ssize_t n_hdr = send(client_fd, (const char *)&payload_len, sizeof(payload_len), MSG_NOSIGNAL);
-        if (n_hdr > 0) init_tcp_bytes += (uint64_t)n_hdr;
-        ssize_t n_xml = send(client_fd, xml, payload_len, MSG_NOSIGNAL);
-        if (n_xml > 0) init_tcp_bytes += (uint64_t)n_xml;
+        if (avx_crypto_tcp_sendv(&e2ee_local, client_fd, &payload_len, sizeof(payload_len), xml, payload_len)) {
+            init_tcp_bytes += (uint64_t)sizeof(payload_len) + (uint64_t)payload_len;
+        }
 
         avx_trace_packet("[TX]", "AVX TCP HANDSHAKE", xml, payload_len);
         uint8_t *handshake_pkt = (uint8_t *)malloc(4 + payload_len);
@@ -837,6 +915,7 @@ void *avx_send_listen_worker(void *arg) {
         /* Send any queued connection metadata */
         avx_mutex_lock(&slot->lock);
         if (!slot->running) {
+            avx_crypto_tcp_destroy(&e2ee_local);
             avx_send_remove_client_locked(slot, assigned_slot);
             avx_mutex_unlock(&slot->lock);
             break;
@@ -854,16 +933,21 @@ void *avx_send_listen_worker(void *arg) {
             mhdr.magic = slot->wire_profile.magic_metadata;
             mhdr.timecode = 0;
             mhdr.payload_len = (uint32_t)mlen;
-            ssize_t nm1 = send(client_fd, (const char *)&mhdr, sizeof(mhdr), MSG_NOSIGNAL);
-            if (nm1 > 0) init_tcp_bytes += (uint64_t)nm1;
-            ssize_t nm2 = send(client_fd, slot->conn_metadata[m], mlen, MSG_NOSIGNAL);
-            if (nm2 > 0) init_tcp_bytes += (uint64_t)nm2;
+            if (avx_crypto_tcp_sendv(&e2ee_local, client_fd, &mhdr, sizeof(mhdr), slot->conn_metadata[m], mlen)) {
+                init_tcp_bytes += (uint64_t)sizeof(mhdr) + (uint64_t)mlen;
+            }
         }
 
-        if (init_tcp_bytes > 0 && slot->clients[assigned_slot].fd == client_fd) {
+        if (slot->clients[assigned_slot].fd == client_fd) {
             avx_mutex_lock(&slot->clients[assigned_slot].tx_lock);
-            slot->clients[assigned_slot].tcp_bytes_submitted += init_tcp_bytes;
+            slot->clients[assigned_slot].e2ee_tcp = e2ee_local;
+            slot->clients[assigned_slot].handshake_ready = true;
+            if (init_tcp_bytes > 0) {
+                slot->clients[assigned_slot].tcp_bytes_submitted += init_tcp_bytes;
+            }
             avx_mutex_unlock(&slot->clients[assigned_slot].tx_lock);
+        } else {
+            avx_crypto_tcp_destroy(&e2ee_local);
         }
 
         /* Launch worker thread to pump async TX queue */
