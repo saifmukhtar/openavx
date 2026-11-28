@@ -48,6 +48,7 @@ typedef struct {
     uint16_t rtsp_port;
     volatile bool stop;
     volatile bool saw_ptz_move;
+    volatile bool saw_rtsp_play;
 } mock_e2e_cam_t;
 
 static void *mock_e2e_onvif_thread(void *arg) {
@@ -204,6 +205,7 @@ static void *mock_e2e_rtsp_thread(void *arg) {
             } else if (strncmp(buf, "PLAY ", 5) == 0) {
                 snprintf(resp, sizeof(resp), "RTSP/1.0 200 OK\r\nCSeq: %d\r\nSession: E2E123\r\n\r\n", cseq);
                 send(cfd, resp, (int)strlen(resp), 0);
+                m->saw_rtsp_play = true;
                 playing = true;
             } else if (strncmp(buf, "TEARDOWN ", 9) == 0) {
                 snprintf(resp, sizeof(resp), "RTSP/1.0 200 OK\r\nCSeq: %d\r\n\r\n", cseq);
@@ -404,6 +406,52 @@ static void test_e2e_onvif_and_rtsp_cli(void) {
         }
     } else {
         printf("    [~] Skipping 'openavx monitor rtsp://' (no H.264 decoder backend on host).\n");
+    }
+
+    /* 7E: openavx virtcam --source http://.../onvif/device_service (no physical camera needed) */
+    if (avx_video_decoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_H264)) {
+        cam.saw_rtsp_play = false;
+        pid_t vc_pid = fork();
+        assert(vc_pid >= 0);
+        if (vc_pid == 0) {
+            freopen("/dev/null", "w", stdout);
+            freopen("/dev/null", "w", stderr);
+            char *vc_argv[] = {(char *)bin,     (char *)"virtcam", (char *)"--source", xaddr_arg,    (char *)"--user",
+                               (char *)"admin", (char *)"--pass",  (char *)"pass123",  (char *)"-q", NULL};
+            execv(bin, vc_argv);
+            _exit(127);
+        }
+        int vst = 0;
+        bool vc_exited = false;
+        for (int w = 0; w < 25; ++w) {
+            if (waitpid(vc_pid, &vst, WNOHANG) > 0) {
+                vc_exited = true;
+                break;
+            }
+            if (cam.saw_rtsp_play) {
+                usleep(100000);
+                break;
+            }
+            usleep(100000);
+        }
+        if (!vc_exited) {
+            kill(vc_pid, SIGTERM);
+            for (int w = 0; w < 20; ++w) {
+                if (waitpid(vc_pid, &vst, WNOHANG) > 0) {
+                    vc_exited = true;
+                    break;
+                }
+                usleep(50000);
+            }
+            if (!vc_exited) {
+                kill(vc_pid, SIGKILL);
+                waitpid(vc_pid, &vst, 0);
+            }
+        }
+        assert(cam.saw_rtsp_play);
+        printf("    [+] E2E 'openavx virtcam --source http://...' connected ONVIF -> RTSP -> sink cleanly.\n");
+    } else {
+        printf("    [~] Skipping 'openavx virtcam --source http://' (no H.264 decoder backend on host).\n");
     }
 
     cam.stop = true;
