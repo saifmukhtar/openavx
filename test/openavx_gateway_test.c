@@ -14,6 +14,7 @@
 #include <unistd.h>
 #include <sys/wait.h>
 #include <signal.h>
+#include "avx_dal_sink.h"
 #include "avx_platform.h"
 #include "avx_video_codec.h"
 #include "openavx.h"
@@ -410,6 +411,7 @@ static void test_e2e_onvif_and_rtsp_cli(void) {
 
     /* 7E: openavx virtcam --source http://.../onvif/device_service (no physical camera needed) */
     if (avx_video_decoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_H264)) {
+        bool had_dal = avx_dal_is_installed();
         cam.saw_rtsp_play = false;
         pid_t vc_pid = fork();
         assert(vc_pid >= 0);
@@ -447,6 +449,9 @@ static void test_e2e_onvif_and_rtsp_cli(void) {
                 kill(vc_pid, SIGKILL);
                 waitpid(vc_pid, &vst, 0);
             }
+        }
+        if (!had_dal && avx_dal_is_installed()) {
+            avx_dal_uninstall_plugin();
         }
         assert(cam.saw_rtsp_play);
         printf("    [+] E2E 'openavx virtcam --source http://...' connected ONVIF -> RTSP -> sink cleanly.\n");
