@@ -723,6 +723,59 @@ static void onvif_inject_rtsp_creds(char *uri, size_t uri_sz, const char *user, 
     snprintf(uri, uri_sz, "%s", tmp);
 }
 
+static bool onvif_fetch_media2_xaddr(const char *device_xaddr, const char *user, const char *pass, int64_t time_offset,
+                                     char *out_xaddr, size_t out_sz, int timeout_ms) {
+    out_xaddr[0] = '\0';
+    char wsse[1024], soap[2048], resp[16384];
+    onvif_build_wsse_header(user, pass, time_offset, wsse, sizeof(wsse));
+    snprintf(
+        soap, sizeof(soap),
+        "<s:Envelope xmlns:s=\"http://www.w3.org/2003/05/soap-envelope\" "
+        "xmlns:tds=\"http://www.onvif.org/ver10/device/wsdl\">"
+        "%s<s:Body><tds:GetServices><tds:IncludeCapability>false</tds:IncludeCapability></tds:GetServices></s:Body>"
+        "</s:Envelope>",
+        wsse);
+    if (onvif_http_post_soap(device_xaddr, soap, user, pass, resp, sizeof(resp), timeout_ms) != 0) {
+        return false;
+    }
+    const char *ns = strstr(resp, "http://www.onvif.org/ver20/media/wsdl");
+    if (!ns) return false;
+    return onvif_xml_extract_tag(ns, NULL, "XAddr", out_xaddr, out_sz) && out_xaddr[0] != '\0';
+}
+
+static bool onvif_try_media2_stream_uri(const char *media2_xaddr, const char *user, const char *pass,
+                                        int64_t time_offset, int profile_index, char *out_token, size_t token_sz,
+                                        char *out_uri, size_t uri_sz, int timeout_ms) {
+    char wsse[1024], soap[2048], resp[16384];
+
+    onvif_build_wsse_header(user, pass, time_offset, wsse, sizeof(wsse));
+    snprintf(soap, sizeof(soap),
+             "<s:Envelope xmlns:s=\"http://www.w3.org/2003/05/soap-envelope\" "
+             "xmlns:tr2=\"http://www.onvif.org/ver20/media/wsdl\">"
+             "%s<s:Body><tr2:GetProfiles/></s:Body></s:Envelope>",
+             wsse);
+    if (onvif_http_post_soap(media2_xaddr, soap, user, pass, resp, sizeof(resp), timeout_ms) != 0) {
+        return false;
+    }
+    if (!onvif_xml_extract_nth_profile_token(resp, profile_index >= 0 ? profile_index : 0, out_token, token_sz)) {
+        return false;
+    }
+
+    onvif_build_wsse_header(user, pass, time_offset, wsse, sizeof(wsse));
+    snprintf(soap, sizeof(soap),
+             "<s:Envelope xmlns:s=\"http://www.w3.org/2003/05/soap-envelope\" "
+             "xmlns:tr2=\"http://www.onvif.org/ver20/media/wsdl\">"
+             "%s<s:Body><tr2:GetStreamUri>"
+             "<tr2:Protocol>RTSP</tr2:Protocol>"
+             "<tr2:ProfileToken>%s</tr2:ProfileToken>"
+             "</tr2:GetStreamUri></s:Body></s:Envelope>",
+             wsse, out_token);
+    if (onvif_http_post_soap(media2_xaddr, soap, user, pass, resp, sizeof(resp), timeout_ms) != 0) {
+        return false;
+    }
+    return onvif_xml_extract_tag(resp, NULL, "Uri", out_uri, uri_sz);
+}
+
 int avx_onvif_get_stream_uri(const char *device_xaddr, const char *user, const char *pass, int profile_index,
                              avx_onvif_media_info_t *out_info, int timeout_ms) {
     if (!device_xaddr || !out_info) return -1;
@@ -759,39 +812,48 @@ int avx_onvif_get_stream_uri(const char *device_xaddr, const char *user, const c
         }
     }
 
-    /* 2. GetProfiles -> ProfileToken */
+    /* 2. Try Media1 (ver10/media/wsdl): GetProfiles -> ProfileToken -> GetStreamUri */
+    bool got_stream = false;
     onvif_build_wsse_header(user, pass, time_offset, wsse, sizeof(wsse));
     snprintf(soap, sizeof(soap),
              "<s:Envelope xmlns:s=\"http://www.w3.org/2003/05/soap-envelope\" "
              "xmlns:trt=\"http://www.onvif.org/ver10/media/wsdl\">"
              "%s<s:Body><trt:GetProfiles/></s:Body></s:Envelope>",
              wsse);
-    if (onvif_http_post_soap(out_info->media_xaddr, soap, user, pass, resp, sizeof(resp), timeout_ms) != 0) {
-        return -1;
-    }
-    if (!onvif_xml_extract_nth_profile_token(resp, profile_index >= 0 ? profile_index : 0, out_info->profile_token,
-                                             sizeof(out_info->profile_token))) {
-        return -1;
+    if (onvif_http_post_soap(out_info->media_xaddr, soap, user, pass, resp, sizeof(resp), timeout_ms) == 0 &&
+        onvif_xml_extract_nth_profile_token(resp, profile_index >= 0 ? profile_index : 0, out_info->profile_token,
+                                            sizeof(out_info->profile_token))) {
+        onvif_build_wsse_header(user, pass, time_offset, wsse, sizeof(wsse));
+        snprintf(soap, sizeof(soap),
+                 "<s:Envelope xmlns:s=\"http://www.w3.org/2003/05/soap-envelope\" "
+                 "xmlns:trt=\"http://www.onvif.org/ver10/media/wsdl\" "
+                 "xmlns:tt=\"http://www.onvif.org/ver10/schema\">"
+                 "%s<s:Body><trt:GetStreamUri>"
+                 "<trt:StreamSetup><tt:Stream>RTP-Unicast</tt:Stream>"
+                 "<tt:Transport><tt:Protocol>RTSP</tt:Protocol></tt:Transport></trt:StreamSetup>"
+                 "<trt:ProfileToken>%s</trt:ProfileToken>"
+                 "</trt:GetStreamUri></s:Body></s:Envelope>",
+                 wsse, out_info->profile_token);
+        if (onvif_http_post_soap(out_info->media_xaddr, soap, user, pass, resp, sizeof(resp), timeout_ms) == 0 &&
+            onvif_xml_extract_tag(resp, NULL, "Uri", out_info->rtsp_uri, sizeof(out_info->rtsp_uri))) {
+            got_stream = true;
+        }
     }
 
-    /* 3. GetStreamUri -> rtsp://... */
-    onvif_build_wsse_header(user, pass, time_offset, wsse, sizeof(wsse));
-    snprintf(soap, sizeof(soap),
-             "<s:Envelope xmlns:s=\"http://www.w3.org/2003/05/soap-envelope\" "
-             "xmlns:trt=\"http://www.onvif.org/ver10/media/wsdl\" "
-             "xmlns:tt=\"http://www.onvif.org/ver10/schema\">"
-             "%s<s:Body><trt:GetStreamUri>"
-             "<trt:StreamSetup><tt:Stream>RTP-Unicast</tt:Stream>"
-             "<tt:Transport><tt:Protocol>RTSP</tt:Protocol></tt:Transport></trt:StreamSetup>"
-             "<trt:ProfileToken>%s</trt:ProfileToken>"
-             "</trt:GetStreamUri></s:Body></s:Envelope>",
-             wsse, out_info->profile_token);
-    if (onvif_http_post_soap(out_info->media_xaddr, soap, user, pass, resp, sizeof(resp), timeout_ms) != 0) {
-        return -1;
+    /* 3. Fallback to Media2 (ver20/media/wsdl) via GetServices for Profile T / H.265 cameras */
+    if (!got_stream) {
+        char media2_xaddr[256];
+        if (onvif_fetch_media2_xaddr(device_xaddr, user, pass, time_offset, media2_xaddr, sizeof(media2_xaddr),
+                                     timeout_ms) &&
+            onvif_try_media2_stream_uri(media2_xaddr, user, pass, time_offset, profile_index, out_info->profile_token,
+                                        sizeof(out_info->profile_token), out_info->rtsp_uri, sizeof(out_info->rtsp_uri),
+                                        timeout_ms)) {
+            snprintf(out_info->media_xaddr, sizeof(out_info->media_xaddr), "%s", media2_xaddr);
+            got_stream = true;
+        }
     }
-    if (!onvif_xml_extract_tag(resp, NULL, "Uri", out_info->rtsp_uri, sizeof(out_info->rtsp_uri))) {
-        return -1;
-    }
+
+    if (!got_stream) return -1;
     onvif_inject_rtsp_creds(out_info->rtsp_uri, sizeof(out_info->rtsp_uri), user, pass);
     return 0;
 }

@@ -251,11 +251,134 @@ static void test_onvif_stream_uri_and_ptz(void) {
     printf("    [PASS] Test 2 passed.\n");
 }
 
+typedef struct {
+    avx_socket_t lfd;
+    uint16_t port;
+    bool saw_get_services;
+    bool saw_tr2_profiles;
+    bool saw_tr2_stream_uri;
+} mock_media2_http_t;
+
+static void *mock_media2_http_thread(void *arg) {
+    mock_media2_http_t *m = (mock_media2_http_t *)arg;
+    for (int req_i = 0; req_i < 8; ++req_i) {
+        avx_pollfd_t lpfd = {m->lfd, POLLIN, 0};
+        if (avx_poll(&lpfd, 1, 1500) <= 0) break;
+        struct sockaddr_in sa;
+        avx_socklen_t sl = sizeof(sa);
+        avx_socket_t cfd = accept(m->lfd, (struct sockaddr *)&sa, &sl);
+        if (!avx_socket_is_valid(cfd)) break;
+
+        char buf[8192];
+        size_t got = 0;
+        for (int r = 0; r < 10; ++r) {
+            avx_pollfd_t cpfd = {cfd, POLLIN, 0};
+            if (avx_poll(&cpfd, 1, 200) <= 0) break;
+            ssize_t n = recv(cfd, buf + got, (int)(sizeof(buf) - 1 - got), 0);
+            if (n <= 0) break;
+            got += (size_t)n;
+            buf[got] = '\0';
+            if (strstr(buf, "</s:Envelope>") != NULL) break;
+        }
+
+        char body[2048];
+        if (strstr(buf, "GetSystemDateAndTime") != NULL) {
+            snprintf(body, sizeof(body),
+                     "<s:Envelope><s:Body><tds:GetSystemDateAndTimeResponse/></s:Body></s:Envelope>");
+        } else if (strstr(buf, "GetCapabilities") != NULL) {
+            snprintf(body, sizeof(body),
+                     "<s:Envelope><s:Body><tds:GetCapabilitiesResponse><tds:Capabilities>"
+                     "<tt:Media><tt:XAddr>http://127.0.0.1:%u/onvif/media_service</tt:XAddr></tt:Media>"
+                     "</tds:Capabilities></tds:GetCapabilitiesResponse></s:Body></s:Envelope>",
+                     m->port);
+        } else if (strstr(buf, "trt:GetProfiles") != NULL) {
+            /* Media1 returns no profiles, forcing Media2 fallback */
+            snprintf(body, sizeof(body), "<s:Envelope><s:Body><trt:GetProfilesResponse/></s:Body></s:Envelope>");
+        } else if (strstr(buf, "GetServices") != NULL) {
+            m->saw_get_services = true;
+            snprintf(body, sizeof(body),
+                     "<s:Envelope><s:Body><tds:GetServicesResponse>"
+                     "<tds:Service><tds:Namespace>http://www.onvif.org/ver20/media/wsdl</tds:Namespace>"
+                     "<tds:XAddr>http://127.0.0.1:%u/onvif/media2_service</tds:XAddr></tds:Service>"
+                     "</tds:GetServicesResponse></s:Body></s:Envelope>",
+                     m->port);
+        } else if (strstr(buf, "tr2:GetProfiles") != NULL) {
+            m->saw_tr2_profiles = true;
+            snprintf(body, sizeof(body),
+                     "<s:Envelope><s:Body><tr2:GetProfilesResponse>"
+                     "<tr2:Profiles token=\"H265_Main\"/>"
+                     "</tr2:GetProfilesResponse></s:Body></s:Envelope>");
+        } else if (strstr(buf, "tr2:GetStreamUri") != NULL) {
+            if (strstr(buf, "<tr2:Protocol>RTSP</tr2:Protocol>") != NULL &&
+                strstr(buf, "<tr2:ProfileToken>H265_Main</tr2:ProfileToken>") != NULL) {
+                m->saw_tr2_stream_uri = true;
+            }
+            snprintf(body, sizeof(body),
+                     "<s:Envelope><s:Body><tr2:GetStreamUriResponse>"
+                     "<tr2:Uri>rtsp://127.0.0.1:554/h265/main</tr2:Uri>"
+                     "</tr2:GetStreamUriResponse></s:Body></s:Envelope>");
+        } else {
+            avx_socket_close(cfd);
+            continue;
+        }
+
+        char resp[4096];
+        snprintf(resp, sizeof(resp),
+                 "HTTP/1.1 200 OK\r\nContent-Type: application/soap+xml\r\n"
+                 "Content-Length: %zu\r\nConnection: close\r\n\r\n%s",
+                 strlen(body), body);
+        send(cfd, resp, (int)strlen(resp), 0);
+        avx_socket_close(cfd);
+    }
+    return NULL;
+}
+
+static void test_onvif_media2_fallback(void) {
+    printf("[*] Test 3: ONVIF Media2 (ver20/media/wsdl) Fallback...\n");
+
+    avx_socket_t lfd = socket(AF_INET, SOCK_STREAM, 0);
+    assert(avx_socket_is_valid(lfd));
+    int yes = 1;
+    setsockopt(lfd, SOL_SOCKET, SO_REUSEADDR, (const char *)&yes, sizeof(yes));
+
+    struct sockaddr_in lsa;
+    memset(&lsa, 0, sizeof(lsa));
+    lsa.sin_family = AF_INET;
+    lsa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    lsa.sin_port = 0;
+    assert(bind(lfd, (struct sockaddr *)&lsa, sizeof(lsa)) == 0);
+    assert(listen(lfd, 16) == 0);
+    avx_socklen_t sl = sizeof(lsa);
+    assert(getsockname(lfd, (struct sockaddr *)&lsa, &sl) == 0);
+    uint16_t port = ntohs(lsa.sin_port);
+
+    mock_media2_http_t m = {.lfd = lfd, .port = port};
+    avx_thread_t th;
+    assert(avx_thread_create(&th, mock_media2_http_thread, &m) == 0);
+
+    char xaddr[128];
+    snprintf(xaddr, sizeof(xaddr), "http://127.0.0.1:%u/onvif/device_service", port);
+
+    avx_onvif_media_info_t info;
+    assert(avx_onvif_get_stream_uri(xaddr, "admin", "pass123", 0, &info, 1500) == 0);
+    assert(strcmp(info.profile_token, "H265_Main") == 0);
+    assert(strcmp(info.rtsp_uri, "rtsp://admin:pass123@127.0.0.1:554/h265/main") == 0);
+
+    avx_thread_join(th);
+    avx_socket_close(lfd);
+
+    assert(m.saw_get_services);
+    assert(m.saw_tr2_profiles);
+    assert(m.saw_tr2_stream_uri);
+    printf("    [PASS] Test 3 passed.\n");
+}
+
 int main(void) {
     oavx_context_t *ctx = oavx_context_create();
     assert(ctx != NULL);
     test_ws_discovery();
     test_onvif_stream_uri_and_ptz();
+    test_onvif_media2_fallback();
     oavx_context_destroy(ctx);
     printf("[*] All ONVIF tests passed.\n");
     return 0;
