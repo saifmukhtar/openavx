@@ -482,6 +482,20 @@ if(BUILD_TESTING)
     add_openavx_test(openavx_concurrency_audit_test test/openavx_concurrency_audit_test.c)
     add_openavx_test(openavx_simd_audit_test test/openavx_simd_audit_test.c)
 
+    # 9. Extended Regression, Stress & Edge-Case Suite
+    add_openavx_test(test_e2ee_v2_hammer test/test_e2ee_v2_hammer.c)
+    add_openavx_test(test_fanout_pool_overflow test/test_fanout_pool_overflow.c)
+    add_openavx_test(test_malformed_avxa test/test_malformed_avxa.c)
+    add_openavx_test(test_hdr_10bit test/test_hdr_10bit.c)
+    add_openavx_test(test_framesync_av_sync test/test_framesync_av_sync.c)
+    add_openavx_test(test_adaptive_audio test/test_adaptive_audio.c)
+    add_openavx_test(test_surround_and_rudp_audio test/test_surround_and_rudp_audio.c)
+    add_openavx_test(test_util_edge_cases test/test_util_edge_cases.c)
+    add_openavx_test(test_utils_and_jitter test/test_utils_and_jitter.c)
+    add_openavx_test(test_video_edge_matrix test/test_video_edge_matrix.c)
+    add_openavx_test(test_video_res_simulcast_fuzz test/test_video_res_simulcast_fuzz.c)
+    add_openavx_test(test_speedhq_deep test/test_speedhq_deep.c)
+
     # Prevent network/socket contention during parallel ctest (-j)
     set_tests_properties(
         openavx_test
@@ -520,6 +534,16 @@ if(BUILD_TESTING)
         openavx_relay_test
         openavx_crypto_test
         openavx_virtcam_ipc_test
+        test_e2ee_v2_hammer
+        test_fanout_pool_overflow
+        test_malformed_avxa
+        test_hdr_10bit
+        test_framesync_av_sync
+        test_adaptive_audio
+        test_surround_and_rudp_audio
+        test_video_edge_matrix
+        test_video_res_simulcast_fuzz
+        test_speedhq_deep
         PROPERTIES RUN_SERIAL TRUE
     )
 endif()
