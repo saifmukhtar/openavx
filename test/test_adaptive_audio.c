@@ -93,7 +93,7 @@ static void run_format_test(oavx_context_t *ctx, oavx_audio_format_t fmt, const 
                 : (fmt == OAVX_AUDIO_FMT_S16_INTERLEAVED) ? (void *)s16_buf
                                                           : (void *)s32_buf;
 
-    uint8_t *vbuf = (uint8_t *)calloc(640 * 360 * 4, 1);
+    uint8_t *vbuf = (uint8_t *)calloc(1920 * 1080 * 4, 1);
     int64_t last_pts = -1;
     int p1_480 = 0, p2_960 = 0, p3_960_flush = 0, p3_480 = 0;
     uint64_t sample_idx = 0;
@@ -126,12 +126,12 @@ static void run_format_test(oavx_context_t *ctx, oavx_audio_format_t fmt, const 
     }
 
     /* Phase 2: Induce queue congestion via video burst so queue_count > 0 -> triggers Opus compression */
-    for (int v = 0; v < 8; ++v) {
-        oavx_video_frame_t vf = {.width = 640,
-                                 .height = 360,
+    for (int v = 0; v < 12; ++v) {
+        oavx_video_frame_t vf = {.width = 1920,
+                                 .height = 1080,
                                  .fourcc = OAVX_FOURCC_VIDEO_TYPE_BGRA,
                                  .planes = {vbuf},
-                                 .strides = {640 * 4},
+                                 .strides = {1920 * 4},
                                  .framerate = {30, 1},
                                  .pts_ns = (int64_t)v * 33333333LL};
         oavx_stream_send_video(tx, &vf);
@@ -151,7 +151,7 @@ static void run_format_test(oavx_context_t *ctx, oavx_audio_format_t fmt, const 
     }
 
     /* Drain all video + Phase 2 compressed audio completely */
-    for (int d = 0; d < 40; ++d) {
+    for (int d = 0; d < 60; ++d) {
         oavx_video_frame_t vf;
         oavx_audio_frame_t ain;
         memset(&vf, 0, sizeof(vf));

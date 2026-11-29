@@ -1045,13 +1045,12 @@ static int avcodec_enc_prepare_input(avx_avcodec_enc_ctx_t *ctx, const oavx_vide
     }
 
     if (src_fourcc == OAVX_FOURCC_VIDEO_TYPE_P216 || src_fourcc == OAVX_FOURCC_VIDEO_TYPE_PA16) {
-        if (f->format == g_avcodec.fmt_yuv420p10le && g_avcodec.fmt_yuv420p10le >= 0) {
-            size_t ys_bytes = in_frame->strides[0] ? in_frame->strides[0] : (size_t)w * 2;
-            size_t uvs_bytes = in_frame->strides[1] ? in_frame->strides[1] : ys_bytes;
-            const uint8_t *src_y_base = in_frame->planes[0];
-            const uint8_t *src_uv_base =
-                in_frame->planes[1] ? in_frame->planes[1] : (src_y_base + ys_bytes * (size_t)h);
+        size_t ys_bytes = in_frame->strides[0] ? in_frame->strides[0] : (size_t)w * 2;
+        size_t uvs_bytes = in_frame->strides[1] ? in_frame->strides[1] : ys_bytes;
+        const uint8_t *src_y_base = in_frame->planes[0];
+        const uint8_t *src_uv_base = in_frame->planes[1] ? in_frame->planes[1] : (src_y_base + ys_bytes * (size_t)h);
 
+        if (f->format == g_avcodec.fmt_yuv420p10le && g_avcodec.fmt_yuv420p10le >= 0) {
             for (uint32_t r = 0; r < h; ++r) {
                 const uint16_t *sy = (const uint16_t *)(src_y_base + r * ys_bytes);
                 uint16_t *dy = (uint16_t *)(f->data[0] + r * (size_t)f->linesize[0]);
@@ -1073,16 +1072,25 @@ static int avcodec_enc_prepare_input(avx_avcodec_enc_ctx_t *ctx, const oavx_vide
             }
             return 0;
         }
-        size_t needed = (size_t)w * (size_t)h * 2;
-        if (ctx->tmp_cap < needed) {
-            uint8_t *nb = (uint8_t *)realloc(ctx->tmp_buf, needed);
-            if (!nb) return -1;
-            ctx->tmp_buf = nb;
-            ctx->tmp_cap = needed;
+
+        /* 8-bit YUV420P fallback: respect separate planes[0]/planes[1] and strides */
+        for (uint32_t r = 0; r < h; ++r) {
+            const uint16_t *sy = (const uint16_t *)(src_y_base + r * ys_bytes);
+            uint8_t *dy = f->data[0] + r * (size_t)f->linesize[0];
+            for (uint32_t c = 0; c < w; ++c) {
+                dy[c] = (uint8_t)(sy[c] >> 8);
+            }
         }
-        avx_color_p216_to_uyvy(in_frame->planes[0], ctx->tmp_buf, (int)w, (int)h);
-        avx_color_uyvy_to_i420(ctx->tmp_buf, (size_t)w * 2, f->data[0], (size_t)f->linesize[0], f->data[1],
-                               (size_t)f->linesize[1], f->data[2], (size_t)f->linesize[2], (int)w, (int)h);
+        for (uint32_t r = 0; r < h / 2; ++r) {
+            const uint16_t *suv0 = (const uint16_t *)(src_uv_base + (2 * r) * uvs_bytes);
+            const uint16_t *suv1 = (const uint16_t *)(src_uv_base + (2 * r + 1) * uvs_bytes);
+            uint8_t *du = f->data[1] + r * (size_t)f->linesize[1];
+            uint8_t *dv = f->data[2] + r * (size_t)f->linesize[2];
+            for (uint32_t c = 0; c < w / 2; ++c) {
+                du[c] = (uint8_t)((((uint32_t)suv0[c * 2] + (uint32_t)suv1[c * 2] + 1U) >> 1) >> 8);
+                dv[c] = (uint8_t)((((uint32_t)suv0[c * 2 + 1] + (uint32_t)suv1[c * 2 + 1] + 1U) >> 1) >> 8);
+            }
+        }
         return 0;
     }
 
