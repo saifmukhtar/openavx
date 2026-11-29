@@ -28,18 +28,18 @@ Measured via `./build/bin/openavx_bench`. Evaluates raw color space conversion, 
 
 | Operation | Workload / Resolution | Scalar C99 | SIMD (AVX2+FMA) | Speedup | SIMD Frame Time | SIMD Memory Throughput |
 |---|---|---:|---:|---:|---:|---:|
-| `UYVY -> RGBA` | 1080p Full HD (2.07 MP) | 89.4 FPS | 270.8 FPS | **3.03x** | 3.69 ms | 3.14 GB/s |
-| `UYVY -> BGRA` | 1080p Full HD (2.07 MP) | 94.7 FPS | 249.5 FPS | **2.63x** | 4.01 ms | 2.89 GB/s |
-| `RGBA -> UYVY` | 1080p Full HD (2.07 MP) | 267.6 FPS | 322.2 FPS | **1.20x** | 3.10 ms | 3.73 GB/s |
-| `BGRA -> UYVY` | 1080p Full HD (2.07 MP) | 249.1 FPS | 316.4 FPS | **1.27x** | 3.16 ms | 3.67 GB/s |
-| `RGBA <-> BGRA Swap` | 1080p Full HD (2.07 MP) | 536.4 FPS | 525.2 FPS | **0.98x** | 1.90 ms | 8.11 GB/s |
-| `RGBA Alpha Blend` | 1080p Full HD (2.07 MP) | 66.9 FPS | 268.3 FPS | **4.01x** | 3.73 ms | 6.22 GB/s |
-| `UYVY -> RGBA` | 4K Ultra HD (8.29 MP) | 23.8 FPS | 64.8 FPS | **2.72x** | 15.44 ms | 3.00 GB/s |
-| `UYVY -> BGRA` | 4K Ultra HD (8.29 MP) | 23.8 FPS | 65.3 FPS | **2.74x** | 15.32 ms | 3.02 GB/s |
-| `RGBA -> UYVY` | 4K Ultra HD (8.29 MP) | 61.6 FPS | 78.9 FPS | **1.28x** | 12.67 ms | 3.66 GB/s |
-| `BGRA -> UYVY` | 4K Ultra HD (8.29 MP) | 62.7 FPS | 84.9 FPS | **1.35x** | 11.77 ms | 3.94 GB/s |
-| `RGBA <-> BGRA Swap` | 4K Ultra HD (8.29 MP) | 130.7 FPS | 124.5 FPS | **0.95x** | 8.03 ms | 7.69 GB/s |
-| `RGBA Alpha Blend` | 4K Ultra HD (8.29 MP) | 16.5 FPS | 71.9 FPS | **4.37x** | 13.91 ms | 6.67 GB/s |
+| `UYVY -> RGBA` | 1080p Full HD (2.07 MP) | 28.7 FPS | 276.1 FPS | **9.61x** | 3.62 ms | 3.20 GB/s |
+| `UYVY -> BGRA` | 1080p Full HD (2.07 MP) | 28.6 FPS | 270.3 FPS | **9.45x** | 3.70 ms | 3.13 GB/s |
+| `RGBA -> UYVY` | 1080p Full HD (2.07 MP) | 68.7 FPS | 307.0 FPS | **4.47x** | 3.26 ms | 3.56 GB/s |
+| `BGRA -> UYVY` | 1080p Full HD (2.07 MP) | 74.5 FPS | 330.0 FPS | **4.43x** | 3.03 ms | 3.82 GB/s |
+| `RGBA <-> BGRA Swap` | 1080p Full HD (2.07 MP) | 601.8 FPS | 586.6 FPS | **0.97x** | 1.70 ms | 9.06 GB/s |
+| `RGBA Alpha Blend` | 1080p Full HD (2.07 MP) | 64.9 FPS | 290.0 FPS | **4.47x** | 3.45 ms | 6.72 GB/s |
+| `UYVY -> RGBA` | 4K Ultra HD (8.29 MP) | 7.3 FPS | 69.1 FPS | **9.51x** | 14.48 ms | 3.20 GB/s |
+| `UYVY -> BGRA` | 4K Ultra HD (8.29 MP) | 7.4 FPS | 68.7 FPS | **9.29x** | 14.55 ms | 3.18 GB/s |
+| `RGBA -> UYVY` | 4K Ultra HD (8.29 MP) | 17.9 FPS | 84.0 FPS | **4.71x** | 11.90 ms | 3.90 GB/s |
+| `BGRA -> UYVY` | 4K Ultra HD (8.29 MP) | 18.0 FPS | 80.0 FPS | **4.44x** | 12.50 ms | 3.71 GB/s |
+| `RGBA <-> BGRA Swap` | 4K Ultra HD (8.29 MP) | 122.4 FPS | 121.1 FPS | **0.99x** | 8.26 ms | 7.49 GB/s |
+| `RGBA Alpha Blend` | 4K Ultra HD (8.29 MP) | 16.6 FPS | 68.5 FPS | **4.12x** | 14.60 ms | 6.35 GB/s |
 
 ### 2.2 SpeedHQ-2 Discrete Cosine Transform (8x8 Blocks)
 
@@ -47,8 +47,8 @@ Each 1080p video frame consists of 65,280 blocks ($8 \times 8$ coefficients).
 
 | Operation | Block Count | Scalar C99 | SIMD (AVX2+FMA) | Speedup | Latency / Block | 1080p Frame Time |
 |---|---|---:|---:|---:|---:|---:|
-| `SpeedHQ-2 Forward DCT` | 65,280 blocks (1080p) | 5.09 Mblocks/s | 8.92 Mblocks/s | **1.75x** | 112.1 ns | 7.32 ms |
-| `SpeedHQ-2 Inverse DCT` | 65,280 blocks (1080p) | 2.21 Mblocks/s | 8.44 Mblocks/s | **3.81x** | 118.4 ns | 7.73 ms |
+| `SpeedHQ-2 Forward DCT` | 65,280 blocks (1080p) | 5.17 Mblocks/s | 9.54 Mblocks/s | **1.84x** | 104.8 ns | 6.84 ms |
+| `SpeedHQ-2 Inverse DCT` | 65,280 blocks (1080p) | 2.82 Mblocks/s | 9.00 Mblocks/s | **3.19x** | 111.1 ns | 7.25 ms |
 
 ---
 
@@ -60,9 +60,9 @@ Measured via `./build/bin/openavx_bench`. Evaluates sample rate conversion (resa
 
 | Algorithm / Filter Mode | Audio Specification | Throughput | Time / 1 sec Audio | Real-Time Factor |
 |---|---|---:|---:|---:|
-| **Linear Interpolation** | 2-point low-overhead | **61.47 MSamples/s** | 0.78 ms | **1,280.5x Real-Time** |
-| **Cubic Catmull-Rom** | 4-point broadcast spline | **43.71 MSamples/s** | 1.10 ms | **910.6x Real-Time** |
-| **Windowed Blackman Sinc** | 32-point studio master grade | **0.71 MSamples/s** | 68.04 ms | **14.7x Real-Time** |
+| **Linear Interpolation** | 2-point low-overhead | **74.72 MSamples/s** | 0.64 ms | **1,556.6x Real-Time** |
+| **Cubic Catmull-Rom** | 4-point broadcast spline | **61.16 MSamples/s** | 0.78 ms | **1,274.2x Real-Time** |
+| **Windowed Blackman Sinc** | 32-point studio master grade | **15.77 MSamples/s** | 3.04 ms | **328.6x Real-Time** |
 
 ### 3.2 Broadcast Multi-Channel Downmixing
 
@@ -70,11 +70,11 @@ Evaluates ITU-R BS.775 and ATSC A/52 compliant downmixing across multi-channel s
 
 | Downmix Configuration | Channel Mapping | Processing Throughput | Memory Bandwidth | Execution Time | Real-Time Factor |
 |---|---|---:|---:|---:|---:|
-| **7.1 Surround $\to$ Stereo** | 8 ch $\to$ 2 ch (BS.775) | **1,544.71 MSamples/s** | 5.75 GB/s | 0.249 ms | **4,022.7x Real-Time** |
-| **5.1 Surround $\to$ Stereo** | 6 ch $\to$ 2 ch (BS.775) | **3,683.59 MSamples/s** | 13.72 GB/s | 0.078 ms | **12,790.2x Real-Time** |
-| **5.1 Surround $\to$ Lt/Rt Matrix** | 6 ch $\to$ 2 ch (Dolby ProLogic) | **4,250.79 MSamples/s** | 15.84 GB/s | 0.068 ms | **14,759.7x Real-Time** |
-| **Quadraphonic $\to$ Stereo** | 4 ch $\to$ 2 ch | **874.99 MSamples/s** | 3.26 GB/s | 0.219 ms | **4,557.2x Real-Time** |
-| **Stereo $\to$ Mono** | 2 ch $\to$ 1 ch | **789.24 MSamples/s** | 2.94 GB/s | 0.122 ms | **8,221.2x Real-Time** |
+| **7.1 Surround $\to$ Stereo** | 8 ch $\to$ 2 ch (BS.775) | **1,421.45 MSamples/s** | 5.30 GB/s | 0.270 ms | **3,701.7x Real-Time** |
+| **5.1 Surround $\to$ Stereo** | 6 ch $\to$ 2 ch (BS.775) | **3,369.80 MSamples/s** | 12.55 GB/s | 0.085 ms | **11,700.7x Real-Time** |
+| **5.1 Surround $\to$ Lt/Rt Matrix** | 6 ch $\to$ 2 ch (Dolby ProLogic) | **3,949.33 MSamples/s** | 14.71 GB/s | 0.073 ms | **13,713.0x Real-Time** |
+| **Quadraphonic $\to$ Stereo** | 4 ch $\to$ 2 ch | **790.15 MSamples/s** | 2.94 GB/s | 0.243 ms | **4,115.4x Real-Time** |
+| **Stereo $\to$ Mono** | 2 ch $\to$ 1 ch | **736.22 MSamples/s** | 2.74 GB/s | 0.130 ms | **7,669.0x Real-Time** |
 
 ---
 
@@ -88,9 +88,9 @@ Evaluates parity generation and iterative matrix reconstruction on blocks of 50 
 
 | Operation | Matrix Configuration | Processing Throughput | Latency / 50-Packet Block | Unit Latency |
 |---|---|---:|---:|---:|
-| **1D Column Parity Generation** | $D=10, L=5$ (10 parity packets) | **8.43 GB/s** | 7.27 $\mu$s | 145.39 ns / fragment |
-| **2D Column + Row Parity Generation** | $D=10, L=5$ (15 parity packets) | **4.22 GB/s** | 14.51 $\mu$s | 290.11 ns / fragment |
-| **2D Packet Reconstruction** | 10% Burst Packet Loss (5 lost) | **100% Recovery** | 8.20 $\mu$s / block | **1.64 $\mu$s / recovered packet** |
+| **1D Column Parity Generation** | $D=10, L=5$ (10 parity packets) | **8.08 GB/s** | 7.58 $\mu$s | 151.61 ns / fragment |
+| **2D Column + Row Parity Generation** | $D=10, L=5$ (15 parity packets) | **3.82 GB/s** | 16.02 $\mu$s | 320.46 ns / fragment |
+| **2D Packet Reconstruction** | 10% Burst Packet Loss (5 lost) | **100% Recovery** | 8.85 $\mu$s / block | **1.77 $\mu$s / recovered packet** |
 
 ### 4.2 Native End-to-End Encryption (XChaCha20-Poly1305 AEAD)
 
@@ -147,31 +147,154 @@ Measured via `./build/bin/openavx_stream_bench --layer 4`. Evaluates one sender 
 
 ---
 
-## 8. How to Reproduce
+## 8. End-to-End Audio Loopback & Algorithmic Delay
 
-All benchmarks are part of the OpenAVX test suite and can be built and run on any Linux, macOS, or Windows system:
+Measured via `./build/bin/test_audio_latency` ([benchmark/test_audio_latency.c](benchmark/test_audio_latency.c)). Evaluates 400 loopback frames (960 samples / 20 ms @ 48 kHz S16) across TCP and RUDP (plain and E2EE), plus algorithmic delay using a `1.0f` Dirac impulse at sample `9600`.
+
+### 8.1 End-to-End Audio Loopback Latency (960f / 20ms @ 48kHz S16)
+
+| Pipeline | Samples (`n`) | P50 | P95 | P99 | Max |
+|---|---:|---:|---:|---:|---:|
+| `TCP_2CH_RAW_AVXA` | 400 | 270.8 $\mu$s | 350.1 $\mu$s | 395.3 $\mu$s | 583.1 $\mu$s |
+| `TCP_2CH_OPUS_AVXO` | 400 | 926.7 $\mu$s | 1,177.3 $\mu$s | 1,467.2 $\mu$s | 1,550.9 $\mu$s |
+| `TCP_16CH_ADPCM_AVXO` | 400 | 847.1 $\mu$s | 1,016.8 $\mu$s | 1,117.9 $\mu$s | 1,194.4 $\mu$s |
+| `RUDP_2CH_RAW` | 400 | 257.5 $\mu$s | 363.8 $\mu$s | 415.0 $\mu$s | 441.9 $\mu$s |
+| `RUDP_2CH_E2EE_RAW` | 400 | 284.2 $\mu$s | 399.7 $\mu$s | 476.9 $\mu$s | 1,499.3 $\mu$s |
+| `RUDP_2CH_E2EE_OPUS` | 400 | 856.6 $\mu$s | 1,097.9 $\mu$s | 1,172.4 $\mu$s | 1,251.5 $\mu$s |
+
+### 8.2 Impulse / Algorithmic Delay (Silence + `1.0f` Dirac Impulse)
+
+| Pipeline | Peak Amplitude | Output Sample | Expected Sample | Algorithmic Lag |
+|---|---:|---:|---:|---:|
+| `IMPULSE_TCP_RAW` | 1.000 | 9600 | 9600 | +0.0 samples (+0.00 ms) |
+| `IMPULSE_TCP_OPUS` | 0.828 | 9912 | 9600 | +312.0 samples (+6.50 ms) |
+| `IMPULSE_FRAMESYNC_48K` | 0.656 | 9600 | 9600 | +0.0 samples (+0.00 ms) |
+| `IMPULSE_FRAMESYNC_44_48K` | 0.693 | 9600 | 9600 | +0.0 samples (+0.00 ms) |
+
+---
+
+## 9. 1080p & 4K (`3840x2160`) Video Streaming Latency
+
+Measured via `./build/bin/test_video_latency_4k` ([benchmark/test_video_latency_4k.c](benchmark/test_video_latency_4k.c)) over local loopback (`127.0.0.1`) across SpeedHQ-2, H.264, HEVC, and 10-bit `P216` pipelines.
+
+### 9.1 1080p (`1920x1080`) End-to-End Video Loopback Latency
+
+| Pipeline | Frames (`n`) | P50 | P95 | P99 | Max | FPS |
+|---|---:|---:|---:|---:|---:|---:|
+| `TCP_1080P_UYVY_RAW` | 27 / 50 | 91.43 ms | 119.75 ms | 127.72 ms | 127.72 ms | 32.1 |
+| `TCP_1080P_BGRA_RAW` | 16 / 50 | 238.18 ms | 277.13 ms | 277.13 ms | 277.13 ms | 18.6 |
+| `TCP_1080P_SHQ2` | 40 / 40 | 24.91 ms | 27.15 ms | 27.87 ms | 27.87 ms | 25.1 |
+| `TCP_1080P_H264` | 40 / 40 | 29.07 ms | 33.78 ms | 34.30 ms | 34.30 ms | 29.2 |
+| `TCP_1080P_HEVC` | 40 / 40 | 32.41 ms | 41.71 ms | 44.58 ms | 44.58 ms | 29.3 |
+| `RUDP_1080P_H264` | 40 / 40 | 28.87 ms | 36.16 ms | 36.70 ms | 36.70 ms | 29.1 |
+| `RUDP_E2EE_1080P_H264` | 40 / 40 | 31.82 ms | 53.81 ms | 53.92 ms | 53.92 ms | 28.9 |
+| `RUDP_E2EE_1080P_SHQ2` | 40 / 40 | 26.86 ms | 31.48 ms | 31.85 ms | 31.85 ms | 24.4 |
+
+### 9.2 4K (`3840x2160`) Stress & Large-Frame RUDP
+
+| Pipeline | Frames (`n`) | P50 | P95 | P99 | Max | FPS | Notes |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `TCP_4K_H264` | 15 / 15 | 209.59 ms | 280.74 ms | 280.74 ms | 280.74 ms | 14.2 | |
+| `TCP_4K_HEVC_10BIT` (`P216`) | 15 / 15 | 120.47 ms | 288.15 ms | 288.15 ms | 288.15 ms | 6.3 | True 10-bit 4K `P216` roundtrip |
+| `TCP_4K_SHQ2` | 15 / 15 | 89.67 ms | 98.85 ms | 98.85 ms | 98.85 ms | 9.7 | |
+| `RUDP_4K_H264` | 15 / 15 | 226.19 ms | 317.04 ms | 317.04 ms | 317.04 ms | 15.1 | |
+| `RUDP_4K_UYVY_16MB` | 1 / 5 | 439.38 ms | 439.38 ms | 439.38 ms | 439.38 ms | 2.3 | `16.59 MB` uncompressed frame |
+| `RUDP_4K_BGRA_33MB` | 0 / 5 | — | — | — | — | — | `33.18 MB` exceeds `16 MiB` RX buffer cap |
+
+---
+
+## 10. Packet Loss, 2D FEC Recovery & Rate Control (`tc netem`)
+
+Measured on Linux via `unshare -Urn` + `tc qdisc netem` using `./build/bin/test_rudp_fec_rate_control` ([benchmark/test_rudp_fec_rate_control.c](benchmark/test_rudp_fec_rate_control.c)) and `./build/bin/test_netem_audio` ([benchmark/test_netem_audio.c](benchmark/test_netem_audio.c)).
+
+### 10.1 Raw RUDP Fragmentation + 2D XOR FEC (`D=10, L=5`)
+
+| Profile | Case | FEC | Frames (Exact) | Retransmitted | Recovered | SRTT |
+|---|---|---:|---:|---:|---:|---:|
+| **Baseline** | `RUDP_350KB_NO_FEC` | OFF | 25 / 25 (`25`) | 0 | 0 | 12 ms |
+| | `RUDP_350KB_2D_FEC` | ON | 25 / 25 (`25`) | 0 | 0 | 13 ms |
+| | `RUDP_1.2MB_NO_FEC` | OFF | 20 / 20 (`20`) | 0 | 0 | 14 ms |
+| | `RUDP_1.2MB_2D_FEC` | ON | 20 / 20 (`20`) | 0 | 0 | 17 ms |
+| **`10ms +- 5ms, 5% loss`** | `RUDP_350KB_NO_FEC` | OFF | 25 / 25 (`25`) | 1,256 | 1,239 | 30 ms |
+| | `RUDP_350KB_2D_FEC` | ON | 25 / 25 (`25`) | 1,261 | 2,248 | 30 ms |
+| | `RUDP_1.2MB_NO_FEC` | OFF | 14 / 20 (`14`) | 1,652 | 1,741 | 33 ms |
+| | `RUDP_1.2MB_2D_FEC` | ON | **20 / 20 (`20`)** | 1,456 | 3,703 | 35 ms |
+| **`15ms +- 10ms, 15% burst`** | `RUDP_350KB_NO_FEC` | OFF | 25 / 25 (`25`) | 689 | 671 | 46 ms |
+| | `RUDP_350KB_2D_FEC` | ON | 25 / 25 (`25`) | **556** | 1,557 | 43 ms |
+| | `RUDP_1.2MB_NO_FEC` | OFF | 14 / 20 (`14`) | 1,253 | 1,242 | 42 ms |
+| | `RUDP_1.2MB_2D_FEC` | ON | **20 / 20 (`20`)** | **539** | 3,222 | 46 ms |
+
+### 10.2 Video Rate Control & Audio Delivery Under `tc netem`
+
+| Profile | Stream | Sent / Recv / Decoded | Congestion Level | Bitrate | FPS |
+|---|---|---:|---:|---:|---:|
+| **Baseline** | `RUDP_1080P_H264` | 90 / 90 / 90 | 0 | 0.07 Mbps | 22.9 |
+| | `RUDP_720P_SHQ2` | 60 / 59 / 59 | 0 | 7.32 Mbps | 25.4 |
+| **`10ms +- 5ms, 5% loss`** | `RUDP_1080P_H264` | 90 / 81 / 81 | 1 | 0.04 Mbps | 14.1 |
+| | `RUDP_720P_SHQ2` | 60 / 31 / 31 | 2 | 3.54 Mbps | 12.5 |
+| **`15ms +- 10ms, 15% burst`** | `RUDP_1080P_H264` | 90 / 30 / 30 | 1 | 0.03 Mbps | 11.2 |
+| | `RUDP_720P_SHQ2` | 60 / 31 / 31 | 2 | 3.58 Mbps | 12.6 |
+
+| Profile | Audio Stream | Sent / Recv | Delivery | RMS | Max Step | NaN |
+|---|---|---:|---:|---:|---:|---:|
+| **Baseline** | `RUDP_RAW` | 120 / 120 | 100.0% | 0.3536 | 0.0288 | 0 |
+| | `RUDP_OPUS` | 120 / 119 | 99.2% | 0.3473 | 0.0291 | 0 |
+| | `RUDP_E2EE_OPUS` | 120 / 119 | 99.2% | 0.3473 | 0.0291 | 0 |
+| | `TCP_OPUS` | 120 / 120 | 100.0% | 0.3527 | 0.0313 | 0 |
+| **`10ms +- 5ms, 5% loss`** | `RUDP_RAW` | 120 / 119 | 99.2% | 0.3535 | 0.0288 | 0 |
+| | `RUDP_OPUS` | 120 / 119 | 99.2% | 0.3473 | 0.0291 | 0 |
+| | `RUDP_E2EE_OPUS` | 120 / 119 | 99.2% | 0.3473 | 0.0291 | 0 |
+| | `TCP_OPUS` | 120 / 120 | 100.0% | 0.3527 | 0.0313 | 0 |
+
+### 10.3 Stress Ceiling Sweep (20%–30% Uniform Loss, `15ms +- 10ms`)
+
+Identifies the combined 2D FEC (`D=10, L=5`) + RUDP NACK breaking point when `tc netem` drops media, parity, and NACK packets alike:
+
+| Profile | Case | FEC | Frames (Exact) | Retransmitted | Recovered | SRTT |
+|---|---|---:|---:|---:|---:|---:|
+| **`15ms +- 10ms, 20% loss`** | `RUDP_350KB_NO_FEC` | OFF | 4 / 25 (`4`) | 2,269 | 2,238 | 40 ms |
+| | `RUDP_350KB_2D_FEC` | ON | **15 / 25 (`15`)** | 2,273 | 2,907 | 44 ms |
+| | `RUDP_1.2MB_NO_FEC` | OFF | 0 / 20 (`0`) | 1,724 | 1,874 | 41 ms |
+| | `RUDP_1.2MB_2D_FEC` | ON | 0 / 20 (`0`) | 2,025 | 3,821 | 40 ms |
+| **`15ms +- 10ms, 25% loss`** | `RUDP_350KB_NO_FEC` | OFF | 1 / 25 (`1`) | 2,278 | 2,264 | 44 ms |
+| | `RUDP_350KB_2D_FEC` | ON | **10 / 25 (`10`)** | 2,220 | 2,925 | 35 ms |
+| | `RUDP_1.2MB_NO_FEC` | OFF | 0 / 20 (`0`) | 2,234 | 2,011 | 45 ms |
+| | `RUDP_1.2MB_2D_FEC` | ON | 0 / 20 (`0`) | 1,863 | 3,550 | 45 ms |
+| **`15ms +- 10ms, 30% loss`** | `RUDP_350KB_NO_FEC` | OFF | 0 / 25 (`0`) | 2,380 | 2,217 | 38 ms |
+| | `RUDP_350KB_2D_FEC` | ON | **1 / 25 (`1`)** | 1,609 | 2,425 | 43 ms |
+| | `RUDP_1.2MB_NO_FEC` | OFF | 0 / 20 (`0`) | 1,834 | 1,695 | 48 ms |
+| | `RUDP_1.2MB_2D_FEC` | ON | 0 / 20 (`0`) | 1,484 | 2,865 | 42 ms |
+
+---
+
+## 11. How to Reproduce
+
+All benchmarks can be built and run on Linux, macOS, or Windows (see [benchmark/README.md](benchmark/README.md) for standalone harness details):
 
 ```bash
 # 1. Build OpenAVX with Release optimizations
-mkdir -p build && cd build
-cmake -DCMAKE_BUILD_TYPE=Release ..
-cmake --build . -j$(nproc)
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
 
-# 2. Run the SIMD, Audio DSP, FEC, and E2EE micro-benchmarks
-./bin/openavx_bench
+# 2. Run the SIMD, Audio DSP, and FEC micro-benchmarks
+./build/bin/openavx_bench
 
 # 3. Run the Full-Frame Codec cold-cache benchmark
-./bin/openavx_stream_bench --layer 1
+./build/bin/openavx_stream_bench --layer 1
 
 # 4. Run the Real Socket Single-Stream latency benchmark
-./bin/openavx_stream_bench --layer 2
+./build/bin/openavx_stream_bench --layer 2
 
 # 5. Run the Transport comparison (TCP vs RUDP)
-./bin/openavx_stream_bench --layer 3
+./build/bin/openavx_stream_bench --layer 3
 
 # 6. Run the Multi-Viewer Fanout & Slow-Client Isolation benchmark
-./bin/openavx_stream_bench --layer 4
+./build/bin/openavx_stream_bench --layer 4
 
 # 7. Run all stream benchmark layers in quick validation mode
-./bin/openavx_stream_bench --quick --all
+./build/bin/openavx_stream_bench --quick --all
+
+# 8. Run the End-to-End Audio and 1080p/4K Video latency benchmarks
+./build/bin/test_audio_latency
+./build/bin/test_video_latency_4k
 ```

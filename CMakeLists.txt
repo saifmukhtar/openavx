@@ -549,6 +549,42 @@ if(BUILD_TESTING)
 endif()
 
 # ------------------------------------------------------------------------------
+# Benchmarks & Stress Harnesses (built when BUILD_BENCHMARKS is ON, not in ctest)
+# ------------------------------------------------------------------------------
+option(BUILD_BENCHMARKS "Build OpenAVX benchmark and stress harnesses" ON)
+
+if(BUILD_BENCHMARKS)
+    macro(add_openavx_benchmark bench_name bench_source)
+        if(WIN32)
+            add_executable(${bench_name} ${bench_source})
+            target_link_libraries(${bench_name} PRIVATE openavx Threads::Threads ${SYSTEM_LIBS})
+        else()
+            add_executable(${bench_name} ${bench_source} $<TARGET_OBJECTS:openavx_core>)
+            target_link_libraries(${bench_name} PRIVATE Threads::Threads ${SYSTEM_LIBS})
+            if(APPLE)
+                target_link_libraries(${bench_name} PRIVATE
+                    "-framework VideoToolbox" "-framework CoreMedia"
+                    "-framework CoreVideo" "-framework CoreFoundation"
+                )
+            endif()
+        endif()
+        target_include_directories(${bench_name} PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/include
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+        )
+    endmacro()
+
+    add_openavx_benchmark(audio_bench_pipe benchmark/audio_bench_pipe.c)
+    add_openavx_benchmark(test_shq_min benchmark/test_shq_min.c)
+    add_openavx_benchmark(test_audio_latency benchmark/test_audio_latency.c)
+    add_openavx_benchmark(test_video_latency_4k benchmark/test_video_latency_4k.c)
+    add_openavx_benchmark(tsan_audio_stress benchmark/tsan_audio_stress.c)
+    add_openavx_benchmark(tsan_video_stress benchmark/tsan_video_stress.c)
+    add_openavx_benchmark(test_rudp_fec_rate_control benchmark/test_rudp_fec_rate_control.c)
+    add_openavx_benchmark(test_netem_audio benchmark/test_netem_audio.c)
+endif()
+
+# ------------------------------------------------------------------------------
 # libFuzzer Coverage-Guided Fuzzing Test Targets
 # ------------------------------------------------------------------------------
 option(ENABLE_FUZZING "Build LLVM libFuzzer security fuzz targets (requires Clang)" OFF)
