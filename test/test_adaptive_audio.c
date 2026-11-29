@@ -93,7 +93,7 @@ static void run_format_test(oavx_context_t *ctx, oavx_audio_format_t fmt, const 
                 : (fmt == OAVX_AUDIO_FMT_S16_INTERLEAVED) ? (void *)s16_buf
                                                           : (void *)s32_buf;
 
-    uint8_t *vbuf = (uint8_t *)calloc(1920 * 1080 * 4, 1);
+    uint8_t *vbuf = (uint8_t *)calloc(3840 * 2160 * 4, 1);
     int64_t last_pts = -1;
     int p1_480 = 0, p2_960 = 0, p3_960_flush = 0, p3_480 = 0;
     uint64_t sample_idx = 0;
@@ -125,21 +125,24 @@ static void run_format_test(oavx_context_t *ctx, oavx_audio_format_t fmt, const 
         }
     }
 
-    /* Phase 2: Induce queue congestion via video burst so queue_count > 0 -> triggers Opus compression */
-    for (int v = 0; v < 12; ++v) {
-        oavx_video_frame_t vf = {.width = 1920,
-                                 .height = 1080,
-                                 .fourcc = OAVX_FOURCC_VIDEO_TYPE_BGRA,
-                                 .planes = {vbuf},
-                                 .strides = {1920 * 4},
-                                 .framerate = {30, 1},
-                                 .pts_ns = (int64_t)v * 33333333LL};
-        oavx_stream_send_video(tx, &vf);
+    /* Phase 2: Induce queue congestion via 4K video frames so queue_count > 0 -> triggers Opus compression */
+    oavx_video_frame_t vf_burst = {.width = 3840,
+                                   .height = 2160,
+                                   .fourcc = OAVX_FOURCC_VIDEO_TYPE_BGRA,
+                                   .planes = {vbuf},
+                                   .strides = {3840 * 4},
+                                   .framerate = {30, 1},
+                                   .pts_ns = 0};
+    for (int v = 0; v < 4; ++v) {
+        vf_burst.pts_ns = (int64_t)v * 33333333LL;
+        oavx_stream_send_video(tx, &vf_burst);
     }
 
     /* Send odd number (7) of 480-sample audio frames while queue is busy so 1 partial 480-sample remains in accumulator
      */
     for (int k = 0; k < 7; ++k) {
+        vf_burst.pts_ns = (int64_t)(4 + k) * 33333333LL;
+        oavx_stream_send_video(tx, &vf_burst);
         oavx_audio_frame_t aout = {.sample_rate = 48000,
                                    .channels = 2,
                                    .frames = frames,
