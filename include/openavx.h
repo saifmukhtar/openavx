@@ -415,6 +415,9 @@ typedef struct oavx_stream_config {
     uint8_t reserved[32];        /* ABI forward-compatibility padding (must be 0) */
 } oavx_stream_config_t;
 
+/**
+ * Zero-initializes cfg and sets struct_size. Always call this before populating fields.
+ */
 static inline void oavx_stream_config_init(oavx_stream_config_t *cfg) {
     if (!cfg) return;
     uint8_t *p = (uint8_t *)cfg;
@@ -441,6 +444,7 @@ typedef struct oavx_ptz_state {
  */
 OPENAVX_API oavx_context_t *oavx_context_create(void);
 OPENAVX_API void oavx_context_destroy(oavx_context_t *ctx);
+/** Returns static version string (e.g. "openavx v0.2.2"). Do not free. */
 OPENAVX_API const char *oavx_version(void);
 OPENAVX_API bool oavx_is_supported_cpu(void);
 
@@ -490,6 +494,7 @@ OPENAVX_API oavx_status_t oavx_stream_set_audio_compression(oavx_stream_t *strea
 OPENAVX_API oavx_status_t oavx_stream_set_video_compression(oavx_stream_t *stream, uint32_t target_fourcc,
                                                             uint32_t bitrate_kbps);
 OPENAVX_API uint32_t oavx_stream_get_video_compression(oavx_stream_t *stream);
+/** Sets SpeedHQ encode quality (clamped to 20..98). */
 OPENAVX_API oavx_status_t oavx_stream_set_video_quality(oavx_stream_t *stream, uint8_t quality);
 OPENAVX_API uint8_t oavx_stream_get_video_quality(oavx_stream_t *stream);
 
@@ -508,6 +513,7 @@ OPENAVX_API int oavx_stream_get_rtsp_client_count(oavx_stream_t *stream);
 OPENAVX_API oavx_status_t oavx_stream_enable_web_preview(oavx_stream_t *stream, uint16_t port);
 OPENAVX_API void oavx_stream_disable_web_preview(oavx_stream_t *stream);
 OPENAVX_API uint16_t oavx_stream_get_web_preview_port(oavx_stream_t *stream);
+/** Writes null-terminated preview URL into out_url and returns out_url, or NULL if inactive. */
 OPENAVX_API const char *oavx_stream_get_web_preview_url(oavx_stream_t *stream, char *out_url, size_t max_len);
 OPENAVX_API int oavx_stream_get_web_client_count(oavx_stream_t *stream);
 
@@ -524,17 +530,19 @@ OPENAVX_API oavx_frame_type_t oavx_stream_receive(oavx_stream_t *stream, oavx_vi
                                                   oavx_metadata_frame_t *m, uint32_t timeout_ms);
 
 /**
- * Releases internal buffer hold on a video frame returned by oavx_stream_receive().
+ * Releases internal buffer hold on a video, audio, or metadata frame returned by
+ * oavx_stream_receive() (or oavx_stream_capture_metadata()).
  */
 OPENAVX_API void oavx_stream_release_video(oavx_stream_t *stream, const oavx_video_frame_t *frame);
 OPENAVX_API void oavx_stream_release_audio(oavx_stream_t *stream, const oavx_audio_frame_t *frame);
 OPENAVX_API void oavx_stream_release_metadata(oavx_stream_t *stream, const oavx_metadata_frame_t *meta);
 
-/* Stream Device & Camera Controls */
+/* Stream Device & Camera Controls (receiver-to-sender backchannel unless noted) */
 OPENAVX_API bool oavx_stream_set_ptz(oavx_stream_t *stream, const oavx_ptz_state_t *ptz);
 OPENAVX_API bool oavx_stream_set_tally(oavx_stream_t *stream, const oavx_tally_t *tally);
 OPENAVX_API bool oavx_stream_get_tally(oavx_stream_t *stream, oavx_tally_t *out_tally, uint32_t timeout_ms);
 OPENAVX_API bool oavx_stream_record_trigger(oavx_stream_t *stream, const char *action, const char *filename_hint);
+/** Queries receiver recording state. *filename and *error point to stream-owned strings; copy before next call. */
 OPENAVX_API bool oavx_stream_record_status(oavx_stream_t *stream, bool *is_recording, const char **filename,
                                            const char **error);
 OPENAVX_API bool oavx_stream_record_set_audio_level(oavx_stream_t *stream, float level_db);
@@ -565,6 +573,7 @@ OPENAVX_API bool oavx_discovery_wait(oavx_discovery_t *disc, uint32_t timeout_ms
  * Connects receiver to a remote stream endpoint.
  */
 OPENAVX_API void oavx_stream_connect(oavx_stream_t *stream, const oavx_endpoint_t *endpoint);
+/** Returns stream-owned endpoint descriptor (valid until oavx_stream_close()). */
 OPENAVX_API const oavx_endpoint_t *oavx_stream_get_endpoint(oavx_stream_t *stream);
 OPENAVX_API oavx_frame_type_t oavx_stream_capture_metadata(oavx_stream_t *stream, oavx_metadata_frame_t *meta,
                                                            uint32_t timeout_ms);
@@ -572,7 +581,7 @@ OPENAVX_API void oavx_stream_clear_connection_metadata(oavx_stream_t *stream);
 OPENAVX_API void oavx_stream_add_connection_metadata(oavx_stream_t *stream, const oavx_metadata_frame_t *meta);
 
 /**
- * Configures backup failover endpoint if primary stream stops receiving frames.
+ * Configures backup failover endpoint (receiver-only) if primary disconnects or stalls.
  */
 OPENAVX_API void oavx_stream_set_failover(oavx_stream_t *stream, const oavx_endpoint_t *failover_endpoint);
 OPENAVX_API bool oavx_stream_is_on_failover(oavx_stream_t *stream);
@@ -582,11 +591,14 @@ OPENAVX_API int oavx_stream_get_connection_count(oavx_stream_t *stream, uint32_t
 OPENAVX_API bool oavx_stream_get_performance(oavx_stream_t *stream, oavx_performance_t *total,
                                              oavx_performance_t *dropped);
 OPENAVX_API bool oavx_stream_get_queue(oavx_stream_t *stream, oavx_queue_t *total);
+/** Thread-safe telemetry snapshot. */
 OPENAVX_API bool oavx_stream_get_telemetry(oavx_stream_t *stream, oavx_telemetry_t *out_telemetry);
+/** Serializes telemetry to JSON; returns bytes written (excluding '\0'), clamped to max_len - 1. */
 OPENAVX_API size_t oavx_telemetry_to_json(const oavx_telemetry_t *telemetry, char *out_json, size_t max_len);
+/** Returns stream-owned web control URL string (receiver-only), or NULL if not advertised. */
 OPENAVX_API const char *oavx_stream_get_web_control(oavx_stream_t *stream);
 
-/* Async Socket & Event-Loop Integration */
+/* Async Socket & Event-Loop Integration (returned fd is owned by stream/discovery; do not close) */
 OPENAVX_API int oavx_stream_get_fd(oavx_stream_t *stream);
 OPENAVX_API int oavx_discovery_get_fd(oavx_discovery_t *disc);
 
@@ -613,12 +625,15 @@ OPENAVX_API void oavx_framesync_destroy(oavx_framesync_t *fs);
  */
 OPENAVX_API void oavx_framesync_capture_video(oavx_framesync_t *fs, oavx_video_frame_t *frame, int field_type);
 OPENAVX_API void oavx_framesync_free_video(oavx_framesync_t *fs, oavx_video_frame_t *frame);
+/**
+ * Pulls resampled audio matching target rate/channels; call oavx_framesync_free_audio() after use.
+ */
 OPENAVX_API void oavx_framesync_capture_audio(oavx_framesync_t *fs, oavx_audio_frame_t *frame, uint32_t sample_rate,
                                               uint16_t channels, uint32_t num_samples);
 OPENAVX_API void oavx_framesync_free_audio(oavx_framesync_t *fs, oavx_audio_frame_t *frame);
 OPENAVX_API int oavx_framesync_audio_queue_depth(oavx_framesync_t *fs);
 
-/* Unified Media Utilities */
+/* Unified Media Utilities (caller allocates destination data buffers) */
 OPENAVX_API void oavx_util_audio_to_interleaved_16s(const oavx_audio_frame_t *src,
                                                     oavx_audio_frame_interleaved_16s_t *dst);
 OPENAVX_API void oavx_util_audio_from_interleaved_16s(const oavx_audio_frame_interleaved_16s_t *src,
@@ -651,6 +666,7 @@ typedef void (*oavx_log_callback_t)(oavx_log_level_e level, const char *module, 
 
 OPENAVX_API void oavx_set_log_level(oavx_log_level_e level);
 OPENAVX_API oavx_log_level_e oavx_get_log_level(void);
+/** Sets custom log sink (pass NULL to restore stderr). May be called from background I/O threads. */
 OPENAVX_API void oavx_set_log_callback(oavx_log_callback_t cb, void *user_ctx);
 
 /**
