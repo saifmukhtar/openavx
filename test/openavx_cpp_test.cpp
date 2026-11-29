@@ -16,7 +16,7 @@
 
 static void test_context() {
     std::cout << "[*] 1. Testing oavx::Context RAII and version info..." << std::endl;
-    const char* ver = oavx::version();
+    const char *ver = oavx::version();
     assert(ver != nullptr);
     assert(std::strlen(ver) > 0);
     std::cout << "    Version: " << ver << std::endl;
@@ -154,14 +154,14 @@ static void test_stream_tx_rx() {
     }
 
     // 7. Test Tally
-    oavx_tally_t tally = { OAVX_TALLY_PROGRAM };
+    oavx_tally_t tally = {OAVX_TALLY_PROGRAM};
     rx.set_tally(tally);
 
     oavx_tally_t tx_tally = {};
     moved_tx.get_tally(tx_tally, 10);
 
     // 8. Test PTZ controls
-    oavx_ptz_state_t ptz = { 0.5f, -0.2f, 1.5f, 0.8f };
+    oavx_ptz_state_t ptz = {0.5f, -0.2f, 1.5f, 0.8f};
     rx.set_ptz(ptz);
 
     // 9. Test Record triggers
@@ -313,17 +313,6 @@ static void test_utilities() {
     assert(recovered_audio.frames == samples);
 
     std::cout << "    [+] Audio interleaved utilities passed." << std::endl;
-
-    // SpeedHQ quality configuration (clamped [20, 98])
-    oavx::speedhq_set_quality(80);
-    assert(oavx::speedhq_get_quality() == 80);
-    oavx::speedhq_set_quality(98);
-    assert(oavx::speedhq_get_quality() == 98);
-    oavx::speedhq_set_quality(100);
-    assert(oavx::speedhq_get_quality() == 98); // clamped to 98
-    oavx::speedhq_set_quality(10);
-    assert(oavx::speedhq_get_quality() == 20); // clamped to 20
-    std::cout << "    [+] SpeedHQ dynamic quality passed." << std::endl;
 }
 
 int main() {

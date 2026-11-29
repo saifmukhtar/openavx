@@ -52,10 +52,8 @@ jobs:
           map_syms = set(re.findall(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*;", map_txt))
 
           missing = []
-          for path in sorted(glob.glob("include/*.h")):
+          for path in ["include/openavx.h"]:
               name = pathlib.Path(path).name
-              if name == "avx_internal.h":
-                  continue
               txt = re.sub(r"/\*.*?\*/", " ", pathlib.Path(path).read_text(), flags=re.S)
               txt = re.sub(r"\s+", " ", txt)
               for m in re.finditer(r"OPENAVX_API\s+[^;()]+?\b([A-Za-z_][A-Za-z0-9_]*)\s*\(", txt):

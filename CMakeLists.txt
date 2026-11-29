@@ -11,6 +11,23 @@ project(openavx
     LANGUAGES C
 )
 
+# Verify include/openavx.h compile-time version macros match PROJECT_VERSION
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/include/openavx.h" _openavx_h_contents)
+string(REGEX MATCH "#define OPENAVX_VERSION_MAJOR ([0-9]+)" _ "${_openavx_h_contents}")
+set(_hdr_ver_major "${CMAKE_MATCH_1}")
+string(REGEX MATCH "#define OPENAVX_VERSION_MINOR ([0-9]+)" _ "${_openavx_h_contents}")
+set(_hdr_ver_minor "${CMAKE_MATCH_1}")
+string(REGEX MATCH "#define OPENAVX_VERSION_PATCH ([0-9]+)" _ "${_openavx_h_contents}")
+set(_hdr_ver_patch "${CMAKE_MATCH_1}")
+string(REGEX MATCH "#define OPENAVX_VERSION_STRING \"([^\"]+)\"" _ "${_openavx_h_contents}")
+set(_hdr_ver_string "${CMAKE_MATCH_1}")
+if(NOT "${_hdr_ver_major}.${_hdr_ver_minor}.${_hdr_ver_patch}" STREQUAL "${PROJECT_VERSION}"
+   OR NOT "${_hdr_ver_string}" STREQUAL "${PROJECT_VERSION}")
+    message(FATAL_ERROR
+        "Version mismatch: CMake PROJECT_VERSION (${PROJECT_VERSION}) != "
+        "include/openavx.h (${_hdr_ver_major}.${_hdr_ver_minor}.${_hdr_ver_patch} / \"${_hdr_ver_string}\")")
+endif()
+
 if(NOT CMAKE_CROSSCOMPILING OR DEFINED CMAKE_CXX_COMPILER)
     enable_language(CXX OPTIONAL)
 endif()
@@ -147,19 +164,29 @@ set(OPENAVX_CORE_SOURCES
     src/oavx_pipeline.c
 )
 
-add_library(openavx SHARED ${OPENAVX_CORE_SOURCES})
+add_library(openavx_core OBJECT ${OPENAVX_CORE_SOURCES})
+set_target_properties(openavx_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(openavx_core
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/third-party/monocypher
+        ${CMAKE_CURRENT_SOURCE_DIR}/third-party/pipewire/pipewire-0.3
+        ${CMAKE_CURRENT_SOURCE_DIR}/third-party/pipewire/spa-0.2
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/compat
+)
+target_compile_definitions(openavx_core
+    PRIVATE
+        OPENAVX_EXPORTS
+)
+
+add_library(openavx SHARED $<TARGET_OBJECTS:openavx_core>)
 add_library(openavx::openavx ALIAS openavx)
 
 target_include_directories(openavx
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
-    PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/src
-        ${CMAKE_CURRENT_SOURCE_DIR}/third-party/monocypher
-        ${CMAKE_CURRENT_SOURCE_DIR}/third-party/pipewire/pipewire-0.3
-        ${CMAKE_CURRENT_SOURCE_DIR}/third-party/pipewire/spa-0.2
-        ${CMAKE_CURRENT_SOURCE_DIR}/include/compat
 )
 
 target_compile_definitions(openavx
@@ -201,6 +228,7 @@ else()
 
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_link_options(openavx PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/openavx.map")
+        set_target_properties(openavx PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/openavx.map")
     endif()
 endif()
 
@@ -210,19 +238,44 @@ endif()
 option(BUILD_TOOLS "Build OpenAVX CLI utilities" ON)
 
 if(BUILD_TOOLS)
-    add_executable(openavx_cli
-        tools/openavx_main.c
-        tools/openavx_find.c
-        tools/openavx_monitor.c
-        tools/avx_audio_output.c
-        tools/openavx_router.c
-        tools/openavx_test_pattern.c
-        tools/openavx_server.c
-        tools/openavx_gateway.c
-        tools/openavx_virtcam.c
-        tools/openavx_tally.c
-        tools/openavx_onvif.c
-    )
+    if(WIN32)
+        add_executable(openavx_cli
+            tools/openavx_main.c
+            tools/openavx_find.c
+            tools/openavx_monitor.c
+            tools/avx_audio_output.c
+            tools/openavx_router.c
+            tools/openavx_test_pattern.c
+            tools/openavx_server.c
+            tools/openavx_gateway.c
+            tools/openavx_virtcam.c
+            tools/openavx_tally.c
+            tools/openavx_onvif.c
+        )
+        target_link_libraries(openavx_cli PRIVATE openavx Threads::Threads ${SYSTEM_LIBS})
+    else()
+        add_executable(openavx_cli
+            tools/openavx_main.c
+            tools/openavx_find.c
+            tools/openavx_monitor.c
+            tools/avx_audio_output.c
+            tools/openavx_router.c
+            tools/openavx_test_pattern.c
+            tools/openavx_server.c
+            tools/openavx_gateway.c
+            tools/openavx_virtcam.c
+            tools/openavx_tally.c
+            tools/openavx_onvif.c
+            $<TARGET_OBJECTS:openavx_core>
+        )
+        target_link_libraries(openavx_cli PRIVATE Threads::Threads ${SYSTEM_LIBS})
+        if(APPLE)
+            target_link_libraries(openavx_cli PRIVATE
+                "-framework VideoToolbox" "-framework CoreMedia"
+                "-framework CoreVideo" "-framework CoreFoundation"
+            )
+        endif()
+    endif()
     set_target_properties(openavx_cli PROPERTIES
         OUTPUT_NAME "openavx"
     )
@@ -233,7 +286,6 @@ if(BUILD_TOOLS)
         ${CMAKE_CURRENT_SOURCE_DIR}/third-party/pipewire/pipewire-0.3
         ${CMAKE_CURRENT_SOURCE_DIR}/third-party/pipewire/spa-0.2
     )
-    target_link_libraries(openavx_cli PRIVATE openavx Threads::Threads ${SYSTEM_LIBS})
 
     # UNIX Build-tree binary symlinks for CLI subcommand entry points
     if(UNIX)
@@ -270,8 +322,31 @@ option(BUILD_TESTING "Build OpenAVX automated test suites" ON)
 if(BUILD_TESTING)
     enable_testing()
 
+    set(OPENAVX_PUBLIC_API_TESTS
+        openavx_api_v3_test
+        openavx_cpp_test
+        oavx_stream_test
+        oavx_async_fd_test
+        oavx_telemetry_test
+        oavx_multiclient_test
+        oavx_stream_rudp_test
+    )
+
     macro(add_openavx_test test_name test_source)
-        add_executable(${test_name} ${test_source} ${ARGN})
+        list(FIND OPENAVX_PUBLIC_API_TESTS "${test_name}" _is_pub_test)
+        if(WIN32 OR NOT _is_pub_test EQUAL -1)
+            add_executable(${test_name} ${test_source} ${ARGN})
+            target_link_libraries(${test_name} PRIVATE openavx Threads::Threads ${SYSTEM_LIBS})
+        else()
+            add_executable(${test_name} ${test_source} ${ARGN} $<TARGET_OBJECTS:openavx_core>)
+            target_link_libraries(${test_name} PRIVATE Threads::Threads ${SYSTEM_LIBS})
+            if(APPLE)
+                target_link_libraries(${test_name} PRIVATE
+                    "-framework VideoToolbox" "-framework CoreMedia"
+                    "-framework CoreVideo" "-framework CoreFoundation"
+                )
+            endif()
+        endif()
         target_include_directories(${test_name} PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}/include
             ${CMAKE_CURRENT_SOURCE_DIR}/tools
@@ -281,7 +356,6 @@ if(BUILD_TESTING)
             ${CMAKE_CURRENT_SOURCE_DIR}/third-party/pipewire/spa-0.2
             ${CMAKE_CURRENT_SOURCE_DIR}/include/compat
         )
-        target_link_libraries(${test_name} PRIVATE openavx Threads::Threads ${SYSTEM_LIBS})
         if(NOT MSVC)
             target_compile_options(${test_name} PRIVATE -UNDEBUG)
         endif()
@@ -338,9 +412,20 @@ if(BUILD_TESTING)
         set_tests_properties(openavx_cpp_test PROPERTIES RUN_SERIAL TRUE)
     endif()
     add_openavx_test(openavx_bench test/openavx_bench.c)
-    add_executable(openavx_stream_bench test/openavx_stream_bench.c)
+    if(WIN32)
+        add_executable(openavx_stream_bench test/openavx_stream_bench.c)
+        target_link_libraries(openavx_stream_bench PRIVATE openavx Threads::Threads ${SYSTEM_LIBS})
+    else()
+        add_executable(openavx_stream_bench test/openavx_stream_bench.c $<TARGET_OBJECTS:openavx_core>)
+        target_link_libraries(openavx_stream_bench PRIVATE Threads::Threads ${SYSTEM_LIBS})
+        if(APPLE)
+            target_link_libraries(openavx_stream_bench PRIVATE
+                "-framework VideoToolbox" "-framework CoreMedia"
+                "-framework CoreVideo" "-framework CoreFoundation"
+            )
+        endif()
+    endif()
     target_include_directories(openavx_stream_bench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-    target_link_libraries(openavx_stream_bench PRIVATE openavx Threads::Threads ${SYSTEM_LIBS})
     add_openavx_test(openavx_audio_test test/openavx_audio_test.c)
     add_openavx_test(openavx_rtsp_test test/openavx_rtsp_test.c)
     add_openavx_test(openavx_onvif_test test/openavx_onvif_test.c)
@@ -453,18 +538,18 @@ if(ENABLE_FUZZING)
     set(FUZZ_LINK_FLAGS "-fsanitize=fuzzer,address,undefined")
 
     # Enable coverage-guidance instrumentation across the core library
-    target_compile_options(openavx PRIVATE ${FUZZ_COMPILE_FLAGS})
+    target_compile_options(openavx_core PRIVATE ${FUZZ_COMPILE_FLAGS})
     target_link_options(openavx PUBLIC "-fsanitize=fuzzer-no-link,address,undefined")
 
     macro(add_openavx_fuzz_target target_name target_source)
-        add_executable(${target_name} ${target_source} ${ARGN})
+        add_executable(${target_name} ${target_source} ${ARGN} $<TARGET_OBJECTS:openavx_core>)
         target_include_directories(${target_name} PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}/include
             ${CMAKE_CURRENT_SOURCE_DIR}/src
         )
         target_compile_options(${target_name} PRIVATE ${FUZZ_COMPILE_FLAGS})
         target_link_options(${target_name} PRIVATE ${FUZZ_LINK_FLAGS})
-        target_link_libraries(${target_name} PRIVATE openavx Threads::Threads ${SYSTEM_LIBS})
+        target_link_libraries(${target_name} PRIVATE Threads::Threads ${SYSTEM_LIBS})
 
         # Add 5-second sanity fuzz run to ctest when testing is enabled
         if(BUILD_TESTING)
@@ -507,20 +592,6 @@ endif()
 install(FILES
     include/openavx.h
     include/openavx.hpp
-    include/avx_color.h
-    include/avx_routing.h
-    include/avx_simd.h
-    include/avx_audio.h
-    include/avx_audio_codec.h
-    include/avx_rtsp.h
-    include/avx_onvif.h
-    include/avx_hdr.h
-    include/avx_config.h
-    include/avx_fec.h
-    include/avx_rate_control.h
-    include/avx_platform.h
-    include/avx_crypto.h
-    include/avx_v4l2_sink.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
 

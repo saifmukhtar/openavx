@@ -41,6 +41,7 @@ typedef struct avx_rtsp_audio_frame_t {
     uint32_t rtp_timestamp;
     uint8_t data[4096];
     size_t size;
+    uint8_t reserved[32]; /* ABI forward-compatibility padding */
 } avx_rtsp_audio_frame_t;
 
 /* Reassembled Frame Type */
@@ -64,6 +65,7 @@ typedef struct avx_rtsp_frame_t {
     int64_t timecode;
     const uint8_t *data; /* Complete Annex-B byte stream with start codes */
     size_t size;
+    uint8_t reserved[32]; /* ABI forward-compatibility padding */
 } avx_rtsp_frame_t;
 
 /* Opaque Demuxer Context */

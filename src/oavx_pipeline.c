@@ -33,8 +33,8 @@ static avx_mutex_t g_ctx_lock = AVX_MUTEX_INITIALIZER;
  * Initializes context with active wire profile. Refcounts global engine
  * and SIMD initialization; destroyed when last context is freed.
  */
-OPENAVX_API oavx_context_t* oavx_context_create(void) {
-    oavx_context_t *ctx = (oavx_context_t*)calloc(1, sizeof(oavx_context_t));
+OPENAVX_API oavx_context_t *oavx_context_create(void) {
+    oavx_context_t *ctx = (oavx_context_t *)calloc(1, sizeof(oavx_context_t));
     if (!ctx) return NULL;
 
     avx_mutex_lock(&g_ctx_lock);
@@ -67,7 +67,7 @@ OPENAVX_API void oavx_context_destroy(oavx_context_t *ctx) {
     avx_mutex_unlock(&g_ctx_lock);
 }
 
-OPENAVX_API const char* oavx_version(void) {
+OPENAVX_API const char *oavx_version(void) {
     return avx_engine_version();
 }
 
@@ -75,17 +75,26 @@ OPENAVX_API bool oavx_is_supported_cpu(void) {
     return avx_engine_is_supported_cpu();
 }
 
-OPENAVX_API const char* oavx_status_to_string(oavx_status_t status) {
+OPENAVX_API const char *oavx_status_to_string(oavx_status_t status) {
     switch (status) {
-        case OAVX_SUCCESS:            return "Success";
-        case OAVX_ERR_GENERIC:        return "Generic error";
-        case OAVX_ERR_INVALID_ARG:    return "Invalid argument or null pointer";
-        case OAVX_ERR_TIMEOUT:        return "Operation timed out";
-        case OAVX_ERR_NOT_CONNECTED:  return "Transport not connected";
-        case OAVX_ERR_QUEUE_FULL:     return "Pipeline queue full";
-        case OAVX_ERR_UNSUPPORTED:    return "Feature or format unsupported";
-        case OAVX_ERR_WOULD_BLOCK:    return "Operation would block";
-        default:                      return "Unknown error code";
+    case OAVX_SUCCESS:
+        return "Success";
+    case OAVX_ERR_GENERIC:
+        return "Generic error";
+    case OAVX_ERR_INVALID_ARG:
+        return "Invalid argument or null pointer";
+    case OAVX_ERR_TIMEOUT:
+        return "Operation timed out";
+    case OAVX_ERR_NOT_CONNECTED:
+        return "Transport not connected";
+    case OAVX_ERR_QUEUE_FULL:
+        return "Pipeline queue full";
+    case OAVX_ERR_UNSUPPORTED:
+        return "Feature or format unsupported";
+    case OAVX_ERR_WOULD_BLOCK:
+        return "Operation would block";
+    default:
+        return "Unknown error code";
     }
 }
 
@@ -114,13 +123,13 @@ OPENAVX_API void oavx_context_get_wire_profile(oavx_context_t *ctx, oavx_wire_pr
 /* ------------------------------------------------------------------------- */
 
 struct oavx_stream {
-    oavx_direction_t        direction;
-    avx_tx_instance_t       sender;
-    avx_rx_instance_t       receiver;
-    oavx_stream_config_t    config;
-    char                    name[256];
-    char                    endpoint[256];
-    oavx_endpoint_t         ep;
+    oavx_direction_t direction;
+    avx_tx_instance_t sender;
+    avx_rx_instance_t receiver;
+    oavx_stream_config_t config;
+    char name[256];
+    char endpoint[256];
+    oavx_endpoint_t ep;
 };
 
 /*
@@ -128,52 +137,62 @@ struct oavx_stream {
  * receiver pipeline (avx_rx) based on config->direction. Resolves transport
  * fallback (RUDP/UDP/TCP) from config or environment.
  */
-OPENAVX_API oavx_stream_t* oavx_stream_open(oavx_context_t *ctx, const oavx_stream_config_t *config) {
+OPENAVX_API oavx_stream_t *oavx_stream_open(oavx_context_t *ctx, const oavx_stream_config_t *config) {
     if (!config) return NULL;
 
-    const oavx_wire_profile_t *wp = config->wire_profile ? config->wire_profile
-                                  : (ctx ? &ctx->wire_profile : avx_wire_get_active_profile());
+    oavx_stream_config_t cfg_copy;
+    memset(&cfg_copy, 0, sizeof(cfg_copy));
+    size_t csz = config->struct_size ? (size_t)config->struct_size : sizeof(cfg_copy);
+    if (csz > sizeof(cfg_copy)) csz = sizeof(cfg_copy);
+    memcpy(&cfg_copy, config, csz);
+    cfg_copy.struct_size = (uint32_t)sizeof(cfg_copy);
+    const oavx_stream_config_t *scfg = &cfg_copy;
 
-    oavx_stream_t *s = (oavx_stream_t*)calloc(1, sizeof(oavx_stream_t));
+    const oavx_wire_profile_t *wp =
+        scfg->wire_profile ? scfg->wire_profile : (ctx ? &ctx->wire_profile : avx_wire_get_active_profile());
+
+    oavx_stream_t *s = (oavx_stream_t *)calloc(1, sizeof(oavx_stream_t));
     if (!s) return NULL;
 
-    s->direction = config->direction;
-    s->config = *config;
+    s->direction = scfg->direction;
+    s->config = cfg_copy;
     s->config.wire_profile = wp;
 
-    if (config->name) {
-        strncpy(s->name, config->name, sizeof(s->name) - 1);
+    if (scfg->name) {
+        strncpy(s->name, scfg->name, sizeof(s->name) - 1);
         s->config.name = s->name;
     }
-    if (config->endpoint) {
-        strncpy(s->endpoint, config->endpoint, sizeof(s->endpoint) - 1);
+    if (scfg->endpoint) {
+        strncpy(s->endpoint, scfg->endpoint, sizeof(s->endpoint) - 1);
         s->config.endpoint = s->endpoint;
     }
     s->ep.name = s->name;
     s->ep.address = s->endpoint;
     s->ep.port = 0;
-    s->ep.group = config->groups;
+    s->ep.group = scfg->groups;
 
-    if (config->direction == OAVX_DIR_TRANSMIT) {
+    if (scfg->direction == OAVX_DIR_TRANSMIT) {
         avx_tx_config_t sc;
         memset(&sc, 0, sizeof(sc));
         sc.name = s->name[0] ? s->name : "OpenAVX Stream";
-        sc.groups = config->groups;
-        sc.clock_video = config->clock_sync;
-        sc.clock_audio = config->clock_sync;
+        sc.groups = scfg->groups;
+        sc.clock_video = scfg->clock_sync;
+        sc.clock_audio = scfg->clock_sync;
         sc.wire_profile = wp;
-        sc.max_connections = config->max_connections;
-        sc.bind_ip = config->bind_ip;
-        sc.transport = config->transport;
-        sc.video_codec_fourcc = config->video_codec_fourcc;
-        sc.video_bitrate_kbps = config->video_bitrate_kbps;
-        sc.keyframe_interval  = config->keyframe_interval;
-        sc.passphrase         = config->passphrase;
+        sc.max_connections = scfg->max_connections;
+        sc.bind_ip = scfg->bind_ip;
+        sc.transport = scfg->transport;
+        sc.video_codec_fourcc = scfg->video_codec_fourcc;
+        sc.video_bitrate_kbps = scfg->video_bitrate_kbps;
+        sc.keyframe_interval = scfg->keyframe_interval;
+        sc.passphrase = scfg->passphrase;
         if (sc.transport == 0) {
             const avx_config_t *cfg = avx_config_get();
             if (cfg) {
-                if (strcasecmp(cfg->transport, "rudp") == 0) sc.transport = OAVX_TRANSPORT_RUDP;
-                else if (strcasecmp(cfg->transport, "udp") == 0) sc.transport = OAVX_TRANSPORT_UDP;
+                if (strcasecmp(cfg->transport, "rudp") == 0)
+                    sc.transport = OAVX_TRANSPORT_RUDP;
+                else if (strcasecmp(cfg->transport, "udp") == 0)
+                    sc.transport = OAVX_TRANSPORT_UDP;
             }
         }
 
@@ -186,20 +205,22 @@ OPENAVX_API oavx_stream_t* oavx_stream_open(oavx_context_t *ctx, const oavx_stre
         if (src_info) {
             s->ep = *src_info;
         }
-    } else if (config->direction == OAVX_DIR_RECEIVE) {
+    } else if (scfg->direction == OAVX_DIR_RECEIVE) {
         avx_rx_config_t rc;
         memset(&rc, 0, sizeof(rc));
-        rc.color_format = config->color_format;
-        rc.bandwidth = config->bandwidth;
+        rc.color_format = scfg->color_format;
+        rc.bandwidth = scfg->bandwidth;
         rc.name = s->name[0] ? s->name : "OpenAVX Receiver";
         rc.wire_profile = wp;
-        rc.transport = config->transport;
-        rc.passphrase = config->passphrase;
+        rc.transport = scfg->transport;
+        rc.passphrase = scfg->passphrase;
         if (rc.transport == 0) {
             const avx_config_t *cfg = avx_config_get();
             if (cfg) {
-                if (strcasecmp(cfg->transport, "rudp") == 0) rc.transport = OAVX_TRANSPORT_RUDP;
-                else if (strcasecmp(cfg->transport, "udp") == 0) rc.transport = OAVX_TRANSPORT_UDP;
+                if (strcasecmp(cfg->transport, "rudp") == 0)
+                    rc.transport = OAVX_TRANSPORT_RUDP;
+                else if (strcasecmp(cfg->transport, "udp") == 0)
+                    rc.transport = OAVX_TRANSPORT_UDP;
             }
         }
 
@@ -247,14 +268,16 @@ OPENAVX_API oavx_status_t oavx_stream_send_audio(oavx_stream_t *stream, const oa
     return OAVX_SUCCESS;
 }
 
-OPENAVX_API oavx_status_t oavx_stream_set_audio_compression(oavx_stream_t *stream, oavx_audio_compression_mode_e mode, int target_bitrate_kbps) {
+OPENAVX_API oavx_status_t oavx_stream_set_audio_compression(oavx_stream_t *stream, oavx_audio_compression_mode_e mode,
+                                                            int target_bitrate_kbps) {
     if (!stream) return OAVX_ERR_INVALID_ARG;
     if (stream->direction != OAVX_DIR_TRANSMIT || !stream->sender) return OAVX_ERR_NOT_CONNECTED;
     avx_tx_set_audio_compression(stream->sender, mode, target_bitrate_kbps);
     return OAVX_SUCCESS;
 }
 
-OPENAVX_API oavx_status_t oavx_stream_set_video_compression(oavx_stream_t *stream, uint32_t target_fourcc, uint32_t bitrate_kbps) {
+OPENAVX_API oavx_status_t oavx_stream_set_video_compression(oavx_stream_t *stream, uint32_t target_fourcc,
+                                                            uint32_t bitrate_kbps) {
     if (!stream) return OAVX_ERR_INVALID_ARG;
     if (stream->direction != OAVX_DIR_TRANSMIT || !stream->sender) return OAVX_ERR_NOT_CONNECTED;
     avx_tx_set_video_compression(stream->sender, target_fourcc, bitrate_kbps);
@@ -315,7 +338,7 @@ OPENAVX_API uint16_t oavx_stream_get_web_preview_port(oavx_stream_t *stream) {
     return avx_tx_get_web_preview_port(stream->sender);
 }
 
-OPENAVX_API const char* oavx_stream_get_web_preview_url(oavx_stream_t *stream, char *out_url, size_t max_len) {
+OPENAVX_API const char *oavx_stream_get_web_preview_url(oavx_stream_t *stream, char *out_url, size_t max_len) {
     if (!stream || stream->direction != OAVX_DIR_TRANSMIT || !stream->sender) return NULL;
     return avx_tx_get_web_preview_url(stream->sender, out_url, max_len);
 }
@@ -340,13 +363,8 @@ OPENAVX_API oavx_status_t oavx_stream_send_metadata(oavx_stream_t *stream, const
  * Polls receiver pipeline for next ready frame up to timeout_ms.
  * Caller must release returned buffers via oavx_stream_release_*.
  */
-OPENAVX_API oavx_frame_type_t oavx_stream_receive(
-    oavx_stream_t *stream,
-    oavx_video_frame_t *v,
-    oavx_audio_frame_t *a,
-    oavx_metadata_frame_t *m,
-    uint32_t timeout_ms)
-{
+OPENAVX_API oavx_frame_type_t oavx_stream_receive(oavx_stream_t *stream, oavx_video_frame_t *v, oavx_audio_frame_t *a,
+                                                  oavx_metadata_frame_t *m, uint32_t timeout_ms) {
     if (!stream || stream->direction != OAVX_DIR_RECEIVE || !stream->receiver) {
         return OAVX_FRAME_TYPE_ERROR;
     }
@@ -421,7 +439,8 @@ OPENAVX_API bool oavx_stream_record_trigger(oavx_stream_t *stream, const char *a
     return false;
 }
 
-OPENAVX_API bool oavx_stream_record_status(oavx_stream_t *stream, bool *is_recording, const char **filename, const char **error) {
+OPENAVX_API bool oavx_stream_record_status(oavx_stream_t *stream, bool *is_recording, const char **filename,
+                                           const char **error) {
     if (!stream || stream->direction != OAVX_DIR_RECEIVE || !stream->receiver) return false;
     if (is_recording) *is_recording = avx_rx_recording_is_recording(stream->receiver);
     if (filename) *filename = avx_rx_recording_get_filename(stream->receiver);
@@ -442,7 +461,7 @@ struct oavx_discovery {
     avx_find_instance_t finder;
 };
 
-OPENAVX_API oavx_discovery_t* oavx_discovery_create(oavx_context_t *ctx, const char *groups) {
+OPENAVX_API oavx_discovery_t *oavx_discovery_create(oavx_context_t *ctx, const char *groups) {
     avx_find_config_t fc;
     memset(&fc, 0, sizeof(fc));
     fc.groups = groups;
@@ -452,7 +471,7 @@ OPENAVX_API oavx_discovery_t* oavx_discovery_create(oavx_context_t *ctx, const c
     avx_find_instance_t fi = avx_find_create(&fc);
     if (!fi) return NULL;
 
-    oavx_discovery_t *d = (oavx_discovery_t*)calloc(1, sizeof(oavx_discovery_t));
+    oavx_discovery_t *d = (oavx_discovery_t *)calloc(1, sizeof(oavx_discovery_t));
     if (!d) {
         avx_find_destroy(fi);
         return NULL;
@@ -490,7 +509,7 @@ OPENAVX_API bool oavx_discovery_wait(oavx_discovery_t *disc, uint32_t timeout_ms
 
 OPENAVX_API int oavx_discovery_get_fd(oavx_discovery_t *disc) {
     if (!disc || !disc->finder) return -1;
-    avx_find_ctx_t *fc = (avx_find_ctx_t*)disc->finder;
+    avx_find_ctx_t *fc = (avx_find_ctx_t *)disc->finder;
     if (fc->mdns_sock != AVX_INVALID_SOCKET) {
         return (int)fc->mdns_sock;
     }
@@ -506,7 +525,7 @@ OPENAVX_API void oavx_stream_connect(oavx_stream_t *stream, const oavx_endpoint_
     avx_rx_connect(stream->receiver, endpoint);
 }
 
-OPENAVX_API const oavx_endpoint_t* oavx_stream_get_endpoint(oavx_stream_t *stream) {
+OPENAVX_API const oavx_endpoint_t *oavx_stream_get_endpoint(oavx_stream_t *stream) {
     if (!stream) return NULL;
     if (stream->direction == OAVX_DIR_TRANSMIT && stream->sender) {
         const oavx_endpoint_t *src_info = avx_tx_get_source(stream->sender);
@@ -515,7 +534,8 @@ OPENAVX_API const oavx_endpoint_t* oavx_stream_get_endpoint(oavx_stream_t *strea
     return &stream->ep;
 }
 
-OPENAVX_API oavx_frame_type_t oavx_stream_capture_metadata(oavx_stream_t *stream, oavx_metadata_frame_t *meta, uint32_t timeout_ms) {
+OPENAVX_API oavx_frame_type_t oavx_stream_capture_metadata(oavx_stream_t *stream, oavx_metadata_frame_t *meta,
+                                                           uint32_t timeout_ms) {
     if (!stream || stream->direction != OAVX_DIR_TRANSMIT || !stream->sender) return OAVX_FRAME_TYPE_ERROR;
     return avx_tx_capture_metadata(stream->sender, meta, timeout_ms);
 }
@@ -573,7 +593,8 @@ OPENAVX_API int oavx_stream_get_connection_count(oavx_stream_t *stream, uint32_t
     return 0;
 }
 
-OPENAVX_API bool oavx_stream_get_performance(oavx_stream_t *stream, oavx_performance_t *total, oavx_performance_t *dropped) {
+OPENAVX_API bool oavx_stream_get_performance(oavx_stream_t *stream, oavx_performance_t *total,
+                                             oavx_performance_t *dropped) {
     if (!stream || stream->direction != OAVX_DIR_RECEIVE || !stream->receiver) return false;
     return avx_rx_get_performance(stream->receiver, total, dropped);
 }
@@ -603,8 +624,7 @@ OPENAVX_API size_t oavx_telemetry_to_json(const oavx_telemetry_t *telem, char *o
         char c1 = (char)((fc >> 8) & 0xFF);
         char c2 = (char)((fc >> 16) & 0xFF);
         char c3 = (char)((fc >> 24) & 0xFF);
-        if (c0 >= 32 && c0 <= 126 && c1 >= 32 && c1 <= 126 &&
-            c2 >= 32 && c2 <= 126 && c3 >= 32 && c3 <= 126) {
+        if (c0 >= 32 && c0 <= 126 && c1 >= 32 && c1 <= 126 && c2 >= 32 && c2 <= 126 && c3 >= 32 && c3 <= 126) {
             fourcc_str[0] = c0;
             fourcc_str[1] = c1;
             fourcc_str[2] = c2;
@@ -616,53 +636,40 @@ OPENAVX_API size_t oavx_telemetry_to_json(const oavx_telemetry_t *telem, char *o
     }
 
     int ret = snprintf(out_json, max_len,
-        "{\n"
-        "  \"connected\": %s,\n"
-        "  \"endpoint\": \"%s\",\n"
-        "  \"format\": {\n"
-        "    \"fourcc\": \"%s\",\n"
-        "    \"width\": %u,\n"
-        "    \"height\": %u\n"
-        "  },\n"
-        "  \"media\": {\n"
-        "    \"video_frames\": %lld,\n"
-        "    \"audio_frames\": %lld,\n"
-        "    \"metadata_frames\": %lld,\n"
-        "    \"dropped_frames\": %lld,\n"
-        "    \"fps\": %.2f\n"
-        "  },\n"
-        "  \"transport\": {\n"
-        "    \"bitrate_mbps\": %.2f,\n"
-        "    \"total_bytes\": %llu,\n"
-        "    \"jitter_ms\": %.3f,\n"
-        "    \"congestion_level\": %u\n"
-        "  },\n"
-        "  \"kernel\": {\n"
-        "    \"rtt_ms\": %.2f,\n"
-        "    \"retransmissions\": %u,\n"
-        "    \"send_queue_bytes\": %u,\n"
-        "    \"recv_queue_bytes\": %u\n"
-        "  }\n"
-        "}",
-        telem->is_connected ? "true" : "false",
-        telem->remote_endpoint,
-        fourcc_str,
-        telem->width,
-        telem->height,
-        (long long)telem->video_frames_total,
-        (long long)telem->audio_frames_total,
-        (long long)telem->metadata_frames_total,
-        (long long)telem->dropped_frames_total,
-        (double)telem->fps,
-        (double)telem->bitrate_mbps,
-        (unsigned long long)telem->total_wire_bytes,
-        (double)telem->inter_frame_jitter_ms,
-        telem->congestion_level,
-        (double)telem->kernel_rtt_ms,
-        telem->tcp_retransmissions,
-        telem->socket_send_q_bytes,
-        telem->socket_recv_q_bytes
-    );
+                       "{\n"
+                       "  \"connected\": %s,\n"
+                       "  \"endpoint\": \"%s\",\n"
+                       "  \"format\": {\n"
+                       "    \"fourcc\": \"%s\",\n"
+                       "    \"width\": %u,\n"
+                       "    \"height\": %u\n"
+                       "  },\n"
+                       "  \"media\": {\n"
+                       "    \"video_frames\": %lld,\n"
+                       "    \"audio_frames\": %lld,\n"
+                       "    \"metadata_frames\": %lld,\n"
+                       "    \"dropped_frames\": %lld,\n"
+                       "    \"fps\": %.2f\n"
+                       "  },\n"
+                       "  \"transport\": {\n"
+                       "    \"bitrate_mbps\": %.2f,\n"
+                       "    \"total_bytes\": %llu,\n"
+                       "    \"jitter_ms\": %.3f,\n"
+                       "    \"congestion_level\": %u\n"
+                       "  },\n"
+                       "  \"kernel\": {\n"
+                       "    \"rtt_ms\": %.2f,\n"
+                       "    \"retransmissions\": %u,\n"
+                       "    \"send_queue_bytes\": %u,\n"
+                       "    \"recv_queue_bytes\": %u\n"
+                       "  }\n"
+                       "}",
+                       telem->is_connected ? "true" : "false", telem->remote_endpoint, fourcc_str, telem->width,
+                       telem->height, (long long)telem->video_frames_total, (long long)telem->audio_frames_total,
+                       (long long)telem->metadata_frames_total, (long long)telem->dropped_frames_total,
+                       (double)telem->fps, (double)telem->bitrate_mbps, (unsigned long long)telem->total_wire_bytes,
+                       (double)telem->inter_frame_jitter_ms, telem->congestion_level, (double)telem->kernel_rtt_ms,
+                       telem->tcp_retransmissions, telem->socket_send_q_bytes, telem->socket_recv_q_bytes);
 
     if (ret < 0) return 0;
     if ((size_t)ret >= max_len) {
@@ -672,7 +679,7 @@ OPENAVX_API size_t oavx_telemetry_to_json(const oavx_telemetry_t *telem, char *o
     return (size_t)ret;
 }
 
-OPENAVX_API const char* oavx_stream_get_web_control(oavx_stream_t *stream) {
+OPENAVX_API const char *oavx_stream_get_web_control(oavx_stream_t *stream) {
     if (!stream || stream->direction != OAVX_DIR_RECEIVE || !stream->receiver) return NULL;
     return avx_rx_get_web_control(stream->receiver);
 }
@@ -689,7 +696,7 @@ OPENAVX_API uint8_t oavx_speedhq_get_quality(void) {
 OPENAVX_API int oavx_stream_get_fd(oavx_stream_t *stream) {
     if (!stream) return -1;
     if (stream->direction == OAVX_DIR_RECEIVE && stream->receiver) {
-        avx_recv_ctx_t *rx = (avx_recv_ctx_t*)stream->receiver;
+        avx_recv_ctx_t *rx = (avx_recv_ctx_t *)stream->receiver;
         if ((rx->transport == OAVX_TRANSPORT_RUDP || rx->transport == OAVX_TRANSPORT_UDP) &&
             rx->udp_sock != AVX_INVALID_SOCKET) {
             return (int)rx->udp_sock;
@@ -698,7 +705,7 @@ OPENAVX_API int oavx_stream_get_fd(oavx_stream_t *stream) {
             return (int)rx->tcp_conn_fd;
         }
     } else if (stream->direction == OAVX_DIR_TRANSMIT && stream->sender) {
-        avx_send_ctx_t *tx = (avx_send_ctx_t*)stream->sender;
+        avx_send_ctx_t *tx = (avx_send_ctx_t *)stream->sender;
         if ((tx->transport == OAVX_TRANSPORT_RUDP || tx->transport == OAVX_TRANSPORT_UDP) &&
             tx->udp_sock != AVX_INVALID_SOCKET) {
             return (int)tx->udp_sock;
@@ -720,12 +727,12 @@ struct oavx_router {
     avx_router_instance_t instance;
 };
 
-OPENAVX_API oavx_router_t* oavx_router_create(oavx_context_t *ctx, const char *name, const char *groups) {
+OPENAVX_API oavx_router_t *oavx_router_create(oavx_context_t *ctx, const char *name, const char *groups) {
     (void)ctx;
-    avx_router_config_t r = { .name = name, .groups = groups };
+    avx_router_config_t r = {.name = name, .groups = groups};
     avx_router_instance_t ri = avx_router_create(&r);
     if (!ri) return NULL;
-    oavx_router_t *router = (oavx_router_t*)calloc(1, sizeof(oavx_router_t));
+    oavx_router_t *router = (oavx_router_t *)calloc(1, sizeof(oavx_router_t));
     if (!router) {
         avx_router_destroy(ri);
         return NULL;
@@ -770,11 +777,11 @@ struct oavx_framesync {
     avx_sync_instance_t instance;
 };
 
-OPENAVX_API oavx_framesync_t* oavx_framesync_create(oavx_stream_t *stream) {
+OPENAVX_API oavx_framesync_t *oavx_framesync_create(oavx_stream_t *stream) {
     if (!stream || stream->direction != OAVX_DIR_RECEIVE || !stream->receiver) return NULL;
     avx_sync_instance_t fsi = avx_sync_create(stream->receiver);
     if (!fsi) return NULL;
-    oavx_framesync_t *fs = (oavx_framesync_t*)calloc(1, sizeof(oavx_framesync_t));
+    oavx_framesync_t *fs = (oavx_framesync_t *)calloc(1, sizeof(oavx_framesync_t));
     if (!fs) {
         avx_sync_destroy(fsi);
         return NULL;
@@ -807,7 +814,8 @@ OPENAVX_API void oavx_framesync_free_video(oavx_framesync_t *fs, oavx_video_fram
 }
 
 /* Pulls resampled audio samples matching target rate and channel layout. */
-OPENAVX_API void oavx_framesync_capture_audio(oavx_framesync_t *fs, oavx_audio_frame_t *frame, uint32_t sample_rate, uint16_t channels, uint32_t num_samples) {
+OPENAVX_API void oavx_framesync_capture_audio(oavx_framesync_t *fs, oavx_audio_frame_t *frame, uint32_t sample_rate,
+                                              uint16_t channels, uint32_t num_samples) {
     if (!fs || !fs->instance || !frame) return;
     avx_sync_capture_audio(fs->instance, frame, sample_rate, channels, num_samples);
 }
@@ -826,36 +834,42 @@ OPENAVX_API int oavx_framesync_audio_queue_depth(oavx_framesync_t *fs) {
 /* 7. Media Utilities                                                        */
 /* ------------------------------------------------------------------------- */
 
-OPENAVX_API void oavx_util_audio_to_interleaved_16s(const oavx_audio_frame_t* src, oavx_audio_frame_interleaved_16s_t* dst) {
+OPENAVX_API void oavx_util_audio_to_interleaved_16s(const oavx_audio_frame_t *src,
+                                                    oavx_audio_frame_interleaved_16s_t *dst) {
     avx_util_audio_to_interleaved_16s(src, dst);
 }
 
-OPENAVX_API void oavx_util_audio_from_interleaved_16s(const oavx_audio_frame_interleaved_16s_t* src, oavx_audio_frame_t* dst) {
+OPENAVX_API void oavx_util_audio_from_interleaved_16s(const oavx_audio_frame_interleaved_16s_t *src,
+                                                      oavx_audio_frame_t *dst) {
     avx_util_audio_from_interleaved_16s(src, dst);
 }
 
-OPENAVX_API void oavx_util_audio_to_interleaved_32f(const oavx_audio_frame_t* src, oavx_audio_frame_interleaved_32f_t* dst) {
+OPENAVX_API void oavx_util_audio_to_interleaved_32f(const oavx_audio_frame_t *src,
+                                                    oavx_audio_frame_interleaved_32f_t *dst) {
     avx_util_audio_to_interleaved_32f(src, dst);
 }
 
-OPENAVX_API void oavx_util_audio_from_interleaved_32f(const oavx_audio_frame_interleaved_32f_t* src, oavx_audio_frame_t* dst) {
+OPENAVX_API void oavx_util_audio_from_interleaved_32f(const oavx_audio_frame_interleaved_32f_t *src,
+                                                      oavx_audio_frame_t *dst) {
     avx_util_audio_from_interleaved_32f(src, dst);
 }
 
-OPENAVX_API void oavx_util_audio_to_interleaved_32s(const oavx_audio_frame_t* src, oavx_audio_frame_interleaved_32s_t* dst) {
+OPENAVX_API void oavx_util_audio_to_interleaved_32s(const oavx_audio_frame_t *src,
+                                                    oavx_audio_frame_interleaved_32s_t *dst) {
     avx_util_audio_to_interleaved_32s(src, dst);
 }
 
-OPENAVX_API void oavx_util_audio_from_interleaved_32s(const oavx_audio_frame_interleaved_32s_t* src, oavx_audio_frame_t* dst) {
+OPENAVX_API void oavx_util_audio_from_interleaved_32s(const oavx_audio_frame_interleaved_32s_t *src,
+                                                      oavx_audio_frame_t *dst) {
     avx_util_audio_from_interleaved_32s(src, dst);
 }
 
 /* Unpacks 10-bit packed V210 (3 samples per 32-bit word) to planar 16-bit P216 via SIMD. */
-OPENAVX_API void oavx_util_V210_to_P216(const oavx_video_frame_t* src, oavx_video_frame_t* dst) {
+OPENAVX_API void oavx_util_V210_to_P216(const oavx_video_frame_t *src, oavx_video_frame_t *dst) {
     avx_util_V210_to_P216(src, dst);
 }
 
 /* Packs planar 16-bit P216 to 10-bit packed V210 words via SIMD. */
-OPENAVX_API void oavx_util_P216_to_V210(const oavx_video_frame_t* src, oavx_video_frame_t* dst) {
+OPENAVX_API void oavx_util_P216_to_V210(const oavx_video_frame_t *src, oavx_video_frame_t *dst) {
     avx_util_P216_to_V210(src, dst);
 }

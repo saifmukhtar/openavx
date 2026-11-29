@@ -13,6 +13,14 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+/* Compile-Time Version Macros (verified against CMakeLists.txt PROJECT_VERSION) */
+#define OPENAVX_VERSION_MAJOR 0
+#define OPENAVX_VERSION_MINOR 2
+#define OPENAVX_VERSION_PATCH 2
+#define OPENAVX_VERSION_STRING "0.2.2"
+#define OPENAVX_VERSION_HEX ((OPENAVX_VERSION_MAJOR << 16) | (OPENAVX_VERSION_MINOR << 8) | OPENAVX_VERSION_PATCH)
+#define OPENAVX_VERSION_CHECK(maj, min, pat) (OPENAVX_VERSION_HEX >= (((maj) << 16) | ((min) << 8) | (pat)))
+
 #if defined(_WIN32)
 #ifdef OPENAVX_EXPORTS
 #define OPENAVX_API __declspec(dllexport)
@@ -151,6 +159,8 @@ typedef struct oavx_video_frame {
 
     /* User / Memory Context */
     void *user_ctx; /* For custom buffer release callbacks */
+
+    uint8_t reserved[32]; /* ABI forward-compatibility padding (must be 0) */
 } oavx_video_frame_t;
 
 /* Maximum supported audio channels across OpenAVX (Pro-Audio / Dante / SDI 16-ch / 32-ch standard) */
@@ -215,6 +225,7 @@ typedef struct oavx_audio_frame {
     const char *metadata;
     size_t metadata_len;
     void *user_ctx;
+    uint8_t reserved[32]; /* ABI forward-compatibility padding (must be 0) */
 } oavx_audio_frame_t;
 
 /* Interleaved Audio Format Descriptors */
@@ -378,6 +389,7 @@ typedef struct oavx_wire_profile {
     const char *color_info_tag;
     const char *ptz_tag;
     const char *record_tag;
+    uint8_t reserved[32]; /* ABI forward-compatibility padding (must be 0) */
 } oavx_wire_profile_t;
 #endif
 
@@ -399,7 +411,18 @@ typedef struct oavx_stream_config {
     uint32_t video_bitrate_kbps; /* Target video bitrate in kbps (0 = automatic default) */
     uint32_t keyframe_interval;  /* Keyframe interval in frames (0 = default 60 frames) */
     const char *passphrase;      /* Optional passphrase for native E2EE (ChaCha20-Poly1305, NULL = plaintext) */
+    uint32_t struct_size;        /* Set via oavx_stream_config_init(&cfg) for ABI compatibility (0 = sizeof(*cfg)) */
+    uint8_t reserved[32];        /* ABI forward-compatibility padding (must be 0) */
 } oavx_stream_config_t;
+
+static inline void oavx_stream_config_init(oavx_stream_config_t *cfg) {
+    if (!cfg) return;
+    uint8_t *p = (uint8_t *)cfg;
+    for (size_t i = 0; i < sizeof(*cfg); ++i) {
+        p[i] = 0;
+    }
+    cfg->struct_size = (uint32_t)sizeof(*cfg);
+}
 
 /* Device PTZ Camera State Descriptor */
 typedef struct oavx_ptz_state {
@@ -563,10 +586,6 @@ OPENAVX_API bool oavx_stream_get_telemetry(oavx_stream_t *stream, oavx_telemetry
 OPENAVX_API size_t oavx_telemetry_to_json(const oavx_telemetry_t *telemetry, char *out_json, size_t max_len);
 OPENAVX_API const char *oavx_stream_get_web_control(oavx_stream_t *stream);
 
-/* SpeedHQ Dynamic Quantization & Bitrate Control */
-OPENAVX_API void oavx_speedhq_set_quality(uint8_t quality);
-OPENAVX_API uint8_t oavx_speedhq_get_quality(void);
-
 /* Async Socket & Event-Loop Integration */
 OPENAVX_API int oavx_stream_get_fd(oavx_stream_t *stream);
 OPENAVX_API int oavx_discovery_get_fd(oavx_discovery_t *disc);
@@ -633,7 +652,6 @@ typedef void (*oavx_log_callback_t)(oavx_log_level_e level, const char *module, 
 OPENAVX_API void oavx_set_log_level(oavx_log_level_e level);
 OPENAVX_API oavx_log_level_e oavx_get_log_level(void);
 OPENAVX_API void oavx_set_log_callback(oavx_log_callback_t cb, void *user_ctx);
-OPENAVX_API void oavx_log_write(oavx_log_level_e level, const char *module, const char *fmt, ...);
 
 /**
  * Generates a cryptographically random 256-bit pre-shared key as a

@@ -22,41 +22,42 @@
 #endif
 
 #include "openavx.h"
+#include "avx_internal.h"
 #include "avx_platform.h"
 #include "avx_speedhq.h"
 
 #define BENCH_RING_1080P 16
-#define BENCH_RING_4K     8
+#define BENCH_RING_4K 8
 #define BENCH_MAX_CLIENTS 8
 
 typedef struct {
-    int64_t  wall_ns;
+    int64_t wall_ns;
     uint64_t frames_sent;
     uint64_t frames_recv;
     uint64_t dropped_tx;
-    double   cpu_pct;
-    double   fps;
-    double   mbps;
-    double   jitter_ms;
-    float    rtt_ms;
+    double cpu_pct;
+    double fps;
+    double mbps;
+    double jitter_ms;
+    float rtt_ms;
     uint32_t tcp_retrans;
     uint32_t congestion;
-    double   p50_ms;
-    double   p95_ms;
-    double   p99_ms;
-    double   max_ms;
+    double p50_ms;
+    double p95_ms;
+    double p99_ms;
+    double max_ms;
 } bench_metrics_t;
 
 typedef struct {
     oavx_stream_t *rx;
-    volatile bool  stop;
-    bool           stalled;
-    int64_t        bench_start_ns;
-    int64_t        last_rx_ns;
-    int64_t        audio_frames;
-    double        *lat_ms;
-    size_t         lat_cap;
-    size_t         lat_count;
+    volatile bool stop;
+    bool stalled;
+    int64_t bench_start_ns;
+    int64_t last_rx_ns;
+    int64_t audio_frames;
+    double *lat_ms;
+    size_t lat_cap;
+    size_t lat_count;
 } rx_worker_t;
 
 static int64_t mono_ns(void) {
@@ -100,18 +101,18 @@ static void sleep_until_ns(int64_t target_ns) {
     struct timespec ts;
     ts.tv_sec = (time_t)(target_ns / 1000000000LL);
     ts.tv_nsec = (long)(target_ns % 1000000000LL);
-    while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL) == EINTR) {}
+    while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL) == EINTR) {
+    }
 #endif
 }
 
 static int cmp_double_asc(const void *a, const void *b) {
-    double da = *(const double*)a;
-    double db = *(const double*)b;
+    double da = *(const double *)a;
+    double db = *(const double *)b;
     return (da > db) - (da < db);
 }
 
-static void summarize_latencies(double *samples, size_t n,
-                                double *p50, double *p95, double *p99, double *maxv) {
+static void summarize_latencies(double *samples, size_t n, double *p50, double *p95, double *p99, double *maxv) {
     *p50 = *p95 = *p99 = *maxv = 0.0;
     if (!samples || n == 0) return;
     qsort(samples, n, sizeof(double), cmp_double_asc);
@@ -139,11 +140,11 @@ static void fill_uyvy_frame(uint8_t *buf, int w, int h, uint32_t seed) {
     (void)total;
 }
 
-static void* rx_worker_main(void *arg) {
-    rx_worker_t *w = (rx_worker_t*)arg;
+static void *rx_worker_main(void *arg) {
+    rx_worker_t *w = (rx_worker_t *)arg;
     while (!w->stop) {
         if (w->stalled) {
-            struct timespec ts = { .tv_sec = 0, .tv_nsec = 20000000L };
+            struct timespec ts = {.tv_sec = 0, .tv_nsec = 20000000L};
             nanosleep(&ts, NULL);
             continue;
         }
@@ -167,7 +168,7 @@ static void* rx_worker_main(void *arg) {
 
     if (!w->stalled) {
         /* Drain any trailing queued frames after sender stops */
-        for (int idle = 0; idle < 6; ) {
+        for (int idle = 0; idle < 6;) {
             oavx_video_frame_t v = {0};
             oavx_audio_frame_t a = {0};
             oavx_frame_type_t ft = oavx_stream_receive(w->rx, &v, &a, NULL, 20);
@@ -199,18 +200,18 @@ static void bench_codec_case(int w, int h, int quality, int ring_n, int total_it
     size_t raw_bytes = (size_t)w * (size_t)h * 2;
     size_t max_comp = raw_bytes + 4096;
 
-    uint8_t **in_ring = (uint8_t**)calloc((size_t)ring_n, sizeof(uint8_t*));
-    uint8_t **comp_ring = (uint8_t**)calloc((size_t)ring_n, sizeof(uint8_t*));
-    size_t   *comp_sizes = (size_t*)calloc((size_t)ring_n, sizeof(size_t));
-    uint8_t  *dec_out = (uint8_t*)malloc(raw_bytes);
+    uint8_t **in_ring = (uint8_t **)calloc((size_t)ring_n, sizeof(uint8_t *));
+    uint8_t **comp_ring = (uint8_t **)calloc((size_t)ring_n, sizeof(uint8_t *));
+    size_t *comp_sizes = (size_t *)calloc((size_t)ring_n, sizeof(size_t));
+    uint8_t *dec_out = (uint8_t *)malloc(raw_bytes);
 
     if (!in_ring || !comp_ring || !comp_sizes || !dec_out) {
         fprintf(stderr, "OOM allocating Layer 1 ring (%dx%d)\n", w, h);
         exit(1);
     }
     for (int i = 0; i < ring_n; ++i) {
-        in_ring[i] = (uint8_t*)malloc(raw_bytes);
-        comp_ring[i] = (uint8_t*)malloc(max_comp);
+        in_ring[i] = (uint8_t *)malloc(raw_bytes);
+        comp_ring[i] = (uint8_t *)malloc(max_comp);
         if (!in_ring[i] || !comp_ring[i]) exit(1);
         fill_uyvy_frame(in_ring[i], w, h, (uint32_t)(i + 1) * 97u);
     }
@@ -229,8 +230,9 @@ static void bench_codec_case(int w, int h, int quality, int ring_n, int total_it
     for (int i = 0; i < total_iters; ++i) {
         int idx = i % ring_n;
         size_t out_sz = 0;
-        if (avx_speedhq_encode_ex(OAVX_FOURCC_VIDEO_TYPE_SHQ2, w, h,
-                                  in_ring[idx], NULL, comp_ring[idx], max_comp, &out_sz) != 0 || out_sz == 0) {
+        if (avx_speedhq_encode_ex(OAVX_FOURCC_VIDEO_TYPE_SHQ2, w, h, in_ring[idx], NULL, comp_ring[idx], max_comp,
+                                  &out_sz) != 0 ||
+            out_sz == 0) {
             fprintf(stderr, "SpeedHQ encode failed at %dx%d\n", w, h);
             exit(1);
         }
@@ -244,8 +246,8 @@ static void bench_codec_case(int w, int h, int quality, int ring_n, int total_it
     int64_t dec_t0 = mono_ns();
     for (int i = 0; i < total_iters; ++i) {
         int idx = i % ring_n;
-        if (avx_speedhq_decode_ex(OAVX_FOURCC_VIDEO_TYPE_SHQ2, w, h,
-                                  comp_ring[idx], comp_sizes[idx], dec_out, NULL, &has_alpha) != 0) {
+        if (avx_speedhq_decode_ex(OAVX_FOURCC_VIDEO_TYPE_SHQ2, w, h, comp_ring[idx], comp_sizes[idx], dec_out, NULL,
+                                  &has_alpha) != 0) {
             fprintf(stderr, "SpeedHQ decode failed at %dx%d\n", w, h);
             exit(1);
         }
@@ -257,11 +259,11 @@ static void bench_codec_case(int w, int h, int quality, int ring_n, int total_it
     double ratio = (double)raw_bytes / ((double)total_comp_bytes / (double)total_iters);
     double mbps_at_60 = ((double)total_comp_bytes / (double)total_iters) * 8.0 * 60.0 / 1e6;
 
-    printf("  %-11s q=%-2d | Enc: %6.1f FPS (%5.2f ms, %5.0f%% CPU) | Dec: %6.1f FPS (%5.2f ms, %5.0f%% CPU) | %6.1f KB (%4.1f:1, %6.1f Mbps@60)\n",
-           (w >= 3840) ? "4K UYVY" : "1080p UYVY", quality,
-           total_iters / enc_wall, (enc_wall / total_iters) * 1000.0, (enc_cpu / enc_wall) * 100.0,
-           total_iters / dec_wall, (dec_wall / total_iters) * 1000.0, (dec_cpu / dec_wall) * 100.0,
-           avg_kb, ratio, mbps_at_60);
+    printf("  %-11s q=%-2d | Enc: %6.1f FPS (%5.2f ms, %5.0f%% CPU) | Dec: %6.1f FPS (%5.2f ms, %5.0f%% CPU) | %6.1f "
+           "KB (%4.1f:1, %6.1f Mbps@60)\n",
+           (w >= 3840) ? "4K UYVY" : "1080p UYVY", quality, total_iters / enc_wall, (enc_wall / total_iters) * 1000.0,
+           (enc_cpu / enc_wall) * 100.0, total_iters / dec_wall, (dec_wall / total_iters) * 1000.0,
+           (dec_cpu / dec_wall) * 100.0, avg_kb, ratio, mbps_at_60);
 
     for (int i = 0; i < ring_n; ++i) {
         free(in_ring[i]);
@@ -274,16 +276,18 @@ static void bench_codec_case(int w, int h, int quality, int ring_n, int total_it
 }
 
 static void run_layer1_codec(bool quick) {
-    printf("\n=====================================================================================================================\n");
+    printf("\n========================================================================================================="
+           "============\n");
     printf("  LAYER 1: Full-Frame SpeedHQ-2 Codec Benchmark (Cold Multi-Frame Buffer Ring > L3 Cache)\n");
-    printf("=====================================================================================================================\n");
+    printf("==========================================================================================================="
+           "==========\n");
     avx_speedhq_init();
     int n1080 = quick ? 30 : 80;
-    int n4k   = quick ? 10 : 24;
+    int n4k = quick ? 10 : 24;
     bench_codec_case(1920, 1080, 96, BENCH_RING_1080P, n1080);
     bench_codec_case(1920, 1080, 50, BENCH_RING_1080P, n1080);
-    bench_codec_case(3840, 2160, 96, BENCH_RING_4K,    n4k);
-    bench_codec_case(3840, 2160, 50, BENCH_RING_4K,    n4k);
+    bench_codec_case(3840, 2160, 96, BENCH_RING_4K, n4k);
+    bench_codec_case(3840, 2160, 50, BENCH_RING_4K, n4k);
     oavx_speedhq_set_quality(96);
 }
 
@@ -291,30 +295,22 @@ static void run_layer1_codec(bool quick) {
 /* LAYERS 2, 3, 4: Real Socket Pipeline Stream Benchmark (TCP & RUDP)        */
 /* ========================================================================= */
 
-static void run_stream_scenario(const char *label,
-                                int w, int h,
-                                oavx_fourcc_video_type_e tx_fourcc,
-                                oavx_color_format_e rx_fmt,
-                                oavx_transport_e transport,
-                                int target_fps,
-                                int num_frames,
-                                int num_clients,
-                                bool stall_last_client) {
+static void run_stream_scenario(const char *label, int w, int h, oavx_fourcc_video_type_e tx_fourcc,
+                                oavx_color_format_e rx_fmt, oavx_transport_e transport, int target_fps, int num_frames,
+                                int num_clients, bool stall_last_client) {
     oavx_context_t *ctx = oavx_context_create();
     if (!ctx) {
         fprintf(stderr, "oavx_context_create failed\n");
         return;
     }
 
-    oavx_stream_config_t tx_cfg = {
-        .name = label,
-        .groups = "bench",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = (target_fps > 0),
-        .max_connections = (uint32_t)(num_clients + 4),
-        .bind_ip = "127.0.0.1",
-        .transport = transport
-    };
+    oavx_stream_config_t tx_cfg = {.name = label,
+                                   .groups = "bench",
+                                   .direction = OAVX_DIR_TRANSMIT,
+                                   .clock_sync = (target_fps > 0),
+                                   .max_connections = (uint32_t)(num_clients + 4),
+                                   .bind_ip = "127.0.0.1",
+                                   .transport = transport};
     oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
     if (!tx) {
         fprintf(stderr, "Failed to open TX for %s\n", label);
@@ -324,29 +320,27 @@ static void run_stream_scenario(const char *label,
     const oavx_endpoint_t *ep = oavx_stream_get_endpoint(tx);
 
     oavx_stream_t *rxs[BENCH_MAX_CLIENTS] = {0};
-    rx_worker_t    workers[BENCH_MAX_CLIENTS] = {0};
-    avx_thread_t   threads[BENCH_MAX_CLIENTS] = {0};
+    rx_worker_t workers[BENCH_MAX_CLIENTS] = {0};
+    avx_thread_t threads[BENCH_MAX_CLIENTS] = {0};
 
     int64_t bench_start = mono_ns();
     for (int c = 0; c < num_clients; ++c) {
         char cname[64];
         snprintf(cname, sizeof(cname), "BENCH_RX_%d", c);
-        oavx_stream_config_t rx_cfg = {
-            .name = cname,
-            .endpoint = ep->address,
-            .direction = OAVX_DIR_RECEIVE,
-            .color_format = rx_fmt,
-            .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-            .clock_sync = (target_fps > 0),
-            .transport = transport
-        };
+        oavx_stream_config_t rx_cfg = {.name = cname,
+                                       .endpoint = ep->address,
+                                       .direction = OAVX_DIR_RECEIVE,
+                                       .color_format = rx_fmt,
+                                       .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                       .clock_sync = (target_fps > 0),
+                                       .transport = transport};
         rxs[c] = oavx_stream_open(ctx, &rx_cfg);
         workers[c].rx = rxs[c];
         workers[c].stop = false;
         workers[c].stalled = (stall_last_client && c == num_clients - 1);
         workers[c].bench_start_ns = bench_start;
         workers[c].lat_cap = (size_t)(num_frames + 32);
-        workers[c].lat_ms = (double*)calloc(workers[c].lat_cap, sizeof(double));
+        workers[c].lat_ms = (double *)calloc(workers[c].lat_cap, sizeof(double));
     }
 
     for (int c = 0; c < num_clients; ++c) {
@@ -360,10 +354,10 @@ static void run_stream_scenario(const char *label,
         if (connected_clients >= num_clients) break;
     }
     if (connected_clients < num_clients) {
-        fprintf(stderr, "  [WARN] %s: only %d/%d clients connected before handshake deadline\n",
-                label, connected_clients, num_clients);
+        fprintf(stderr, "  [WARN] %s: only %d/%d clients connected before handshake deadline\n", label,
+                connected_clients, num_clients);
     }
-    struct timespec hs_ts = { .tv_sec = 0, .tv_nsec = 120000000L };
+    struct timespec hs_ts = {.tv_sec = 0, .tv_nsec = 120000000L};
     nanosleep(&hs_ts, NULL);
 
     /* Prepare distinct UYVY frames + 48 kHz stereo audio chunk */
@@ -371,7 +365,7 @@ static void run_stream_scenario(const char *label,
     size_t raw_bytes = (size_t)w * (size_t)h * 2;
     uint8_t *ring[4] = {0};
     for (int i = 0; i < ring_n; ++i) {
-        ring[i] = (uint8_t*)malloc(raw_bytes);
+        ring[i] = (uint8_t *)malloc(raw_bytes);
         fill_uyvy_frame(ring[i], w, h, (uint32_t)(i + 1) * 31u);
     }
 
@@ -422,12 +416,13 @@ static void run_stream_scenario(const char *label,
 
     /* Allow trailing packets / WAN NACKs in flight to land cleanly */
     long tail_ns = (transport == OAVX_TRANSPORT_RUDP) ? 350000000L : 150000000L;
-    struct timespec tail_ts = { .tv_sec = 0, .tv_nsec = tail_ns };
+    struct timespec tail_ts = {.tv_sec = 0, .tv_nsec = tail_ns};
     nanosleep(&tail_ts, NULL);
     int64_t t_end = mono_ns();
     double cpu_used = proc_cpu_sec() - cpu0;
 
-    for (int c = 0; c < num_clients; ++c) workers[c].stop = true;
+    for (int c = 0; c < num_clients; ++c)
+        workers[c].stop = true;
     for (int c = 0; c < num_clients; ++c) {
         if (rxs[c]) avx_thread_join(threads[c]);
     }
@@ -464,7 +459,7 @@ static void run_stream_scenario(const char *label,
         combined_lat_n += workers[c].lat_count;
     }
 
-    double *all_lat = combined_lat_n ? (double*)malloc(combined_lat_n * sizeof(double)) : NULL;
+    double *all_lat = combined_lat_n ? (double *)malloc(combined_lat_n * sizeof(double)) : NULL;
     size_t pos = 0;
     for (int c = 0; c < active_clients; ++c) {
         if (all_lat && workers[c].lat_count > 0) {
@@ -484,63 +479,79 @@ static void run_stream_scenario(const char *label,
     }
     double avg_jitter = sum_jitter / (double)active_clients;
 
-    printf("  %-34s | RX:%5.1f/%-3d (%3llu/%-3d) | %7.1f Mbps | Drop:%4lld | CPU:%5.0f%% | Jit:%4.2fms | p50:%5.2f p95:%5.2f p99:%5.2f max:%6.2f ms | rtt:%.2f retx:%u cg:%u\n",
-           label,
-           avg_rx_fps, target_fps > 0 ? target_fps : 0,
-           (unsigned long long)(total_rx_frames / (uint64_t)active_clients), num_frames,
-           wire_mbps,
-           (long long)tx_telem.dropped_frames_total,
-           (cpu_used / wall_sec) * 100.0,
-           avg_jitter,
-           p50, p95, p99, max_l,
+    printf("  %-34s | RX:%5.1f/%-3d (%3llu/%-3d) | %7.1f Mbps | Drop:%4lld | CPU:%5.0f%% | Jit:%4.2fms | p50:%5.2f "
+           "p95:%5.2f p99:%5.2f max:%6.2f ms | rtt:%.2f retx:%u cg:%u\n",
+           label, avg_rx_fps, target_fps > 0 ? target_fps : 0,
+           (unsigned long long)(total_rx_frames / (uint64_t)active_clients), num_frames, wire_mbps,
+           (long long)tx_telem.dropped_frames_total, (cpu_used / wall_sec) * 100.0, avg_jitter, p50, p95, p99, max_l,
            (double)max_rtt > 0 ? max_rtt : tx_telem.kernel_rtt_ms,
-           max_retrans > 0 ? max_retrans : tx_telem.tcp_retransmissions,
-           tx_telem.congestion_level);
+           max_retrans > 0 ? max_retrans : tx_telem.tcp_retransmissions, tx_telem.congestion_level);
 
     for (int c = 0; c < num_clients; ++c) {
         free(workers[c].lat_ms);
         if (rxs[c]) oavx_stream_close(rxs[c]);
     }
-    for (int i = 0; i < ring_n; ++i) free(ring[i]);
+    for (int i = 0; i < ring_n; ++i)
+        free(ring[i]);
     oavx_stream_close(tx);
     oavx_context_destroy(ctx);
 }
 
 static void run_layer2_single(bool quick) {
     int n1080 = quick ? 90 : 180;
-    int n4k   = quick ? 45 : 120;
-    printf("\n=====================================================================================================================\n");
+    int n4k = quick ? 45 : 120;
+    printf("\n========================================================================================================="
+           "============\n");
     printf("  LAYER 2: Single-Stream End-to-End Pipeline Benchmark (127.0.0.1, TX -> Wire -> RX + 48kHz Audio)\n");
-    printf("=====================================================================================================================\n");
-    run_stream_scenario("1080p60 UYVY -> FASTEST (raw)",   1920, 1080, OAVX_FOURCC_VIDEO_TYPE_UYVY, OAVX_COLOR_FORMAT_FASTEST,   OAVX_TRANSPORT_TCP, 60, n1080, 1, false);
-    run_stream_scenario("1080p60 UYVY -> BGRA (SIMD)",     1920, 1080, OAVX_FOURCC_VIDEO_TYPE_UYVY, OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP, 60, n1080, 1, false);
-    run_stream_scenario("1080p60 SHQ2 -> BGRA (Codec)",    1920, 1080, OAVX_FOURCC_VIDEO_TYPE_SHQ2, OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP, 60, n1080, 1, false);
-    run_stream_scenario("4K60    UYVY -> FASTEST (raw)",   3840, 2160, OAVX_FOURCC_VIDEO_TYPE_UYVY, OAVX_COLOR_FORMAT_FASTEST,   OAVX_TRANSPORT_TCP, 60, n4k,   1, false);
-    run_stream_scenario("4K60    SHQ2 -> BGRA (Codec)",    3840, 2160, OAVX_FOURCC_VIDEO_TYPE_SHQ2, OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP, 60, n4k,   1, false);
-    run_stream_scenario("1080p   UYVY -> FASTEST (burst)", 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_UYVY, OAVX_COLOR_FORMAT_FASTEST,   OAVX_TRANSPORT_TCP,  0, n1080, 1, false);
-    run_stream_scenario("1080p   SHQ2 -> BGRA (burst)",    1920, 1080, OAVX_FOURCC_VIDEO_TYPE_SHQ2, OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP,  0, n1080, 1, false);
+    printf("==========================================================================================================="
+           "==========\n");
+    run_stream_scenario("1080p60 UYVY -> FASTEST (raw)", 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_UYVY,
+                        OAVX_COLOR_FORMAT_FASTEST, OAVX_TRANSPORT_TCP, 60, n1080, 1, false);
+    run_stream_scenario("1080p60 UYVY -> BGRA (SIMD)", 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_UYVY,
+                        OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP, 60, n1080, 1, false);
+    run_stream_scenario("1080p60 SHQ2 -> BGRA (Codec)", 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_SHQ2,
+                        OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP, 60, n1080, 1, false);
+    run_stream_scenario("4K60    UYVY -> FASTEST (raw)", 3840, 2160, OAVX_FOURCC_VIDEO_TYPE_UYVY,
+                        OAVX_COLOR_FORMAT_FASTEST, OAVX_TRANSPORT_TCP, 60, n4k, 1, false);
+    run_stream_scenario("4K60    SHQ2 -> BGRA (Codec)", 3840, 2160, OAVX_FOURCC_VIDEO_TYPE_SHQ2,
+                        OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP, 60, n4k, 1, false);
+    run_stream_scenario("1080p   UYVY -> FASTEST (burst)", 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_UYVY,
+                        OAVX_COLOR_FORMAT_FASTEST, OAVX_TRANSPORT_TCP, 0, n1080, 1, false);
+    run_stream_scenario("1080p   SHQ2 -> BGRA (burst)", 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_SHQ2,
+                        OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP, 0, n1080, 1, false);
 }
 
 static void run_layer3_transport(bool quick, bool wan_active) {
     int n = quick ? 90 : 240;
-    printf("\n=====================================================================================================================\n");
+    printf("\n========================================================================================================="
+           "============\n");
     printf("  LAYER 3: Transport Comparison — TCP vs RUDP (%s, 1080p60 SHQ2 -> BGRA)\n",
            wan_active ? "WAN tc netem mode" : "Clean Loopback Baseline");
-    printf("=====================================================================================================================\n");
-    run_stream_scenario("TCP  1080p60 SHQ2 -> BGRA", 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_SHQ2, OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP,  60, n, 1, false);
-    run_stream_scenario("RUDP 1080p60 SHQ2 -> BGRA", 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_SHQ2, OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_RUDP, 60, n, 1, false);
+    printf("==========================================================================================================="
+           "==========\n");
+    run_stream_scenario("TCP  1080p60 SHQ2 -> BGRA", 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_SHQ2,
+                        OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP, 60, n, 1, false);
+    run_stream_scenario("RUDP 1080p60 SHQ2 -> BGRA", 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_SHQ2,
+                        OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_RUDP, 60, n, 1, false);
 }
 
 static void run_layer4_fanout(bool quick) {
     int n = quick ? 60 : 120;
-    printf("\n=====================================================================================================================\n");
+    printf("\n========================================================================================================="
+           "============\n");
     printf("  LAYER 4: Multi-Viewer Fanout Scaling & Slow-Client Isolation (1080p60 SHQ2 -> BGRA)\n");
-    printf("=====================================================================================================================\n");
-    run_stream_scenario("Fanout 1 client  (SHQ2 1080p60)",     1920, 1080, OAVX_FOURCC_VIDEO_TYPE_SHQ2, OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP, 60, n, 1, false);
-    run_stream_scenario("Fanout 2 clients (SHQ2 1080p60)",     1920, 1080, OAVX_FOURCC_VIDEO_TYPE_SHQ2, OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP, 60, n, 2, false);
-    run_stream_scenario("Fanout 4 clients (SHQ2 1080p60)",     1920, 1080, OAVX_FOURCC_VIDEO_TYPE_SHQ2, OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP, 60, n, 4, false);
-    run_stream_scenario("Fanout 8 clients (SHQ2 1080p60)",     1920, 1080, OAVX_FOURCC_VIDEO_TYPE_SHQ2, OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP, 60, n, 8, false);
-    run_stream_scenario("Isolation: 3 fast + 1 stalled rx",    1920, 1080, OAVX_FOURCC_VIDEO_TYPE_SHQ2, OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP, 60, n, 4, true);
+    printf("==========================================================================================================="
+           "==========\n");
+    run_stream_scenario("Fanout 1 client  (SHQ2 1080p60)", 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_SHQ2,
+                        OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP, 60, n, 1, false);
+    run_stream_scenario("Fanout 2 clients (SHQ2 1080p60)", 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_SHQ2,
+                        OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP, 60, n, 2, false);
+    run_stream_scenario("Fanout 4 clients (SHQ2 1080p60)", 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_SHQ2,
+                        OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP, 60, n, 4, false);
+    run_stream_scenario("Fanout 8 clients (SHQ2 1080p60)", 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_SHQ2,
+                        OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP, 60, n, 8, false);
+    run_stream_scenario("Isolation: 3 fast + 1 stalled rx", 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_SHQ2,
+                        OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_TRANSPORT_TCP, 60, n, 4, true);
 }
 
 static void print_usage(const char *prog) {
@@ -571,9 +582,7 @@ int main(int argc, char **argv) {
     oavx_set_log_level(OAVX_LOG_ERROR);
 
     printf("=== OpenAVX End-to-End Full Stream Benchmark (%s) ===\n", oavx_version());
-    printf("[*] Mode: %s%s\n",
-           quick ? "Quick" : "Standard",
-           wan_active ? " | WAN netem profile expected on lo" : "");
+    printf("[*] Mode: %s%s\n", quick ? "Quick" : "Standard", wan_active ? " | WAN netem profile expected on lo" : "");
 
     if (layer == 0 || layer == 1) run_layer1_codec(quick);
     if (layer == 0 || layer == 2) run_layer2_single(quick);

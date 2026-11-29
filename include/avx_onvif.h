@@ -23,6 +23,7 @@ typedef struct avx_onvif_device_t {
     char name[128];
     char hardware[128];
     char ip[64];
+    uint8_t reserved[32]; /* ABI forward-compatibility padding */
 } avx_onvif_device_t;
 
 typedef struct avx_onvif_media_info_t {
@@ -31,6 +32,7 @@ typedef struct avx_onvif_media_info_t {
     char profile_token[128];
     char rtsp_uri[512];
     bool has_ptz;
+    uint8_t reserved[32]; /* ABI forward-compatibility padding */
 } avx_onvif_media_info_t;
 
 /**

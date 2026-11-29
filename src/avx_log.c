@@ -10,6 +10,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "openavx.h"
+#include "avx_internal.h"
 #include "avx_platform.h"
 
 #include <ctype.h>
@@ -19,7 +20,7 @@
 #include <string.h>
 
 #if defined(AVX_OS_POSIX)
-    #include <unistd.h>
+#include <unistd.h>
 #endif
 
 static bool ascii_eq_nocase(const char *a, const char *b) {
@@ -31,11 +32,11 @@ static bool ascii_eq_nocase(const char *a, const char *b) {
     return *a == '\0' && *b == '\0';
 }
 
-static avx_mutex_t          g_log_lock = AVX_MUTEX_INITIALIZER;
-static oavx_log_level_e     g_log_level = OAVX_LOG_WARN;
-static bool                 g_log_env_checked = false;
-static oavx_log_callback_t  g_log_cb = NULL;
-static void                *g_log_user_ctx = NULL;
+static avx_mutex_t g_log_lock = AVX_MUTEX_INITIALIZER;
+static oavx_log_level_e g_log_level = OAVX_LOG_WARN;
+static bool g_log_env_checked = false;
+static oavx_log_callback_t g_log_cb = NULL;
+static void *g_log_user_ctx = NULL;
 
 /* Inspects OPENAVX_LOG_LEVEL environment variable on first invocation with case-insensitive parsing. */
 static void apply_env_log_level_locked(void) {
@@ -58,23 +59,33 @@ static void apply_env_log_level_locked(void) {
     }
 }
 
-static const char* level_label(oavx_log_level_e level) {
+static const char *level_label(oavx_log_level_e level) {
     switch (level) {
-        case OAVX_LOG_ERROR: return "error";
-        case OAVX_LOG_WARN:  return "warn";
-        case OAVX_LOG_INFO:  return "info";
-        case OAVX_LOG_DEBUG: return "debug";
-        default:             return "log";
+    case OAVX_LOG_ERROR:
+        return "error";
+    case OAVX_LOG_WARN:
+        return "warn";
+    case OAVX_LOG_INFO:
+        return "info";
+    case OAVX_LOG_DEBUG:
+        return "debug";
+    default:
+        return "log";
     }
 }
 
-static const char* level_ansi_color(oavx_log_level_e level) {
+static const char *level_ansi_color(oavx_log_level_e level) {
     switch (level) {
-        case OAVX_LOG_ERROR: return "\033[1;31m";
-        case OAVX_LOG_WARN:  return "\033[1;33m";
-        case OAVX_LOG_INFO:  return "\033[36m";
-        case OAVX_LOG_DEBUG: return "\033[90m";
-        default:             return "";
+    case OAVX_LOG_ERROR:
+        return "\033[1;31m";
+    case OAVX_LOG_WARN:
+        return "\033[1;33m";
+    case OAVX_LOG_INFO:
+        return "\033[36m";
+    case OAVX_LOG_DEBUG:
+        return "\033[90m";
+    default:
+        return "";
     }
 }
 
@@ -139,15 +150,13 @@ OPENAVX_API void oavx_log_write(oavx_log_level_e level, const char *module, cons
     avx_mutex_lock(&g_log_lock);
     if (module && module[0] != '\0') {
         if (use_color) {
-            fprintf(stderr, "%s[openavx:%s] [%s]\033[0m %s\n",
-                    level_ansi_color(level), module, lbl, msg);
+            fprintf(stderr, "%s[openavx:%s] [%s]\033[0m %s\n", level_ansi_color(level), module, lbl, msg);
         } else {
             fprintf(stderr, "[openavx:%s] [%s] %s\n", module, lbl, msg);
         }
     } else {
         if (use_color) {
-            fprintf(stderr, "%s[openavx] [%s]\033[0m %s\n",
-                    level_ansi_color(level), lbl, msg);
+            fprintf(stderr, "%s[openavx] [%s]\033[0m %s\n", level_ansi_color(level), lbl, msg);
         } else {
             fprintf(stderr, "[openavx] [%s] %s\n", lbl, msg);
         }

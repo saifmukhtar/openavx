@@ -24,24 +24,26 @@ int main(void) {
     assert(ctx != NULL);
 
     /* 2. Verify Version and CPU Support */
-    printf("[*] 2. Verifying oavx_version() and oavx_is_supported_cpu()...\n");
-    const char* ver = oavx_version();
+    printf("[*] 2. Verifying oavx_version(), compile-time version macros, and oavx_is_supported_cpu()...\n");
+#if !OPENAVX_VERSION_CHECK(0, 2, 2)
+#error "OPENAVX_VERSION_CHECK(0, 2, 2) failed"
+#endif
+    assert(OPENAVX_VERSION_HEX ==
+           ((OPENAVX_VERSION_MAJOR << 16) | (OPENAVX_VERSION_MINOR << 8) | OPENAVX_VERSION_PATCH));
+    const char *ver = oavx_version();
     assert(ver != NULL);
+    assert(strstr(ver, OPENAVX_VERSION_STRING) != NULL);
     assert(oavx_is_supported_cpu());
-    printf("    [+] OpenAVX version: %s (CPU supported)\n", ver);
+    printf("    [+] OpenAVX version: %s (hex=0x%06x, CPU supported)\n", ver, OPENAVX_VERSION_HEX);
 
     /* 3. Create Sender & Verify Source Information */
     printf("[*] 3. Creating Sender and verifying oavx_stream_get_endpoint()...\n");
     oavx_stream_config_t send_settings = {
-        .name = "API_V3_TEST_SOURCE",
-        .groups = "public",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = false
-    };
+        .name = "API_V3_TEST_SOURCE", .groups = "public", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false};
     oavx_stream_t *p_send = oavx_stream_open(ctx, &send_settings);
     assert(p_send != NULL);
 
-    const oavx_endpoint_t* p_src_info = oavx_stream_get_endpoint(p_send);
+    const oavx_endpoint_t *p_src_info = oavx_stream_get_endpoint(p_send);
     assert(p_src_info != NULL);
     assert(p_src_info->name != NULL);
     assert(strstr(p_src_info->name, "API_V3_TEST_SOURCE") != NULL);
@@ -50,14 +52,12 @@ int main(void) {
 
     /* 4. Create Receiver & Connect */
     printf("[*] 4. Connecting Receiver to %s...\n", p_src_info->address);
-    oavx_stream_config_t recv_settings = {
-        .name = "TestReceiver_v3",
-        .endpoint = p_src_info->address,
-        .direction = OAVX_DIR_RECEIVE,
-        .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .clock_sync = false
-    };
+    oavx_stream_config_t recv_settings = {.name = "TestReceiver_v3",
+                                          .endpoint = p_src_info->address,
+                                          .direction = OAVX_DIR_RECEIVE,
+                                          .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
+                                          .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                          .clock_sync = false};
     oavx_stream_t *p_recv = oavx_stream_open(ctx, &recv_settings);
     assert(p_recv != NULL);
 
@@ -74,18 +74,16 @@ int main(void) {
         audio_samples[i] = 0.75f;
     }
 
-    oavx_audio_frame_t tx_audio = {
-        .sample_rate = 48000,
-        .channels = 2,
-        .frames = 1024,
-        .format = OAVX_AUDIO_FMT_FLT_PLANAR,
-        .planes = { audio_samples, audio_samples + 1024, NULL, NULL, NULL, NULL, NULL, NULL },
-        .stride_bytes = 1024 * sizeof(float),
-        .pts_ns = 12345678,
-        .metadata = NULL,
-        .metadata_len = 0,
-        .user_ctx = NULL
-    };
+    oavx_audio_frame_t tx_audio = {.sample_rate = 48000,
+                                   .channels = 2,
+                                   .frames = 1024,
+                                   .format = OAVX_AUDIO_FMT_FLT_PLANAR,
+                                   .planes = {audio_samples, audio_samples + 1024, NULL, NULL, NULL, NULL, NULL, NULL},
+                                   .stride_bytes = 1024 * sizeof(float),
+                                   .pts_ns = 12345678,
+                                   .metadata = NULL,
+                                   .metadata_len = 0,
+                                   .user_ctx = NULL};
 
     oavx_stream_send_audio(p_send, &tx_audio);
 
@@ -105,7 +103,7 @@ int main(void) {
             assert(rx_audio.frames == 1024);
             assert(rx_audio.planes[0] != NULL);
 
-            float* samples = (float*)rx_audio.planes[0];
+            float *samples = (float *)rx_audio.planes[0];
             assert(samples[0] == 0.75f);
             assert(samples[1023] == 0.75f);
             printf("    [+] Audio captured: 48kHz, 2ch, 1024 samples (verified!)\n");
@@ -118,10 +116,7 @@ int main(void) {
     /* 7. Test Upstream Metadata & oavx_stream_capture_metadata() */
     printf("[*] 7. Testing Upstream Metadata via oavx_stream_capture_metadata()...\n");
     oavx_metadata_frame_t upstream_msg = {
-        .length = 0,
-        .pts_ns = 9999,
-        .data = "<openavx_feedback status=\"online\" quality=\"100%\"/>"
-    };
+        .length = 0, .pts_ns = 9999, .data = "<openavx_feedback status=\"online\" quality=\"100%\"/>"};
     int sent_meta = oavx_stream_send_metadata(p_recv, &upstream_msg);
     assert(sent_meta == 0);
 
@@ -136,7 +131,7 @@ int main(void) {
 
     /* 8. Verify oavx_stream_get_web_control() */
     printf("[*] 8. Verifying oavx_stream_get_web_control()...\n");
-    const char* web_ctrl = oavx_stream_get_web_control(p_recv);
+    const char *web_ctrl = oavx_stream_get_web_control(p_recv);
     (void)web_ctrl;
     printf("    [+] oavx_stream_get_web_control() executed cleanly!\n");
 

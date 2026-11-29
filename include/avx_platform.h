@@ -134,13 +134,13 @@ typedef ULONG avx_nfds_t;
 #ifndef strncasecmp
 #define strncasecmp _strnicmp
 #endif
-static inline char* avx_strcasestr_impl(const char *haystack, const char *needle) {
+static inline char *avx_strcasestr_impl(const char *haystack, const char *needle) {
     if (!haystack || !needle) return NULL;
-    if (*needle == '\0') return (char*)haystack;
+    if (*needle == '\0') return (char *)haystack;
     size_t nlen = strlen(needle);
     for (; *haystack != '\0'; ++haystack) {
         if (_strnicmp(haystack, needle, nlen) == 0) {
-            return (char*)haystack;
+            return (char *)haystack;
         }
     }
     return NULL;
@@ -153,7 +153,7 @@ static inline char* avx_strcasestr_impl(const char *haystack, const char *needle
 #define __sync_synchronize() MemoryBarrier()
 #endif
 #ifndef __sync_lock_test_and_set
-#define __sync_lock_test_and_set(ptr, val) _InterlockedExchange((volatile long*)(ptr), (long)(val))
+#define __sync_lock_test_and_set(ptr, val) _InterlockedExchange((volatile long *)(ptr), (long)(val))
 #endif
 #endif
 
@@ -282,7 +282,7 @@ typedef nfds_t avx_nfds_t;
 #define __sync_synchronize() MemoryBarrier()
 #endif
 #ifndef __sync_lock_test_and_set
-#define __sync_lock_test_and_set(ptr, val) _InterlockedExchange((volatile long*)(ptr), (long)(val))
+#define __sync_lock_test_and_set(ptr, val) _InterlockedExchange((volatile long *)(ptr), (long)(val))
 #endif
 #endif
 
@@ -437,6 +437,7 @@ typedef pthread_cond_t avx_cond_t;
 #define avx_cond_broadcast(c) pthread_cond_broadcast(c)
 
 static inline int avx_cond_timedwait(avx_cond_t *c, avx_mutex_t *m, uint32_t timeout_ms) {
+#if defined(CLOCK_REALTIME)
     struct timespec ts;
     clock_gettime(CLOCK_REALTIME, &ts);
     ts.tv_sec += (time_t)(timeout_ms / 1000);
@@ -447,6 +448,13 @@ static inline int avx_cond_timedwait(avx_cond_t *c, avx_mutex_t *m, uint32_t tim
     }
     int rc = pthread_cond_timedwait(c, m, &ts);
     return (rc == 0) ? 0 : -1;
+#else
+    struct timespec ts;
+    ts.tv_sec = time(NULL) + (time_t)(timeout_ms / 1000) + ((timeout_ms % 1000) ? 1 : 0);
+    ts.tv_nsec = 0;
+    int rc = pthread_cond_timedwait(c, m, &ts);
+    return (rc == 0) ? 0 : -1;
+#endif
 }
 
 static inline int avx_thread_create(avx_thread_t *t, void *(*fn)(void *), void *arg) {
@@ -578,35 +586,61 @@ static inline int64_t avx_time_100ns(void) {
 #else /* POSIX (Linux, macOS, BSD) */
 
 static inline void avx_sleep_ms(uint32_t ms) {
+#if defined(CLOCK_REALTIME)
     struct timespec ts;
     ts.tv_sec = (time_t)(ms / 1000);
     ts.tv_nsec = (long)((ms % 1000) * 1000000L);
     nanosleep(&ts, NULL);
+#else
+    struct timeval tv;
+    tv.tv_sec = (long)(ms / 1000);
+    tv.tv_usec = (long)((ms % 1000) * 1000L);
+    select(0, NULL, NULL, NULL, &tv);
+#endif
 }
 
 static inline void avx_sleep_ns(uint64_t ns) {
+#if defined(CLOCK_REALTIME)
     struct timespec ts;
     ts.tv_sec = (time_t)(ns / 1000000000ULL);
     ts.tv_nsec = (long)(ns % 1000000000ULL);
     nanosleep(&ts, NULL);
+#else
+    struct timeval tv;
+    tv.tv_sec = (long)(ns / 1000000000ULL);
+    tv.tv_usec = (long)((ns % 1000000000ULL) / 1000ULL);
+    select(0, NULL, NULL, NULL, &tv);
+#endif
 }
 
 static inline int64_t avx_time_ms(void) {
+#if defined(CLOCK_MONOTONIC)
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ((int64_t)ts.tv_sec * 1000LL) + (ts.tv_nsec / 1000000LL);
+#else
+    return (int64_t)time(NULL) * 1000LL;
+#endif
 }
 
 static inline int64_t avx_time_ns(void) {
+#if defined(CLOCK_MONOTONIC)
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ((int64_t)ts.tv_sec * 1000000000LL) + (int64_t)ts.tv_nsec;
+#else
+    return (int64_t)time(NULL) * 1000000000LL;
+#endif
 }
 
 static inline int64_t avx_time_100ns(void) {
+#if defined(CLOCK_REALTIME)
     struct timespec ts;
     clock_gettime(CLOCK_REALTIME, &ts);
     return ((int64_t)ts.tv_sec * 10000000LL) + (ts.tv_nsec / 100LL);
+#else
+    return (int64_t)time(NULL) * 10000000LL;
+#endif
 }
 
 #endif
@@ -632,14 +666,15 @@ typedef SSIZE_T ssize_t;
 static inline void *avx_aligned_alloc(size_t alignment, size_t size) {
 #if defined(AVX_OS_WINDOWS)
     return _aligned_malloc(size, alignment);
-#elif defined(_POSIX_C_SOURCE) && (_POSIX_C_SOURCE >= 200112L) || defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE >= 600) ||  \
-    defined(__APPLE__) || defined(__FreeBSD__)
+#elif (defined(_POSIX_C_SOURCE) && (_POSIX_C_SOURCE >= 200112L) && defined(CLOCK_REALTIME)) || defined(__APPLE__) ||   \
+    defined(__FreeBSD__)
     void *ptr = NULL;
     if (posix_memalign(&ptr, alignment, size) != 0) return NULL;
     return ptr;
 #elif defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
     return aligned_alloc(alignment, size);
 #else
+    (void)alignment;
     return malloc(size);
 #endif
 }

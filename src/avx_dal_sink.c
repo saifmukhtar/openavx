@@ -16,6 +16,7 @@
 #include <string.h>
 
 #include "openavx.h"
+#include "avx_internal.h"
 #include "avx_dal_sink.h"
 #include "avx_virtcam_ipc.h"
 #include "avx_platform.h"
@@ -51,17 +52,20 @@ bool avx_dal_install_plugin(void) {
     FILE *f = fopen(plist_path, "w");
     if (!f) return false;
 
-    fprintf(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-               "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-               "<plist version=\"1.0\">\n<dict>\n"
-               "    <key>CFBundleName</key><string>OpenAVX</string>\n"
-               "    <key>CFBundleIdentifier</key><string>org.openavx.dal</string>\n"
-               "    <key>CFBundleVersion</key><string>1.0</string>\n"
-               "    <key>CMIOHardwarePlugInFactory</key><string>OpenAVXDALPluginFactory</string>\n"
-               "</dict>\n</plist>\n");
+    fprintf(
+        f,
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+        "<plist version=\"1.0\">\n<dict>\n"
+        "    <key>CFBundleName</key><string>OpenAVX</string>\n"
+        "    <key>CFBundleIdentifier</key><string>org.openavx.dal</string>\n"
+        "    <key>CFBundleVersion</key><string>1.0</string>\n"
+        "    <key>CMIOHardwarePlugInFactory</key><string>OpenAVXDALPluginFactory</string>\n"
+        "</dict>\n</plist>\n");
     fclose(f);
 
-    oavx_log_write(OAVX_LOG_INFO, "dal", "Installed user CoreMediaIO DAL virtual camera plugin into %s/OpenAVX.plugin", dal_dir);
+    oavx_log_write(OAVX_LOG_INFO, "dal", "Installed user CoreMediaIO DAL virtual camera plugin into %s/OpenAVX.plugin",
+                   dal_dir);
     return true;
 }
 
@@ -86,8 +90,14 @@ bool avx_dal_is_installed(void) {
 
 #else /* Non-macOS Stubs */
 
-bool avx_dal_install_plugin(void) { return false; }
-bool avx_dal_uninstall_plugin(void) { return false; }
-bool avx_dal_is_installed(void) { return false; }
+bool avx_dal_install_plugin(void) {
+    return false;
+}
+bool avx_dal_uninstall_plugin(void) {
+    return false;
+}
+bool avx_dal_is_installed(void) {
+    return false;
+}
 
 #endif

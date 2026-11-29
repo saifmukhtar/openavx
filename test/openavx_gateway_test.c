@@ -17,6 +17,7 @@
 #include "avx_dal_sink.h"
 #include "avx_platform.h"
 #include "avx_video_codec.h"
+#include "avx_internal.h"
 #include "openavx.h"
 
 static int run_cli(const char *bin_rel, const char *args) {

@@ -7,6 +7,7 @@
  */
 
 #include "avx_send_internal.h"
+#include "avx_internal.h"
 #include "avx_simd.h"
 #include <stdlib.h>
 #include <string.h>

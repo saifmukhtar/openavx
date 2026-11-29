@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "openavx.h"
+#include "avx_internal.h"
 #include "avx_pipewire_sink.h"
 #include "avx_color.h"
 #include "avx_platform.h"
@@ -44,20 +45,11 @@ typedef struct {
     void (*pw_thread_loop_signal)(struct pw_thread_loop *loop, bool wait_for_accept);
     struct pw_properties *(*pw_properties_new)(const char *key, ...);
     int (*pw_properties_set)(struct pw_properties *properties, const char *key, const char *val);
-    struct pw_stream *(*pw_stream_new_simple)(
-        struct pw_loop *loop,
-        const char *name,
-        struct pw_properties *props,
-        const struct pw_stream_events *events,
-        void *data);
+    struct pw_stream *(*pw_stream_new_simple)(struct pw_loop *loop, const char *name, struct pw_properties *props,
+                                              const struct pw_stream_events *events, void *data);
     void (*pw_stream_destroy)(struct pw_stream *stream);
-    int (*pw_stream_connect)(
-        struct pw_stream *stream,
-        enum pw_direction direction,
-        uint32_t target_id,
-        enum pw_stream_flags flags,
-        const struct spa_pod **params,
-        uint32_t n_params);
+    int (*pw_stream_connect)(struct pw_stream *stream, enum pw_direction direction, uint32_t target_id,
+                             enum pw_stream_flags flags, const struct spa_pod **params, uint32_t n_params);
     int (*pw_stream_disconnect)(struct pw_stream *stream);
     enum pw_stream_state (*pw_stream_get_state)(struct pw_stream *stream, const char **error);
     struct pw_buffer *(*pw_stream_dequeue_buffer)(struct pw_stream *stream);
@@ -80,15 +72,16 @@ static void avx_pipewire_do_init(void) {
         return;
     }
 
-    #define LOAD_SYM(name) do { \
-        g_pw.name = dlsym(g_pw.handle, #name); \
-        if (!g_pw.name) { \
-            dlclose(g_pw.handle); \
-            g_pw.handle = NULL; \
-            g_pw_loaded = false; \
-            return; \
-        } \
-    } while(0)
+#define LOAD_SYM(name)                                                                                                 \
+    do {                                                                                                               \
+        g_pw.name = dlsym(g_pw.handle, #name);                                                                         \
+        if (!g_pw.name) {                                                                                              \
+            dlclose(g_pw.handle);                                                                                      \
+            g_pw.handle = NULL;                                                                                        \
+            g_pw_loaded = false;                                                                                       \
+            return;                                                                                                    \
+        }                                                                                                              \
+    } while (0)
 
     LOAD_SYM(pw_init);
     LOAD_SYM(pw_deinit);
@@ -111,7 +104,7 @@ static void avx_pipewire_do_init(void) {
     LOAD_SYM(pw_stream_dequeue_buffer);
     LOAD_SYM(pw_stream_queue_buffer);
     LOAD_SYM(pw_stream_update_params);
-    #undef LOAD_SYM
+#undef LOAD_SYM
 
     g_pw.pw_init(NULL, NULL);
     g_pw_loaded = true;
@@ -125,46 +118,45 @@ static bool avx_pipewire_ensure_loaded(void) {
 /* PipeWire virtual camera sink internal state */
 struct avx_pipewire_sink_t {
     struct pw_thread_loop *loop;
-    struct pw_stream      *stream;
-    struct spa_hook        stream_listener;
-    
+    struct pw_stream *stream;
+    struct spa_hook stream_listener;
+
     uint32_t width;
     uint32_t height;
     uint32_t fps_num;
     uint32_t fps_den;
     uint32_t format; /* SPA_VIDEO_FORMAT_YUY2 or SPA_VIDEO_FORMAT_UYVY */
-    
+
     bool is_active;
     bool is_streaming;
-    
+
     /* Conversion buffer for UYVY <-> YUY2 */
     uint8_t *conv_buf;
-    size_t   conv_buf_cap;
-    
+    size_t conv_buf_cap;
+
     avx_mutex_t lock;
 };
 
 /* Fast SIMD / bitwise conversion of UYVY (U Y0 V Y1) to YUYV (Y0 U Y1 V) */
-static void uyvy_to_yuyv_convert(const uint8_t *src, uint8_t *dst, size_t pixel_count)
-{
+static void uyvy_to_yuyv_convert(const uint8_t *src, uint8_t *dst, size_t pixel_count) {
     size_t word_count = pixel_count / 2;
-    const uint32_t *src32 = (const uint32_t*)src;
-    uint32_t *dst32 = (uint32_t*)dst;
+    const uint32_t *src32 = (const uint32_t *)src;
+    uint32_t *dst32 = (uint32_t *)dst;
 
     for (size_t i = 0; i < word_count; i++) {
         uint32_t in = src32[i];
-        uint32_t u  = (in & 0x000000FFU);
+        uint32_t u = (in & 0x000000FFU);
         uint32_t y0 = (in & 0x0000FF00U) >> 8;
-        uint32_t v  = (in & 0x00FF0000U) >> 16;
+        uint32_t v = (in & 0x00FF0000U) >> 16;
         uint32_t y1 = (in & 0xFF000000U) >> 24;
         dst32[i] = y0 | (u << 8) | (y1 << 16) | (v << 24);
     }
 }
 
 /* PipeWire Stream Event Callbacks */
-static void on_stream_state_changed(void *data, enum pw_stream_state old, enum pw_stream_state state, const char *error)
-{
-    avx_pipewire_sink_t *sink = (avx_pipewire_sink_t*)data;
+static void on_stream_state_changed(void *data, enum pw_stream_state old, enum pw_stream_state state,
+                                    const char *error) {
+    avx_pipewire_sink_t *sink = (avx_pipewire_sink_t *)data;
     (void)old;
     if (!sink) return;
 
@@ -186,9 +178,8 @@ static void on_stream_state_changed(void *data, enum pw_stream_state old, enum p
     }
 }
 
-static void on_stream_param_changed(void *data, uint32_t id, const struct spa_pod *param)
-{
-    avx_pipewire_sink_t *sink = (avx_pipewire_sink_t*)data;
+static void on_stream_param_changed(void *data, uint32_t id, const struct spa_pod *param) {
+    avx_pipewire_sink_t *sink = (avx_pipewire_sink_t *)data;
     if (!sink || !param || id != SPA_PARAM_Format) return;
 
     struct spa_video_info_raw info;
@@ -202,8 +193,8 @@ static void on_stream_param_changed(void *data, uint32_t id, const struct spa_po
     }
     sink->format = info.format;
 
-    oavx_log_write(OAVX_LOG_INFO, "pipewire", "Negotiated format: %ux%u @ %u/%u fps (SPA format: %u)",
-        sink->width, sink->height, sink->fps_num, sink->fps_den, sink->format);
+    oavx_log_write(OAVX_LOG_INFO, "pipewire", "Negotiated format: %ux%u @ %u/%u fps (SPA format: %u)", sink->width,
+                   sink->height, sink->fps_num, sink->fps_den, sink->format);
 }
 
 static const struct pw_stream_events k_stream_events = {
@@ -212,20 +203,18 @@ static const struct pw_stream_events k_stream_events = {
     .param_changed = on_stream_param_changed,
 };
 
-bool avx_pipewire_is_available(void)
-{
+bool avx_pipewire_is_available(void) {
     return avx_pipewire_ensure_loaded();
 }
 
 /* Spawns PipeWire thread loop and registers virtual camera stream with SPA video POD format negotiation. */
-avx_pipewire_sink_t *avx_pipewire_sink_create(const avx_pipewire_sink_config_t *config)
-{
+avx_pipewire_sink_t *avx_pipewire_sink_create(const avx_pipewire_sink_config_t *config) {
     if (!avx_pipewire_ensure_loaded()) {
         oavx_log_write(OAVX_LOG_WARN, "pipewire", "PipeWire library (libpipewire-0.3.so.0) not found on system");
         return NULL;
     }
 
-    avx_pipewire_sink_t *sink = (avx_pipewire_sink_t*)calloc(1, sizeof(avx_pipewire_sink_t));
+    avx_pipewire_sink_t *sink = (avx_pipewire_sink_t *)calloc(1, sizeof(avx_pipewire_sink_t));
     if (!sink) return NULL;
 
     sink->width = (config && config->width > 0) ? config->width : 1920;
@@ -235,7 +224,7 @@ avx_pipewire_sink_t *avx_pipewire_sink_create(const avx_pipewire_sink_config_t *
     sink->format = SPA_VIDEO_FORMAT_YUY2;
 
     sink->conv_buf_cap = (size_t)sink->width * sink->height * 4;
-    sink->conv_buf = (uint8_t*)malloc(sink->conv_buf_cap);
+    sink->conv_buf = (uint8_t *)malloc(sink->conv_buf_cap);
     if (!sink->conv_buf) {
         free(sink);
         return NULL;
@@ -251,27 +240,16 @@ avx_pipewire_sink_t *avx_pipewire_sink_create(const avx_pipewire_sink_config_t *
     }
 
     const char *node_name = (config && config->node_name) ? config->node_name : "OpenAVX Virtual Camera";
-    const char *node_desc = (config && config->node_description) ? config->node_description : "OpenAVX Virtual Camera Feed";
+    const char *node_desc =
+        (config && config->node_description) ? config->node_description : "OpenAVX Virtual Camera Feed";
 
     /* Create PipeWire node properties conforming to standard Linux video capture specifications */
     struct pw_properties *props = g_pw.pw_properties_new(
-        PW_KEY_MEDIA_TYPE, "Video",
-        PW_KEY_MEDIA_CATEGORY, "Capture",
-        PW_KEY_MEDIA_ROLE, "Camera",
-        "media.class", "Video/Source",
-        "node.name", node_name,
-        "node.description", node_desc,
-        "node.nick", "OpenAVX Cam",
-        NULL
-    );
+        PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture", PW_KEY_MEDIA_ROLE, "Camera", "media.class",
+        "Video/Source", "node.name", node_name, "node.description", node_desc, "node.nick", "OpenAVX Cam", NULL);
 
-    sink->stream = g_pw.pw_stream_new_simple(
-        g_pw.pw_thread_loop_get_loop(sink->loop),
-        "openavx-camera-stream",
-        props,
-        &k_stream_events,
-        sink
-    );
+    sink->stream = g_pw.pw_stream_new_simple(g_pw.pw_thread_loop_get_loop(sink->loop), "openavx-camera-stream", props,
+                                             &k_stream_events, sink);
 
     if (!sink->stream) {
         oavx_log_write(OAVX_LOG_ERROR, "pipewire", "Failed to create PipeWire stream");
@@ -308,14 +286,8 @@ avx_pipewire_sink_t *avx_pipewire_sink_create(const avx_pipewire_sink_config_t *
     params[1] = spa_format_video_raw_build(&b2, SPA_PARAM_EnumFormat, &info_uyvy);
 
     g_pw.pw_thread_loop_lock(sink->loop);
-    int rc = g_pw.pw_stream_connect(
-        sink->stream,
-        PW_DIRECTION_OUTPUT,
-        PW_ID_ANY,
-        PW_STREAM_FLAG_DRIVER | PW_STREAM_FLAG_MAP_BUFFERS,
-        params,
-        2
-    );
+    int rc = g_pw.pw_stream_connect(sink->stream, PW_DIRECTION_OUTPUT, PW_ID_ANY,
+                                    PW_STREAM_FLAG_DRIVER | PW_STREAM_FLAG_MAP_BUFFERS, params, 2);
     g_pw.pw_thread_loop_unlock(sink->loop);
 
     if (rc < 0) {
@@ -336,13 +308,12 @@ avx_pipewire_sink_t *avx_pipewire_sink_create(const avx_pipewire_sink_config_t *
         return NULL;
     }
 
-    oavx_log_write(OAVX_LOG_INFO, "pipewire", "Initialized user-space virtual camera '%s' (PipeWire %s)",
-        node_name, g_pw.pw_get_library_version());
+    oavx_log_write(OAVX_LOG_INFO, "pipewire", "Initialized user-space virtual camera '%s' (PipeWire %s)", node_name,
+                   g_pw.pw_get_library_version());
     return sink;
 }
 
-void avx_pipewire_sink_destroy(avx_pipewire_sink_t *sink)
-{
+void avx_pipewire_sink_destroy(avx_pipewire_sink_t *sink) {
     if (!sink) return;
 
     if (sink->loop) {
@@ -366,14 +337,8 @@ void avx_pipewire_sink_destroy(avx_pipewire_sink_t *sink)
 }
 
 /* Dequeues PipeWire shared memory buffer, writes converted video frame, and queues for client consumption. */
-bool avx_pipewire_sink_push_frame(
-    avx_pipewire_sink_t *sink,
-    const uint8_t *frame_data,
-    size_t frame_size,
-    uint32_t width,
-    uint32_t height,
-    uint32_t fourcc)
-{
+bool avx_pipewire_sink_push_frame(avx_pipewire_sink_t *sink, const uint8_t *frame_data, size_t frame_size,
+                                  uint32_t width, uint32_t height, uint32_t fourcc) {
     if (!sink || !sink->stream || !frame_data || frame_size == 0) return false;
 
     g_pw.pw_thread_loop_lock(sink->loop);
@@ -399,7 +364,7 @@ bool avx_pipewire_sink_push_frame(
         return false;
     }
 
-    uint8_t *dst = (uint8_t*)buf->datas[0].data;
+    uint8_t *dst = (uint8_t *)buf->datas[0].data;
 
     if (sink->format == SPA_VIDEO_FORMAT_YUY2) {
         if (fourcc == OAVX_FOURCC_VIDEO_TYPE_UYVY) {
@@ -442,21 +407,37 @@ bool avx_pipewire_sink_push_frame(
     return true;
 }
 
-bool avx_pipewire_sink_is_active(const avx_pipewire_sink_t *sink)
-{
+bool avx_pipewire_sink_is_active(const avx_pipewire_sink_t *sink) {
     return sink ? (sink->is_active || sink->is_streaming) : false;
 }
 
 #else /* Non-Linux or systems without PipeWire support */
 
-bool avx_pipewire_is_available(void) { return false; }
-/* Spawns PipeWire thread loop and registers virtual camera stream with SPA video POD format negotiation. */
-avx_pipewire_sink_t *avx_pipewire_sink_create(const avx_pipewire_sink_config_t *config) { (void)config; return NULL; }
-void avx_pipewire_sink_destroy(avx_pipewire_sink_t *sink) { (void)sink; }
-/* Dequeues PipeWire shared memory buffer, writes converted video frame, and queues for client consumption. */
-bool avx_pipewire_sink_push_frame(avx_pipewire_sink_t *sink, const uint8_t *f, size_t s, uint32_t w, uint32_t h, uint32_t fc) {
-    (void)sink; (void)f; (void)s; (void)w; (void)h; (void)fc; return false;
+bool avx_pipewire_is_available(void) {
+    return false;
 }
-bool avx_pipewire_sink_is_active(const avx_pipewire_sink_t *sink) { (void)sink; return false; }
+/* Spawns PipeWire thread loop and registers virtual camera stream with SPA video POD format negotiation. */
+avx_pipewire_sink_t *avx_pipewire_sink_create(const avx_pipewire_sink_config_t *config) {
+    (void)config;
+    return NULL;
+}
+void avx_pipewire_sink_destroy(avx_pipewire_sink_t *sink) {
+    (void)sink;
+}
+/* Dequeues PipeWire shared memory buffer, writes converted video frame, and queues for client consumption. */
+bool avx_pipewire_sink_push_frame(avx_pipewire_sink_t *sink, const uint8_t *f, size_t s, uint32_t w, uint32_t h,
+                                  uint32_t fc) {
+    (void)sink;
+    (void)f;
+    (void)s;
+    (void)w;
+    (void)h;
+    (void)fc;
+    return false;
+}
+bool avx_pipewire_sink_is_active(const avx_pipewire_sink_t *sink) {
+    (void)sink;
+    return false;
+}
 
 #endif

@@ -13,6 +13,7 @@
 #include <stddef.h>
 
 #include "avx_audio_codec.h"
+#include "avx_internal.h"
 #include "avx_rtsp.h"
 #include "openavx.h"
 
