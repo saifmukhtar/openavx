@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Public API/ABI Stability & Compile-Time Version Macros**:
+  - Added `OPENAVX_VERSION_MAJOR`, `OPENAVX_VERSION_MINOR`, `OPENAVX_VERSION_PATCH`, `OPENAVX_VERSION_STRING`, `OPENAVX_VERSION_HEX`, and `OPENAVX_VERSION_CHECK(maj, min, pat)` to `include/openavx.h`, verified against CMake `PROJECT_VERSION` at configure time.
+  - Added `struct_size` + `oavx_stream_config_init()` and trailing `reserved[32]` ABI padding across public `oavx_*` structs (`oavx_stream_config_t`, `oavx_video_frame_t`, `oavx_audio_frame_t`, `oavx_wire_profile_t`).
+  - Added `passphrase` parameter parity for native E2EE (`X25519 + XChaCha20-Poly1305`) to the C++11 RAII `oavx::Stream` wrapper in `include/openavx.hpp`.
+- **Web Preview & Camera Protocols**:
+  - Added Opus audio track support in the embedded HTTP fMP4 web preview server (`src/avx_web.c`).
+  - Hardened ONVIF Profile S/T (Media1 & Media2) discovery/PTZ and RTSP 1.0 + RTP engine.
+
+### Changed
+- **Strict Public / Private API Split**:
+  - Installed headers (`install(FILES ...)`) now ship only `include/openavx.h` and `include/openavx.hpp`; internal `avx_*.h` subsystem headers remain in-tree.
+  - Restricted `openavx.map` to export only the public `oavx_*` ABI (`libopenavx.so`), while `openavx_cli` and internal unit tests link against `openavx_core` (`OBJECT` library on POSIX/macOS).
+  - Moved internal `oavx_log_write` and legacy global `oavx_speedhq_{set,get}_quality` declarations out of `openavx.h` into `include/avx_internal.h`.
+  - Fixed standalone `-std=c99` / `-std=c++11` header cleanliness across `include/avx_platform.h` and `include/openavx.hpp`.
+
+### Fixed
+- **SpeedHQ High-Frequency 1-px Desync & Attenuation (#26)**:
+  - Fixed 4-bit `EOB` bitstream desync in `decode_single_block_c99` (`src/avx_speedhq.c`) when AC coefficient `63` is non-zero, and clamped `ESCAPE` levels to `[-2048, 2047]`.
+  - Added orthonormal $\sqrt{2}$ basis normalization (`256, 355, 301, 201, 71`) to `k = 1..7` in both `FDCT` and `IDCT` across Scalar, AVX2, and NEON (`src/avx_simd.c`).
+- **Audio Jitter-Buffer Drift Slewing (#22)**:
+  - Replaced 2-tap linear interpolation in `avx_audio_jitter_pull` (`src/avx_audio.c`) with a 256-phase, 16-tap Kaiser-windowed sinc interpolator (`beta = 6.0`) plus a zero-overhead direct-copy fast path at integer phase, eliminating high-frequency roll-off on `44.1 -> 48 kHz` streams.
+
 ## [0.2.2] - 2026-11-25
 
 ### Fixed

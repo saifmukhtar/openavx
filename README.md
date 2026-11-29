@@ -282,6 +282,7 @@ openavx server --port 7959
 ## Features
 
 * **Zero External Build Dependencies**: Written in strict C99 and C++11 using standard system libraries (`libc`, `pthreads`, `libm`, `libdl` / `ws2_32`). Builds with GCC, Clang, or MSVC in seconds.
+* **Clean, ABI-Hardened Public SDK**: Installs only [`openavx.h`](include/openavx.h) (`oavx_*` C99 API) and [`openavx.hpp`](include/openavx.hpp) (C++11 RAII wrapper) with `oavx_stream_config_init()`, `OPENAVX_VERSION_*` compile-time macros, and `reserved[32]` forward-compatible struct padding.
 * **Low Latency Transport**: Low-overhead TCP stream framing and UDP/RUDP with selective NACK retransmission (measured at ~3.29 ms median loopback transit latency; see [`BENCHMARK.md`](BENCHMARK.md)).
 * **Automatic Failover & Auto-Revert**: Instant socket-disconnect failover, configurable stream-stall timeout detection, sender-advised failover metadata, and debounced auto-revert to prevent flapping.
 * **Standalone SpeedHQ Codec**: Integrated intra-frame compression (`SHQ0` through `SHQ5`, `SHQ7`, `SHQ9`) with alpha channel support (measured up to 262 FPS software decode at 1080p on reference hardware).
@@ -375,13 +376,14 @@ Contributions, bug reports, and feature requests are welcome!
 
 ---
 
-## License
+## License & Trademark
 
 OpenAVX is licensed under the **GNU Affero General Public License v3 with the Linking Exception** ([AGPL-3.0-or-later WITH Classpath-exception-2.0](LICENSE)).
 
 * **Application Linking**: You may freely link `libopenavx` with independent applications, plugins (including OBS Studio), and commercial software without your own code becoming subject to the AGPL.
 * **Core Engine**: Any modifications or improvements made directly to OpenAVX itself must remain open-source under the AGPLv3.
 * **Third-Party Notices**: For third-party libraries and compatibility headers included or dynamically referenced by OpenAVX, see [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+* **Trademark**: The **OpenAVX** name, wordmark, and logo are trademarks of Saif Mukhtar and are **not** granted by the code license. Forks, modified builds, and third-party products may not use the **OpenAVX** name or logo to brand or imply endorsement without prior written permission (factual references such as *"built with OpenAVX"* or *"compatible with OpenAVX"* are permitted).
 
 ---
 

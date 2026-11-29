@@ -25,7 +25,8 @@ ctest --test-dir build --output-on-failure
 2. **No New Compile-Time Dependencies:** `libopenavx` links only OS/runtime libraries (`libc`, `pthread`, `libm`, `libdl` / `ws2_32`). Optional external integrations (such as host codecs or desktop audio drivers) must load at runtime via `dlopen` / `LoadLibraryA` without `#include`-ing third-party headers.
 3. **Code Provenance:** Never copy code or headers from copyleft or proprietary third-party SDKs. Keep SpeedHQ ([`src/avx_speedhq.c`](src/avx_speedhq.c)) standalone with zero FFmpeg dependency ([`src/avx_video_avcodec.c`](src/avx_video_avcodec.c) is strictly for optional runtime H.264/HEVC/AV1 compressed stream decoding).
 4. **Public Symbols & Headers:**
-   * Mark public library exports with `OPENAVX_API` and register them in [`openavx.map`](openavx.map).
+   * Keep the public SDK surface strictly confined to [`include/openavx.h`](include/openavx.h) (`oavx_*` C99 API) and [`include/openavx.hpp`](include/openavx.hpp) (C++11 wrapper). Internal `avx_*.h` headers are private to `src/`, `tools/`, and `test/` and must not be installed.
+   * Mark public `oavx_*` exports in `include/openavx.h` with `OPENAVX_API` and register them in [`openavx.map`](openavx.map) (do not export private `avx_*` symbols in `openavx.map`).
    * Add the standard `SPDX-License-Identifier: AGPL-3.0-or-later WITH Classpath-exception-2.0` + copyright header across `include/`, `src/`, `tools/`, `test/`, and `fuzz/` (vendored code in `third-party/` and SpeedHQ in `src/avx_speedhq.c` retain their respective upstream licenses per [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)).
 5. **Code Formatting:** Format C and C++ source files using `clang-format -i <file>` with the root [`.clang-format`](.clang-format) configuration before opening a pull request.
 
