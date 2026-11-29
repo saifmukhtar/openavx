@@ -101,8 +101,9 @@ static void on_virtcam_web_frame_ingress(const uint8_t *frame_data, size_t frame
             if (ctx->ipc_sink) {
                 size_t sz = out_frame.strides[0] > 0 ? out_frame.strides[0] * out_frame.height
                                                      : (size_t)out_frame.width * out_frame.height * 2;
-                avx_virtcam_producer_write_frame(ctx->ipc_sink, out_frame.planes[0], sz, out_frame.width,
-                                                 out_frame.height, out_frame.strides[0], out_frame.fourcc, 30, 1);
+                avx_virtcam_producer_write_frame(ctx->ipc_sink, out_frame.planes[0], (uint32_t)sz, out_frame.width,
+                                                 out_frame.height, (uint32_t)out_frame.strides[0], out_frame.fourcc, 30,
+                                                 1);
             }
             if (ctx->tx_stream) {
                 oavx_stream_send_video(ctx->tx_stream, &out_frame);
@@ -940,8 +941,8 @@ int openavx_cmd_virtcam(int argc, char **argv) {
             }
             if (ipc_sink) {
                 size_t sz = vf.strides[0] > 0 ? vf.strides[0] * vf.height : (size_t)vf.width * vf.height * 2;
-                avx_virtcam_producer_write_frame(ipc_sink, vf.planes[0], sz, vf.width, vf.height, vf.strides[0],
-                                                 vf.fourcc, 30, 1);
+                avx_virtcam_producer_write_frame(ipc_sink, vf.planes[0], (uint32_t)sz, vf.width, vf.height,
+                                                 (uint32_t)vf.strides[0], vf.fourcc, 30, 1);
             }
             cur_w = vf.width;
             cur_h = vf.height;

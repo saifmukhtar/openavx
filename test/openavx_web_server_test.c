@@ -21,24 +21,27 @@
 #include <arpa/inet.h>
 
 #include "openavx.h"
+#include "avx_audio_codec.h"
 #include "avx_web.h"
 #include "avx_rtsp.h"
 #include "avx_platform.h"
 
-#define ASSERT_TRUE(cond) do { \
-    if (!(cond)) { \
-        fprintf(stderr, "[FAIL] %s:%d: Assertion '%s' failed\n", __FILE__, __LINE__, #cond); \
-        exit(1); \
-    } \
-} while(0)
+#define ASSERT_TRUE(cond)                                                                                              \
+    do {                                                                                                               \
+        if (!(cond)) {                                                                                                 \
+            fprintf(stderr, "[FAIL] %s:%d: Assertion '%s' failed\n", __FILE__, __LINE__, #cond);                       \
+            exit(1);                                                                                                   \
+        }                                                                                                              \
+    } while (0)
 
-#define ASSERT_EQ(a, b) do { \
-    if ((a) != (b)) { \
-        fprintf(stderr, "[FAIL] %s:%d: Assertion '%s == %s' failed (%ld != %ld)\n", \
-                __FILE__, __LINE__, #a, #b, (long)(a), (long)(b)); \
-        exit(1); \
-    } \
-} while(0)
+#define ASSERT_EQ(a, b)                                                                                                \
+    do {                                                                                                               \
+        if ((a) != (b)) {                                                                                              \
+            fprintf(stderr, "[FAIL] %s:%d: Assertion '%s == %s' failed (%ld != %ld)\n", __FILE__, __LINE__, #a, #b,    \
+                    (long)(a), (long)(b));                                                                             \
+            exit(1);                                                                                                   \
+        }                                                                                                              \
+    } while (0)
 
 /* Helper: read exact number of bytes from a TCP socket with timeout */
 static bool socket_read_exact(int fd, uint8_t *buf, size_t len, int timeout_ms) {
@@ -66,18 +69,12 @@ static void test_fmp4_init_segment(void) {
     printf("[*] Testing fMP4 Init Segment Generator (ftyp + moov)...\n");
 
     /* Synthetic H.264 SPS & PPS */
-    uint8_t sps[] = { 0x67, 0x64, 0x00, 0x28, 0xAC, 0xD9, 0x40, 0x78, 0x02, 0x27, 0xE5, 0x84 };
-    uint8_t pps[] = { 0x68, 0xEB, 0xEF, 0x20 };
+    uint8_t sps[] = {0x67, 0x64, 0x00, 0x28, 0xAC, 0xD9, 0x40, 0x78, 0x02, 0x27, 0xE5, 0x84};
+    uint8_t pps[] = {0x68, 0xEB, 0xEF, 0x20};
 
     uint8_t init_buf[4096];
-    size_t len = avx_fmp4_generate_init_segment(
-        AVX_RTSP_CODEC_H264,
-        1920, 1080,
-        sps, sizeof(sps),
-        pps, sizeof(pps),
-        NULL, 0,
-        init_buf, sizeof(init_buf)
-    );
+    size_t len = avx_fmp4_generate_init_segment(AVX_RTSP_CODEC_H264, 1920, 1080, sps, sizeof(sps), pps, sizeof(pps),
+                                                NULL, 0, init_buf, sizeof(init_buf));
 
     ASSERT_TRUE(len > 100);
     ASSERT_TRUE(len < sizeof(init_buf));
@@ -95,41 +92,24 @@ static void test_fmp4_init_segment(void) {
     ASSERT_EQ(ftyp_size + moov_size, len);
 
     /* Test HEVC init segment */
-    uint8_t vps_hevc[] = { 0x40, 0x01, 0x0C, 0x01, 0xFF, 0xFF, 0x01, 0x60, 0x00, 0x00, 0x03, 0x00, 0x90, 0x00 };
-    uint8_t sps_hevc[] = { 0x42, 0x01, 0x01, 0x01, 0x60, 0x00, 0x00, 0x03, 0x00, 0x90, 0x00, 0x00 };
-    uint8_t pps_hevc[] = { 0x44, 0x01, 0xC0, 0xF7, 0xC0 };
+    uint8_t vps_hevc[] = {0x40, 0x01, 0x0C, 0x01, 0xFF, 0xFF, 0x01, 0x60, 0x00, 0x00, 0x03, 0x00, 0x90, 0x00};
+    uint8_t sps_hevc[] = {0x42, 0x01, 0x01, 0x01, 0x60, 0x00, 0x00, 0x03, 0x00, 0x90, 0x00, 0x00};
+    uint8_t pps_hevc[] = {0x44, 0x01, 0xC0, 0xF7, 0xC0};
 
-    size_t hevc_len = avx_fmp4_generate_init_segment(
-        AVX_RTSP_CODEC_HEVC,
-        3840, 2160,
-        sps_hevc, sizeof(sps_hevc),
-        pps_hevc, sizeof(pps_hevc),
-        vps_hevc, sizeof(vps_hevc),
-        init_buf, sizeof(init_buf)
-    );
+    size_t hevc_len =
+        avx_fmp4_generate_init_segment(AVX_RTSP_CODEC_HEVC, 3840, 2160, sps_hevc, sizeof(sps_hevc), pps_hevc,
+                                       sizeof(pps_hevc), vps_hevc, sizeof(vps_hevc), init_buf, sizeof(init_buf));
     ASSERT_TRUE(hevc_len > 100);
 
     /* Test AV1 init segment */
-    uint8_t seq_obu[] = { 0x0A, 0x0E, 0x00, 0x00, 0x00, 0x4A, 0xAB, 0xBF, 0xC3, 0x70, 0x0B, 0x80, 0x20, 0x1D, 0x80 };
-    size_t av1_len = avx_fmp4_generate_init_segment(
-        AVX_RTSP_CODEC_AV1,
-        1280, 720,
-        seq_obu, sizeof(seq_obu),
-        NULL, 0,
-        NULL, 0,
-        init_buf, sizeof(init_buf)
-    );
+    uint8_t seq_obu[] = {0x0A, 0x0E, 0x00, 0x00, 0x00, 0x4A, 0xAB, 0xBF, 0xC3, 0x70, 0x0B, 0x80, 0x20, 0x1D, 0x80};
+    size_t av1_len = avx_fmp4_generate_init_segment(AVX_RTSP_CODEC_AV1, 1280, 720, seq_obu, sizeof(seq_obu), NULL, 0,
+                                                    NULL, 0, init_buf, sizeof(init_buf));
     ASSERT_TRUE(av1_len > 100);
 
     /* Test bounds safety with undersized buffer */
-    size_t fail_len = avx_fmp4_generate_init_segment(
-        AVX_RTSP_CODEC_H264,
-        1920, 1080,
-        sps, sizeof(sps),
-        pps, sizeof(pps),
-        NULL, 0,
-        init_buf, 64
-    );
+    size_t fail_len = avx_fmp4_generate_init_segment(AVX_RTSP_CODEC_H264, 1920, 1080, sps, sizeof(sps), pps,
+                                                     sizeof(pps), NULL, 0, init_buf, 64);
     ASSERT_EQ(fail_len, 0);
 
     printf("    [+] fMP4 Init Segments (H.264, HEVC, AV1) generated and verified!\n");
@@ -144,21 +124,16 @@ static void test_fmp4_media_fragment(void) {
 
     /* Synthetic AVCC sample payload (4-byte length + NALU) */
     uint8_t sample_avcc[] = {
-        0x00, 0x00, 0x00, 0x05, /* 5 bytes NALU length */
+        0x00, 0x00, 0x00, 0x05,      /* 5 bytes NALU length */
         0x65, 0x88, 0x84, 0x00, 0x10 /* IDR slice NALU */
     };
 
     uint8_t frag_buf[1024];
-    size_t frag_len = avx_fmp4_generate_media_fragment(
-        1,              /* sequence_number */
-        90000,          /* base_decode_time (1.0s at 90kHz) */
-        1500,           /* duration (60fps) */
-        true,           /* is_keyframe */
-        sample_avcc,
-        sizeof(sample_avcc),
-        frag_buf,
-        sizeof(frag_buf)
-    );
+    size_t frag_len = avx_fmp4_generate_media_fragment(1,     /* sequence_number */
+                                                       90000, /* base_decode_time (1.0s at 90kHz) */
+                                                       1500,  /* duration (60fps) */
+                                                       true,  /* is_keyframe */
+                                                       sample_avcc, sizeof(sample_avcc), frag_buf, sizeof(frag_buf));
 
     ASSERT_TRUE(frag_len > sizeof(sample_avcc));
     ASSERT_TRUE(frag_len < sizeof(frag_buf));
@@ -177,15 +152,15 @@ static void test_fmp4_media_fragment(void) {
 
     /* Verify trun data_offset matches moof_size + 8 */
     uint32_t expected_data_offset = moof_size + 8;
-    /* In trun, data_offset is at offset: moof(8) + mfhd(16) + traf(8) + tfhd(16) + tfdt(20) + trun_hdr(12) + sample_cnt(4) = 84 */
+    /* In trun, data_offset is at offset: moof(8) + mfhd(16) + traf(8) + tfhd(16) + tfdt(20) + trun_hdr(12) +
+     * sample_cnt(4) = 84 */
     const uint8_t *p_trun_do = frag_buf + 84;
     uint32_t trun_do = (p_trun_do[0] << 24) | (p_trun_do[1] << 16) | (p_trun_do[2] << 8) | p_trun_do[3];
     ASSERT_EQ(trun_do, expected_data_offset);
 
     /* Test bounds safety */
-    size_t fail_len = avx_fmp4_generate_media_fragment(
-        1, 90000, 1500, true, sample_avcc, sizeof(sample_avcc), frag_buf, 32
-    );
+    size_t fail_len =
+        avx_fmp4_generate_media_fragment(1, 90000, 1500, true, sample_avcc, sizeof(sample_avcc), frag_buf, 32);
     ASSERT_EQ(fail_len, 0);
 
     printf("    [+] fMP4 Media Fragments generated and box offsets verified!\n");
@@ -221,7 +196,7 @@ static void test_web_server_endpoints(void) {
     sin.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     sin.sin_port = htons(port);
 
-    int cr = connect(fd, (struct sockaddr*)&sin, sizeof(sin));
+    int cr = connect(fd, (struct sockaddr *)&sin, sizeof(sin));
     ASSERT_EQ(cr, 0);
 
     const char *get_root = "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
@@ -245,7 +220,7 @@ static void test_web_server_endpoints(void) {
     /* 2. Test GET /status (JSON Stats) */
     fd = socket(AF_INET, SOCK_STREAM, 0);
     ASSERT_TRUE(fd >= 0);
-    cr = connect(fd, (struct sockaddr*)&sin, sizeof(sin));
+    cr = connect(fd, (struct sockaddr *)&sin, sizeof(sin));
     ASSERT_EQ(cr, 0);
 
     const char *get_status = "GET /status HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
@@ -263,7 +238,7 @@ static void test_web_server_endpoints(void) {
     /* 3. Test OPTIONS /live.mp4 (CORS Pre-Flight) */
     fd = socket(AF_INET, SOCK_STREAM, 0);
     ASSERT_TRUE(fd >= 0);
-    cr = connect(fd, (struct sockaddr*)&sin, sizeof(sin));
+    cr = connect(fd, (struct sockaddr *)&sin, sizeof(sin));
     ASSERT_EQ(cr, 0);
 
     const char *opt_req = "OPTIONS /live.mp4 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
@@ -315,7 +290,7 @@ static void test_live_fmp4_streaming(void) {
     sin.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     sin.sin_port = htons(port);
 
-    int cr = connect(fd, (struct sockaddr*)&sin, sizeof(sin));
+    int cr = connect(fd, (struct sockaddr *)&sin, sizeof(sin));
     ASSERT_EQ(cr, 0);
 
     /* Issue GET /live.mp4 */
@@ -328,14 +303,13 @@ static void test_live_fmp4_streaming(void) {
     ASSERT_EQ(avx_web_server_get_client_count(srv), 1);
 
     /* Feed an H.264 IDR Frame with SPS + PPS + IDR Slice in Annex-B */
-    uint8_t h264_keyframe[] = {
-        /* SPS */
-        0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x28, 0xAC, 0xD9, 0x40, 0x78, 0x02, 0x27, 0xE5, 0x84,
-        /* PPS */
-        0x00, 0x00, 0x00, 0x01, 0x68, 0xEB, 0xEF, 0x20,
-        /* IDR Slice */
-        0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x00, 0x10, 0xFF, 0xEE, 0xDD
-    };
+    uint8_t h264_keyframe[] = {/* SPS */
+                               0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x28, 0xAC, 0xD9, 0x40, 0x78, 0x02, 0x27, 0xE5,
+                               0x84,
+                               /* PPS */
+                               0x00, 0x00, 0x00, 0x01, 0x68, 0xEB, 0xEF, 0x20,
+                               /* IDR Slice */
+                               0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x00, 0x10, 0xFF, 0xEE, 0xDD};
 
     bool feed_ok = avx_web_server_feed_frame(srv, h264_keyframe, sizeof(h264_keyframe), 1000000000ULL, true);
     ASSERT_TRUE(feed_ok);
@@ -370,7 +344,7 @@ static void test_live_fmp4_streaming(void) {
     ASSERT_TRUE(socket_read_exact(fd, box_hdr, 8, 500));
     uint32_t moov_size = (box_hdr[0] << 24) | (box_hdr[1] << 16) | (box_hdr[2] << 8) | box_hdr[3];
     ASSERT_TRUE(memcmp(box_hdr + 4, "moov", 4) == 0);
-    uint8_t *moov_body = (uint8_t*)malloc(moov_size - 8);
+    uint8_t *moov_body = (uint8_t *)malloc(moov_size - 8);
     ASSERT_TRUE(socket_read_exact(fd, moov_body, moov_size - 8, 500));
     free(moov_body);
 
@@ -378,7 +352,7 @@ static void test_live_fmp4_streaming(void) {
     ASSERT_TRUE(socket_read_exact(fd, box_hdr, 8, 500));
     uint32_t moof_size = (box_hdr[0] << 24) | (box_hdr[1] << 16) | (box_hdr[2] << 8) | box_hdr[3];
     ASSERT_TRUE(memcmp(box_hdr + 4, "moof", 4) == 0);
-    uint8_t *moof_body = (uint8_t*)malloc(moof_size - 8);
+    uint8_t *moof_body = (uint8_t *)malloc(moof_size - 8);
     ASSERT_TRUE(socket_read_exact(fd, moof_body, moof_size - 8, 500));
     free(moof_body);
 
@@ -386,14 +360,12 @@ static void test_live_fmp4_streaming(void) {
     ASSERT_TRUE(socket_read_exact(fd, box_hdr, 8, 500));
     uint32_t mdat_size = (box_hdr[0] << 24) | (box_hdr[1] << 16) | (box_hdr[2] << 8) | box_hdr[3];
     ASSERT_TRUE(memcmp(box_hdr + 4, "mdat", 4) == 0);
-    uint8_t *mdat_body = (uint8_t*)malloc(mdat_size - 8);
+    uint8_t *mdat_body = (uint8_t *)malloc(mdat_size - 8);
     ASSERT_TRUE(socket_read_exact(fd, mdat_body, mdat_size - 8, 500));
     free(mdat_body);
 
     /* Feed a subsequent P-Frame */
-    uint8_t h264_pframe[] = {
-        0x00, 0x00, 0x00, 0x01, 0x41, 0x9A, 0x12, 0x34
-    };
+    uint8_t h264_pframe[] = {0x00, 0x00, 0x00, 0x01, 0x41, 0x9A, 0x12, 0x34};
     feed_ok = avx_web_server_feed_frame(srv, h264_pframe, sizeof(h264_pframe), 1016666666ULL, false);
     ASSERT_TRUE(feed_ok);
 
@@ -445,11 +417,9 @@ static void test_pipeline_web_preview(void) {
     printf("    [+] Web preview URL generated: %s\n", url);
 
     /* Feed an H.264 frame through the unified pipeline */
-    uint8_t h264_frame[] = {
-        0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x28, 0xAC, 0xD9, 0x40, 0x78, 0x02, 0x27, 0xE5, 0x84,
-        0x00, 0x00, 0x00, 0x01, 0x68, 0xEB, 0xEF, 0x20,
-        0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x00, 0x10, 0xAA, 0xBB, 0xCC
-    };
+    uint8_t h264_frame[] = {0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x28, 0xAC, 0xD9, 0x40, 0x78,
+                            0x02, 0x27, 0xE5, 0x84, 0x00, 0x00, 0x00, 0x01, 0x68, 0xEB, 0xEF, 0x20,
+                            0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x00, 0x10, 0xAA, 0xBB, 0xCC};
 
     oavx_video_frame_t vf;
     memset(&vf, 0, sizeof(vf));
@@ -497,16 +467,14 @@ static void test_web_server_av1_and_hevc_cra_keyframes(void) {
     sin.sin_family = AF_INET;
     sin.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     sin.sin_port = htons(hport);
-    ASSERT_EQ(connect(hfd, (struct sockaddr*)&sin, sizeof(sin)), 0);
+    ASSERT_EQ(connect(hfd, (struct sockaddr *)&sin, sizeof(sin)), 0);
 
     const char *req = "GET /live.mp4 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
     send(hfd, req, strlen(req), 0);
     avx_sleep_ms(50);
 
     /* HEVC CRA_NUT (type 21 => (21 << 1) = 0x2A, layer/tid byte 0x01) with is_keyframe=false */
-    uint8_t hevc_cra[] = {
-        0x00, 0x00, 0x00, 0x01, 0x2A, 0x01, 0xDE, 0xAD, 0xBE, 0xEF
-    };
+    uint8_t hevc_cra[] = {0x00, 0x00, 0x00, 0x01, 0x2A, 0x01, 0xDE, 0xAD, 0xBE, 0xEF};
     ASSERT_TRUE(avx_web_server_feed_frame(hsrv, hevc_cra, sizeof(hevc_cra), 1000000000ULL, false));
 
     char hdr_buf[1024] = {0};
@@ -539,12 +507,12 @@ static void test_web_server_av1_and_hevc_cra_keyframes(void) {
     int afd = socket(AF_INET, SOCK_STREAM, 0);
     ASSERT_TRUE(afd >= 0);
     sin.sin_port = htons(aport);
-    ASSERT_EQ(connect(afd, (struct sockaddr*)&sin, sizeof(sin)), 0);
+    ASSERT_EQ(connect(afd, (struct sockaddr *)&sin, sizeof(sin)), 0);
     send(afd, req, strlen(req), 0);
     avx_sleep_ms(50);
 
     /* AV1 OBU_FRAME (obu_type=6 => (6<<3)|has_sz = 0x32, len=1, byte0=0x00 => KEY_FRAME) */
-    uint8_t av1_kf[] = { 0x32, 0x01, 0x00 };
+    uint8_t av1_kf[] = {0x32, 0x01, 0x00};
     ASSERT_TRUE(avx_web_server_feed_frame(asrv, av1_kf, sizeof(av1_kf), 1000000000ULL, false));
 
     memset(hdr_buf, 0, sizeof(hdr_buf));
@@ -575,11 +543,9 @@ static void test_sha1_and_websocket_accept(void) {
     /* Vector 1: SHA-1 of "The quick brown fox jumps over the lazy dog" */
     const char *fox_str = "The quick brown fox jumps over the lazy dog";
     uint8_t fox_digest[20];
-    avx_sha1_hash((const uint8_t*)fox_str, strlen(fox_str), fox_digest);
-    uint8_t fox_expected[20] = {
-        0x2f, 0xd4, 0xe1, 0xc6, 0x7a, 0x2d, 0x28, 0xfc, 0xed, 0x84,
-        0x9e, 0xe1, 0xbb, 0x76, 0xe7, 0x39, 0x1b, 0x93, 0xeb, 0x12
-    };
+    avx_sha1_hash((const uint8_t *)fox_str, strlen(fox_str), fox_digest);
+    uint8_t fox_expected[20] = {0x2f, 0xd4, 0xe1, 0xc6, 0x7a, 0x2d, 0x28, 0xfc, 0xed, 0x84,
+                                0x9e, 0xe1, 0xbb, 0x76, 0xe7, 0x39, 0x1b, 0x93, 0xeb, 0x12};
     ASSERT_TRUE(memcmp(fox_digest, fox_expected, 20) == 0);
 
     /* Vector 2: RFC 6455 Section 1.3 Key Accept test vector */
@@ -604,15 +570,8 @@ static bool g_ingress_is_keyframe = false;
 static uint8_t g_ingress_received_data[256];
 static size_t g_ingress_received_size = 0;
 
-static void test_camera_ingress_cb(
-    const uint8_t *frame_data,
-    size_t frame_size,
-    uint32_t fourcc,
-    uint32_t width,
-    uint32_t height,
-    bool is_keyframe,
-    void *user_ctx
-) {
+static void test_camera_ingress_cb(const uint8_t *frame_data, size_t frame_size, uint32_t fourcc, uint32_t width,
+                                   uint32_t height, bool is_keyframe, void *user_ctx) {
     (void)user_ctx;
     g_ingress_frame_count++;
     g_ingress_fourcc = fourcc;
@@ -631,13 +590,11 @@ static void test_camera_page_and_websocket_ingress(void) {
     g_ingress_frame_count = 0;
     g_ingress_received_size = 0;
 
-    avx_web_server_config_t cfg = {
-        .port = 0,
-        .stream_name = "Phone Camera Test",
-        .codec = AVX_RTSP_CODEC_H264,
-        .on_ingress_frame = test_camera_ingress_cb,
-        .user_ctx = NULL
-    };
+    avx_web_server_config_t cfg = {.port = 0,
+                                   .stream_name = "Phone Camera Test",
+                                   .codec = AVX_RTSP_CODEC_H264,
+                                   .on_ingress_frame = test_camera_ingress_cb,
+                                   .user_ctx = NULL};
 
     avx_web_server_t *srv = avx_web_server_create(&cfg);
     ASSERT_TRUE(srv != NULL);
@@ -652,7 +609,7 @@ static void test_camera_page_and_websocket_ingress(void) {
     sin.sin_family = AF_INET;
     sin.sin_port = htons(port);
     inet_pton(AF_INET, "127.0.0.1", &sin.sin_addr);
-    ASSERT_EQ(connect(http_fd, (struct sockaddr*)&sin, sizeof(sin)), 0);
+    ASSERT_EQ(connect(http_fd, (struct sockaddr *)&sin, sizeof(sin)), 0);
 
     const char *get_cam_req = "GET /camera HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
     send(http_fd, get_cam_req, strlen(get_cam_req), 0);
@@ -674,15 +631,14 @@ static void test_camera_page_and_websocket_ingress(void) {
     /* 2. Test WebSocket Handshake & Frame Ingress on /camera/ws */
     int ws_fd = socket(AF_INET, SOCK_STREAM, 0);
     ASSERT_TRUE(ws_fd >= 0);
-    ASSERT_EQ(connect(ws_fd, (struct sockaddr*)&sin, sizeof(sin)), 0);
+    ASSERT_EQ(connect(ws_fd, (struct sockaddr *)&sin, sizeof(sin)), 0);
 
-    const char *ws_upgrade_req =
-        "GET /camera/ws HTTP/1.1\r\n"
-        "Host: 127.0.0.1\r\n"
-        "Upgrade: websocket\r\n"
-        "Connection: Upgrade\r\n"
-        "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
-        "Sec-WebSocket-Version: 13\r\n\r\n";
+    const char *ws_upgrade_req = "GET /camera/ws HTTP/1.1\r\n"
+                                 "Host: 127.0.0.1\r\n"
+                                 "Upgrade: websocket\r\n"
+                                 "Connection: Upgrade\r\n"
+                                 "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                                 "Sec-WebSocket-Version: 13\r\n\r\n";
     send(ws_fd, ws_upgrade_req, strlen(ws_upgrade_req), 0);
 
     char ws_resp[1024] = {0};
@@ -699,7 +655,7 @@ static void test_camera_page_and_websocket_ingress(void) {
 
     /* 3. Send RFC 6455 Masked Binary Frame with OAVX packet header */
     uint8_t payload[16 + 64];
-    avx_web_frame_header_t *whdr = (avx_web_frame_header_t*)payload;
+    avx_web_frame_header_t *whdr = (avx_web_frame_header_t *)payload;
     whdr->magic = AVX_WEB_FRAME_MAGIC;
     whdr->fourcc = OAVX_FOURCC_VIDEO_TYPE_H264;
     whdr->width = 1920;
@@ -714,10 +670,10 @@ static void test_camera_page_and_websocket_ingress(void) {
     /* Build RFC 6455 Frame: FIN=1, Opcode=0x2 (Binary), Masked=1 */
     size_t plen = sizeof(payload);
     uint8_t ws_frame[256];
-    ws_frame[0] = 0x82; /* 0x80 | 0x02 */
+    ws_frame[0] = 0x82;                 /* 0x80 | 0x02 */
     ws_frame[1] = 0x80 | (uint8_t)plen; /* Masked bit + 80-byte payload */
 
-    uint8_t mask[4] = { 0x12, 0x34, 0x56, 0x78 };
+    uint8_t mask[4] = {0x12, 0x34, 0x56, 0x78};
     memcpy(ws_frame + 2, mask, 4);
 
     /* Mask payload and copy into ws_frame */
@@ -741,7 +697,7 @@ static void test_camera_page_and_websocket_ingress(void) {
     ASSERT_TRUE(memcmp(g_ingress_received_data, payload + 16, 64) == 0);
 
     /* Send WebSocket Close frame (opcode 0x8) */
-    uint8_t close_pkt[6] = { 0x88, 0x80, 0x11, 0x22, 0x33, 0x44 };
+    uint8_t close_pkt[6] = {0x88, 0x80, 0x11, 0x22, 0x33, 0x44};
     send(ws_fd, close_pkt, sizeof(close_pkt), 0);
     close(ws_fd);
 
@@ -756,11 +712,7 @@ static void test_camera_page_and_websocket_ingress(void) {
 static void test_camera_tally_broadcast_and_rest_api(void) {
     printf("[*] Testing Camera Tally Broadcast & REST API (/api/tally + WS push)...\n");
 
-    avx_web_server_config_t cfg = {
-        .port = 0,
-        .stream_name = "Tally-Test-Cam",
-        .codec = AVX_RTSP_CODEC_H264
-    };
+    avx_web_server_config_t cfg = {.port = 0, .stream_name = "Tally-Test-Cam", .codec = AVX_RTSP_CODEC_H264};
 
     avx_web_server_t *srv = avx_web_server_create(&cfg);
     ASSERT_TRUE(srv != NULL);
@@ -776,7 +728,7 @@ static void test_camera_tally_broadcast_and_rest_api(void) {
     /* 1. GET /api/tally (Initial default: Off-Air / Program=false, Preview=false, Recording=false) */
     int http_fd = socket(AF_INET, SOCK_STREAM, 0);
     ASSERT_TRUE(http_fd >= 0);
-    ASSERT_EQ(connect(http_fd, (struct sockaddr*)&sin, sizeof(sin)), 0);
+    ASSERT_EQ(connect(http_fd, (struct sockaddr *)&sin, sizeof(sin)), 0);
 
     const char *get_tally_req = "GET /api/tally HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
     send(http_fd, get_tally_req, strlen(get_tally_req), 0);
@@ -795,7 +747,7 @@ static void test_camera_tally_broadcast_and_rest_api(void) {
     /* 1b. GET /api/tally/text (Plaintext microcontroller endpoint) */
     http_fd = socket(AF_INET, SOCK_STREAM, 0);
     ASSERT_TRUE(http_fd >= 0);
-    ASSERT_EQ(connect(http_fd, (struct sockaddr*)&sin, sizeof(sin)), 0);
+    ASSERT_EQ(connect(http_fd, (struct sockaddr *)&sin, sizeof(sin)), 0);
     const char *get_txt_req = "GET /api/tally/text HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
     send(http_fd, get_txt_req, strlen(get_txt_req), 0);
     memset(resp, 0, sizeof(resp));
@@ -806,13 +758,13 @@ static void test_camera_tally_broadcast_and_rest_api(void) {
     ASSERT_TRUE(strstr(resp, "OFF") != NULL);
 
     /* 2. Broadcast ON AIR (Program: Red) */
-    oavx_tally_t t_prog = { .flags = OAVX_TALLY_PROGRAM };
+    oavx_tally_t t_prog = {.flags = OAVX_TALLY_PROGRAM};
     avx_web_server_broadcast_tally(srv, &t_prog);
 
     /* 3. GET /tally to verify updated status */
     http_fd = socket(AF_INET, SOCK_STREAM, 0);
     ASSERT_TRUE(http_fd >= 0);
-    ASSERT_EQ(connect(http_fd, (struct sockaddr*)&sin, sizeof(sin)), 0);
+    ASSERT_EQ(connect(http_fd, (struct sockaddr *)&sin, sizeof(sin)), 0);
     const char *get_tally2 = "GET /tally HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
     send(http_fd, get_tally2, strlen(get_tally2), 0);
     memset(resp, 0, sizeof(resp));
@@ -828,7 +780,7 @@ static void test_camera_tally_broadcast_and_rest_api(void) {
     /* 3b. Verify plaintext shows PROGRAM */
     http_fd = socket(AF_INET, SOCK_STREAM, 0);
     ASSERT_TRUE(http_fd >= 0);
-    ASSERT_EQ(connect(http_fd, (struct sockaddr*)&sin, sizeof(sin)), 0);
+    ASSERT_EQ(connect(http_fd, (struct sockaddr *)&sin, sizeof(sin)), 0);
     send(http_fd, get_txt_req, strlen(get_txt_req), 0);
     memset(resp, 0, sizeof(resp));
     n = recv(http_fd, resp, sizeof(resp) - 1, 0);
@@ -839,15 +791,14 @@ static void test_camera_tally_broadcast_and_rest_api(void) {
     /* 4. Connect WebSocket client and verify initial tally push upon upgrade */
     int ws_fd = socket(AF_INET, SOCK_STREAM, 0);
     ASSERT_TRUE(ws_fd >= 0);
-    ASSERT_EQ(connect(ws_fd, (struct sockaddr*)&sin, sizeof(sin)), 0);
+    ASSERT_EQ(connect(ws_fd, (struct sockaddr *)&sin, sizeof(sin)), 0);
 
-    const char *ws_upgrade_req =
-        "GET /camera/ws HTTP/1.1\r\n"
-        "Host: 127.0.0.1\r\n"
-        "Upgrade: websocket\r\n"
-        "Connection: Upgrade\r\n"
-        "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
-        "Sec-WebSocket-Version: 13\r\n\r\n";
+    const char *ws_upgrade_req = "GET /camera/ws HTTP/1.1\r\n"
+                                 "Host: 127.0.0.1\r\n"
+                                 "Upgrade: websocket\r\n"
+                                 "Connection: Upgrade\r\n"
+                                 "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                                 "Sec-WebSocket-Version: 13\r\n\r\n";
     send(ws_fd, ws_upgrade_req, strlen(ws_upgrade_req), 0);
 
     char ws_hdr[1024] = {0};
@@ -869,14 +820,14 @@ static void test_camera_tally_broadcast_and_rest_api(void) {
     ASSERT_TRUE(payload_len > 0);
 
     char ws_payload[256] = {0};
-    ASSERT_TRUE(socket_read_exact(ws_fd, (uint8_t*)ws_payload, payload_len, 1000));
+    ASSERT_TRUE(socket_read_exact(ws_fd, (uint8_t *)ws_payload, payload_len, 1000));
     ASSERT_TRUE(strstr(ws_payload, "\"type\":\"tally\"") != NULL);
     ASSERT_TRUE(strstr(ws_payload, "\"program\":true") != NULL);
     ASSERT_TRUE(strstr(ws_payload, "\"recording\":false") != NULL);
     ASSERT_TRUE(strstr(ws_payload, "\"flags\":1") != NULL);
 
     /* 5. Live broadcast transition to CUED + RECORDING (Preview: Green, Recording: Amber) */
-    oavx_tally_t t_prev_rec = { .flags = OAVX_TALLY_PREVIEW | OAVX_TALLY_RECORDING };
+    oavx_tally_t t_prev_rec = {.flags = OAVX_TALLY_PREVIEW | OAVX_TALLY_RECORDING};
     avx_web_server_broadcast_tally(srv, &t_prev_rec);
 
     /* Read pushed live frame from WebSocket */
@@ -884,7 +835,7 @@ static void test_camera_tally_broadcast_and_rest_api(void) {
     ASSERT_EQ(frame_hdr[0], 0x81);
     payload_len = frame_hdr[1] & 0x7F;
     memset(ws_payload, 0, sizeof(ws_payload));
-    ASSERT_TRUE(socket_read_exact(ws_fd, (uint8_t*)ws_payload, payload_len, 1000));
+    ASSERT_TRUE(socket_read_exact(ws_fd, (uint8_t *)ws_payload, payload_len, 1000));
     ASSERT_TRUE(strstr(ws_payload, "\"type\":\"tally\"") != NULL);
     ASSERT_TRUE(strstr(ws_payload, "\"program\":false") != NULL);
     ASSERT_TRUE(strstr(ws_payload, "\"preview\":true") != NULL);
@@ -892,14 +843,14 @@ static void test_camera_tally_broadcast_and_rest_api(void) {
     ASSERT_TRUE(strstr(ws_payload, "\"flags\":6") != NULL);
 
     /* Close WS */
-    uint8_t close_pkt[6] = { 0x88, 0x80, 0x11, 0x22, 0x33, 0x44 };
+    uint8_t close_pkt[6] = {0x88, 0x80, 0x11, 0x22, 0x33, 0x44};
     send(ws_fd, close_pkt, sizeof(close_pkt), 0);
     close(ws_fd);
 
     /* 6. Test Server-Sent Events (SSE) Stream: GET /api/tally/sse */
     int sse_fd = socket(AF_INET, SOCK_STREAM, 0);
     ASSERT_TRUE(sse_fd >= 0);
-    ASSERT_EQ(connect(sse_fd, (struct sockaddr*)&sin, sizeof(sin)), 0);
+    ASSERT_EQ(connect(sse_fd, (struct sockaddr *)&sin, sizeof(sin)), 0);
 
     const char *get_sse_req = "GET /api/tally/sse HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
     send(sse_fd, get_sse_req, strlen(get_sse_req), 0);
@@ -919,7 +870,7 @@ static void test_camera_tally_broadcast_and_rest_api(void) {
     ASSERT_TRUE(strstr(sse_resp, "\"recording\":true") != NULL);
 
     /* 7. Broadcast Program + Recording while SSE client is connected */
-    oavx_tally_t t_prog_rec = { .flags = OAVX_TALLY_PROGRAM | OAVX_TALLY_RECORDING };
+    oavx_tally_t t_prog_rec = {.flags = OAVX_TALLY_PROGRAM | OAVX_TALLY_RECORDING};
     avx_web_server_broadcast_tally(srv, &t_prog_rec);
 
     /* Read pushed live SSE event */
@@ -944,6 +895,86 @@ static void test_camera_tally_broadcast_and_rest_api(void) {
     printf("    [+] Camera tally broadcast, initial push, and /api/tally validated!\n");
 }
 
+static void test_fmp4_audio_track_and_feed(void) {
+    printf("[*] Testing fMP4 Opus Audio Track (trak 2 / dOps) & avx_web_server_feed_audio...\n");
+
+    uint8_t sps[] = {0x67, 0x64, 0x00, 0x28, 0xac, 0xd9, 0x40, 0x78, 0x02, 0x27, 0xe5};
+    uint8_t pps[] = {0x68, 0xeb, 0xe3, 0xcb, 0x22, 0xc0};
+    uint8_t init_buf[4096];
+    size_t init_len =
+        avx_fmp4_generate_init_segment_av(AVX_RTSP_CODEC_H264, 1920, 1080, sps, sizeof(sps), pps, sizeof(pps), NULL, 0,
+                                          true, 48000, 2, init_buf, sizeof(init_buf));
+    ASSERT_TRUE(init_len > 256);
+
+    /* Verify 'soun', 'Opus', and 'dOps' boxes are present in moov */
+    bool found_soun = false, found_opus = false, found_dops = false;
+    for (size_t i = 0; i + 4 <= init_len; ++i) {
+        if (memcmp(init_buf + i, "soun", 4) == 0) found_soun = true;
+        if (memcmp(init_buf + i, "Opus", 4) == 0) found_opus = true;
+        if (memcmp(init_buf + i, "dOps", 4) == 0) found_dops = true;
+    }
+    ASSERT_TRUE(found_soun);
+    ASSERT_TRUE(found_opus);
+    ASSERT_TRUE(found_dops);
+
+    /* Verify audio fragment (track_id = 2) */
+    uint8_t dummy_opus[24] = {0xf8, 0xff, 0xfe, 0x01, 0x02, 0x03};
+    uint8_t frag[512];
+    size_t flen = avx_fmp4_generate_audio_fragment(7, 48000, 960, dummy_opus, sizeof(dummy_opus), frag, sizeof(frag));
+    ASSERT_TRUE(flen > 64);
+    /* tfhd track_id = 2 is at moof(8) + mfhd(16) + traf(8) + tfhd_hdr(12) = offset 44 */
+    uint32_t track_id =
+        ((uint32_t)frag[44] << 24) | ((uint32_t)frag[45] << 16) | ((uint32_t)frag[46] << 8) | (uint32_t)frag[47];
+    ASSERT_EQ(track_id, 2U);
+
+    if (avx_audio_codec_has_opus()) {
+        avx_web_server_config_t cfg = {.port = 0, .stream_name = "AudioTest", .codec = AVX_RTSP_CODEC_H264};
+        avx_web_server_t *srv = avx_web_server_create(&cfg);
+        ASSERT_TRUE(srv != NULL);
+
+        float ch0[960] = {0}, ch1[960] = {0};
+        for (int i = 0; i < 960; ++i) {
+            ch0[i] = 0.25f;
+            ch1[i] = -0.25f;
+        }
+        oavx_audio_frame_t af = {0};
+        af.sample_rate = 48000;
+        af.channels = 2;
+        af.frames = 960;
+        af.format = OAVX_AUDIO_FMT_FLT_PLANAR;
+        af.planes[0] = ch0;
+        af.planes[1] = ch1;
+        af.stride_bytes = sizeof(ch0);
+        af.pts_ns = 1000000000ULL;
+        ASSERT_TRUE(avx_web_server_feed_audio(srv, &af));
+
+        uint16_t port = avx_web_server_get_port(srv);
+        int fd = socket(AF_INET, SOCK_STREAM, 0);
+        ASSERT_TRUE(fd >= 0);
+        struct sockaddr_in sin = {0};
+        sin.sin_family = AF_INET;
+        sin.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        sin.sin_port = htons(port);
+        ASSERT_EQ(connect(fd, (struct sockaddr *)&sin, sizeof(sin)), 0);
+        const char *req = "GET /live.mp4 HTTP/1.1\r\nHost: localhost\r\n\r\n";
+        send(fd, req, strlen(req), 0);
+
+        char hdr_buf[512] = {0};
+        size_t hdr_len = 0;
+        while (hdr_len < sizeof(hdr_buf) - 1) {
+            char ch;
+            if (recv(fd, &ch, 1, 0) <= 0) break;
+            hdr_buf[hdr_len++] = ch;
+            if (hdr_len >= 4 && memcmp(hdr_buf + hdr_len - 4, "\r\n\r\n", 4) == 0) break;
+        }
+        ASSERT_TRUE(strstr(hdr_buf, "opus") != NULL);
+        close(fd);
+        avx_web_server_destroy(srv);
+    }
+
+    printf("    [+] fMP4 Opus audio track and server feed verified!\n");
+}
+
 /* ========================================================================= */
 /* MAIN RUNNER                                                               */
 /* ========================================================================= */
@@ -960,6 +991,7 @@ int main(void) {
     test_sha1_and_websocket_accept();
     test_camera_page_and_websocket_ingress();
     test_camera_tally_broadcast_and_rest_api();
+    test_fmp4_audio_track_and_feed();
 
     printf("\n[PASS] openavx_web_server_test\n");
     return 0;

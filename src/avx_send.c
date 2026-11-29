@@ -253,8 +253,8 @@ OPENAVX_API avx_tx_instance_t avx_tx_create(const avx_tx_config_t *p_create_sett
                         avx_rate_controller_apply_to_sender(slot->rate_ctl, slot->rudp_sender);
                     }
                     if (slot->e2ee_stream.enabled) {
-                        avx_udp_rudp_sender_set_key((avx_udp_rudp_sender_t *)slot->rudp_sender,
-                                                    slot->e2ee_stream.key, slot->e2ee_stream.session_salt);
+                        avx_udp_rudp_sender_set_key((avx_udp_rudp_sender_t *)slot->rudp_sender, slot->e2ee_stream.key,
+                                                    slot->e2ee_stream.session_salt);
                     }
                     slot->nack_thread_running = true;
                     if (avx_thread_create(&slot->nack_thread, avx_send_nack_service_worker, slot) == 0) {
@@ -1296,10 +1296,14 @@ OPENAVX_API void avx_tx_send_audio(avx_tx_instance_t p_instance, const oavx_audi
 
     avx_mutex_lock(&slot->lock);
     slot->audio_frames_sent++;
+    void *web_srv = slot->web_server;
 
     bool has_work = (slot->active_clients > 0 && p_audio_data->planes[0] && frames > 0);
     if (!has_work) {
         avx_mutex_unlock(&slot->lock);
+        if (web_srv && p_audio_data->planes[0] && frames > 0) {
+            avx_web_server_feed_audio((avx_web_server_t *)web_srv, p_audio_data);
+        }
         return;
     }
 
@@ -1479,7 +1483,10 @@ OPENAVX_API void avx_tx_send_audio(avx_tx_instance_t p_instance, const oavx_audi
             }
         }
         avx_mutex_unlock(&slot->audio_enc_lock);
-        if (comp_active) return;
+        if (comp_active) {
+            if (web_srv) avx_web_server_feed_audio((avx_web_server_t *)web_srv, p_audio_data);
+            return;
+        }
     }
 
     /* Uncompressed fallback / legacy ('AVXA') */
@@ -1517,6 +1524,7 @@ OPENAVX_API void avx_tx_send_audio(avx_tx_instance_t p_instance, const oavx_audi
     avx_mutex_lock(&slot->lock);
     avx_tx_enqueue_audio_shared_pkt(slot, pkt, &hdr, sizeof(hdr), pkt->data + sizeof(hdr), audio_bytes);
     avx_mutex_unlock(&slot->lock);
+    if (web_srv) avx_web_server_feed_audio((avx_web_server_t *)web_srv, p_audio_data);
 }
 
 void avx_tx_set_audio_compression(avx_tx_instance_t p_instance, oavx_audio_compression_mode_e mode,
