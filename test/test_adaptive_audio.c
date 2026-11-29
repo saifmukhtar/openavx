@@ -12,6 +12,7 @@
 #include <math.h>
 #include "openavx.h"
 #include "avx_platform.h"
+#include "avx_audio_codec.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -206,10 +207,12 @@ static void run_format_test(oavx_context_t *ctx, oavx_audio_format_t fmt, const 
         }
     }
 
-    printf("  [+] %s PASSED: p1_480=%d, p2_960=%d, p3_flush_960=%d, p3_480=%d, monotonic PTS up to %lld ns\n", fmt_name,
-           p1_480, p2_960, p3_960_flush, p3_480, (long long)last_pts);
-    if (p1_480 < 5 || p2_960 < 2 || p3_960_flush != 1 || p3_480 < 5) {
-        fprintf(stderr, "[FAIL] %s: expected p1_480>=5, p2_960>=2, p3_flush_960==1, p3_480>=5\n", fmt_name);
+    bool has_opus = avx_audio_codec_has_opus();
+    printf("  [+] %s PASSED (opus=%d): p1_480=%d, p2_960=%d, p3_flush_960=%d, p3_480=%d, monotonic PTS up to %lld ns\n",
+           fmt_name, (int)has_opus, p1_480, p2_960, p3_960_flush, p3_480, (long long)last_pts);
+    if (p1_480 < 5 || p3_480 < 5 || (has_opus && (p2_960 < 2 || p3_960_flush != 1))) {
+        fprintf(stderr, "[FAIL] %s: expected p1_480>=5, p3_480>=5%s\n", fmt_name,
+                has_opus ? ", p2_960>=2, p3_flush_960==1" : "");
         exit(1);
     }
 
