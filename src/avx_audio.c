@@ -42,20 +42,14 @@ static inline float clamp_f32(float v) {
 }
 
 /* Downmixes 5.1 surround to stereo following ITU-R BS.775 (C and surrounds scaled by 1/sqrt(2), LFE omitted). */
-static void scalar_downmix_5_1(
-    const float* const in[6],
-    float* restrict out_l,
-    float* restrict out_r,
-    int n,
-    float scale,
-    bool normalize_peak
-) {
-    const float* fl = in[0];
-    const float* fr = in[1];
-    const float* c  = in[2];
+static void scalar_downmix_5_1(const float *const in[6], float *restrict out_l, float *restrict out_r, int n,
+                               float scale, bool normalize_peak) {
+    const float *fl = in[0];
+    const float *fr = in[1];
+    const float *c = in[2];
     /* in[3] is LFE, omitted in ITU-R BS.775 standard stereo downmix */
-    const float* bl = in[4];
-    const float* br = in[5];
+    const float *bl = in[4];
+    const float *br = in[5];
 
     float max_peak = 0.0f;
 
@@ -89,27 +83,21 @@ static void scalar_downmix_5_1(
 }
 
 /* Dolby Pro Logic Lt/Rt matrix downmix: applies +90 deg phase shift to Ls and -90 deg to Rs. */
-static void scalar_downmix_5_1_ltrt(
-    const float* const in[6],
-    float* restrict out_l,
-    float* restrict out_r,
-    int n,
-    float scale,
-    bool normalize_peak
-) {
-    const float* fl = in[0];
-    const float* fr = in[1];
-    const float* c  = in[2];
+static void scalar_downmix_5_1_ltrt(const float *const in[6], float *restrict out_l, float *restrict out_r, int n,
+                                    float scale, bool normalize_peak) {
+    const float *fl = in[0];
+    const float *fr = in[1];
+    const float *c = in[2];
     /* in[3] is LFE, omitted in standard Lt/Rt matrix downmix */
-    const float* bl = in[4];
-    const float* br = in[5];
+    const float *bl = in[4];
+    const float *br = in[5];
 
     float max_peak = 0.0f;
 
     for (int i = 0; i < n; ++i) {
         float fl_val = fl ? fl[i] : 0.0f;
         float fr_val = fr ? fr[i] : 0.0f;
-        float c_val  = c ? c[i] : 0.0f;
+        float c_val = c ? c[i] : 0.0f;
         float bl_val = bl ? bl[i] : 0.0f;
         float br_val = br ? br[i] : 0.0f;
 
@@ -144,22 +132,16 @@ static void scalar_downmix_5_1_ltrt(
     }
 }
 
-static void scalar_downmix_7_1(
-    const float* const in[8],
-    float* restrict out_l,
-    float* restrict out_r,
-    int n,
-    float scale,
-    bool normalize_peak
-) {
-    const float* fl = in[0];
-    const float* fr = in[1];
-    const float* c  = in[2];
+static void scalar_downmix_7_1(const float *const in[8], float *restrict out_l, float *restrict out_r, int n,
+                               float scale, bool normalize_peak) {
+    const float *fl = in[0];
+    const float *fr = in[1];
+    const float *c = in[2];
     /* in[3] is LFE */
-    const float* bl = in[4];
-    const float* br = in[5];
-    const float* sl = in[6];
-    const float* sr = in[7];
+    const float *bl = in[4];
+    const float *br = in[5];
+    const float *sl = in[6];
+    const float *sr = in[7];
 
     float max_peak = 0.0f;
 
@@ -192,18 +174,12 @@ static void scalar_downmix_7_1(
     }
 }
 
-static void scalar_downmix_quad(
-    const float* const in[4],
-    float* restrict out_l,
-    float* restrict out_r,
-    int n,
-    float scale,
-    bool normalize_peak
-) {
-    const float* fl = in[0];
-    const float* fr = in[1];
-    const float* bl = in[2];
-    const float* br = in[3];
+static void scalar_downmix_quad(const float *const in[4], float *restrict out_l, float *restrict out_r, int n,
+                                float scale, bool normalize_peak) {
+    const float *fl = in[0];
+    const float *fr = in[1];
+    const float *bl = in[2];
+    const float *br = in[3];
 
     float max_peak = 0.0f;
 
@@ -243,19 +219,13 @@ static void scalar_downmix_quad(
 #if AUDIO_HAS_X86_SIMD
 
 AVX_TARGET_AVX2
-static void avx2_downmix_5_1(
-    const float* const in[6],
-    float* restrict out_l,
-    float* restrict out_r,
-    int n,
-    float scale,
-    bool normalize_peak
-) {
-    const float* fl = in[0];
-    const float* fr = in[1];
-    const float* c  = in[2];
-    const float* bl = in[4];
-    const float* br = in[5];
+static void avx2_downmix_5_1(const float *const in[6], float *restrict out_l, float *restrict out_r, int n, float scale,
+                             bool normalize_peak) {
+    const float *fl = in[0];
+    const float *fr = in[1];
+    const float *c = in[2];
+    const float *bl = in[4];
+    const float *br = in[5];
 
     __m256 vc = _mm256_set1_ps(INV_SQRT2);
     __m256 vscale = _mm256_set1_ps(scale);
@@ -267,7 +237,7 @@ static void avx2_downmix_5_1(
     for (int i = 0; i < vec_len; i += 8) {
         __m256 l_fl = _mm256_loadu_ps(fl + i);
         __m256 r_fr = _mm256_loadu_ps(fr + i);
-        __m256 m_c  = _mm256_loadu_ps(c + i);
+        __m256 m_c = _mm256_loadu_ps(c + i);
         __m256 l_bl = _mm256_loadu_ps(bl + i);
         __m256 r_br = _mm256_loadu_ps(br + i);
 
@@ -337,19 +307,13 @@ static void avx2_downmix_5_1(
 }
 
 AVX_TARGET_AVX2
-static void avx2_downmix_5_1_ltrt(
-    const float* const in[6],
-    float* restrict out_l,
-    float* restrict out_r,
-    int n,
-    float scale,
-    bool normalize_peak
-) {
-    const float* fl = in[0];
-    const float* fr = in[1];
-    const float* c  = in[2];
-    const float* bl = in[4];
-    const float* br = in[5];
+static void avx2_downmix_5_1_ltrt(const float *const in[6], float *restrict out_l, float *restrict out_r, int n,
+                                  float scale, bool normalize_peak) {
+    const float *fl = in[0];
+    const float *fr = in[1];
+    const float *c = in[2];
+    const float *bl = in[4];
+    const float *br = in[5];
 
     __m256 v_inv_sqrt2 = _mm256_set1_ps(INV_SQRT2);
     __m256 v_scale = _mm256_set1_ps(scale);
@@ -361,7 +325,7 @@ static void avx2_downmix_5_1_ltrt(
     for (int i = 0; i < vec_len; i += 8) {
         __m256 v_fl = _mm256_loadu_ps(fl + i);
         __m256 v_fr = _mm256_loadu_ps(fr + i);
-        __m256 v_c  = _mm256_loadu_ps(c + i);
+        __m256 v_c = _mm256_loadu_ps(c + i);
         __m256 v_bl = _mm256_loadu_ps(bl + i);
         __m256 v_br = _mm256_loadu_ps(br + i);
 
@@ -430,14 +394,8 @@ static void avx2_downmix_5_1_ltrt(
 }
 
 AVX_TARGET_AVX2
-static void avx2_sinc_convolve_channels(
-    float** fifo,
-    int curr_offset,
-    const float* weights,
-    float* const* out_channels,
-    int out_idx,
-    int channels
-) {
+static void avx2_sinc_convolve_channels(float **fifo, int curr_offset, const float *weights, float *const *out_channels,
+                                        int out_idx, int channels) {
     for (int c = 0; c < channels; ++c) {
         const float *a = fifo[c] + curr_offset;
         const float *b = weights;
@@ -467,13 +425,8 @@ static void avx2_sinc_convolve_channels(
 }
 
 AVX_TARGET_AVX2
-static inline void avx2_cubic_interpolate_stereo(
-    float** fifo,
-    int curr_idx,
-    float wm1, float w0, float w1, float w2,
-    float* const* out_channels,
-    int out_idx
-) {
+static inline void avx2_cubic_interpolate_stereo(float **fifo, int curr_idx, float wm1, float w0, float w1, float w2,
+                                                 float *const *out_channels, int out_idx) {
     __m128 vw = _mm_set_ps(w2, w1, w0, wm1);
     __m128 y_l = _mm_loadu_ps(fifo[0] + curr_idx - 1);
     __m128 y_r = _mm_loadu_ps(fifo[1] + curr_idx - 1);
@@ -496,19 +449,13 @@ static inline void avx2_cubic_interpolate_stereo(
 
 #if AUDIO_HAS_ARM_NEON
 
-static void neon_downmix_5_1(
-    const float* const in[6],
-    float* restrict out_l,
-    float* restrict out_r,
-    int n,
-    float scale,
-    bool normalize_peak
-) {
-    const float* fl = in[0];
-    const float* fr = in[1];
-    const float* c  = in[2];
-    const float* bl = in[4];
-    const float* br = in[5];
+static void neon_downmix_5_1(const float *const in[6], float *restrict out_l, float *restrict out_r, int n, float scale,
+                             bool normalize_peak) {
+    const float *fl = in[0];
+    const float *fr = in[1];
+    const float *c = in[2];
+    const float *bl = in[4];
+    const float *br = in[5];
 
     float32x4_t vc = vdupq_n_f32(INV_SQRT2);
     float32x4_t vscale = vdupq_n_f32(scale);
@@ -520,7 +467,7 @@ static void neon_downmix_5_1(
     for (int i = 0; i < vec_len; i += 4) {
         float32x4_t l_fl = vld1q_f32(fl + i);
         float32x4_t r_fr = vld1q_f32(fr + i);
-        float32x4_t m_c  = vld1q_f32(c + i);
+        float32x4_t m_c = vld1q_f32(c + i);
         float32x4_t l_bl = vld1q_f32(bl + i);
         float32x4_t r_br = vld1q_f32(br + i);
 
@@ -588,19 +535,13 @@ static void neon_downmix_5_1(
     }
 }
 
-static void neon_downmix_5_1_ltrt(
-    const float* const in[6],
-    float* restrict out_l,
-    float* restrict out_r,
-    int n,
-    float scale,
-    bool normalize_peak
-) {
-    const float* fl = in[0];
-    const float* fr = in[1];
-    const float* c  = in[2];
-    const float* bl = in[4];
-    const float* br = in[5];
+static void neon_downmix_5_1_ltrt(const float *const in[6], float *restrict out_l, float *restrict out_r, int n,
+                                  float scale, bool normalize_peak) {
+    const float *fl = in[0];
+    const float *fr = in[1];
+    const float *c = in[2];
+    const float *bl = in[4];
+    const float *br = in[5];
 
     float32x4_t vc = vdupq_n_f32(INV_SQRT2);
     float32x4_t vscale = vdupq_n_f32(scale);
@@ -612,7 +553,7 @@ static void neon_downmix_5_1_ltrt(
     for (int i = 0; i < vec_len; i += 4) {
         float32x4_t l_fl = vld1q_f32(fl + i);
         float32x4_t r_fr = vld1q_f32(fr + i);
-        float32x4_t m_c  = vld1q_f32(c + i);
+        float32x4_t m_c = vld1q_f32(c + i);
         float32x4_t l_bl = vld1q_f32(bl + i);
         float32x4_t r_br = vld1q_f32(br + i);
 
@@ -684,22 +625,16 @@ static void neon_downmix_5_1_ltrt(
     }
 }
 
-static void neon_sinc_convolve_channels(
-    float** fifo,
-    int curr_offset,
-    const float* weights,
-    float* const* out_channels,
-    int out_idx,
-    int channels
-) {
+static void neon_sinc_convolve_channels(float **fifo, int curr_offset, const float *weights, float *const *out_channels,
+                                        int out_idx, int channels) {
     for (int c = 0; c < channels; ++c) {
         const float *a = fifo[c] + curr_offset;
         const float *b = weights;
 
-        float32x4_t acc0 = vmulq_f32(vld1q_f32(a + 0),  vld1q_f32(b + 0));
-        float32x4_t acc1 = vmulq_f32(vld1q_f32(a + 4),  vld1q_f32(b + 4));
+        float32x4_t acc0 = vmulq_f32(vld1q_f32(a + 0), vld1q_f32(b + 0));
+        float32x4_t acc1 = vmulq_f32(vld1q_f32(a + 4), vld1q_f32(b + 4));
 
-        acc0 = vmlaq_f32(acc0, vld1q_f32(a + 8),  vld1q_f32(b + 8));
+        acc0 = vmlaq_f32(acc0, vld1q_f32(a + 8), vld1q_f32(b + 8));
         acc1 = vmlaq_f32(acc1, vld1q_f32(a + 12), vld1q_f32(b + 12));
 
         acc0 = vmlaq_f32(acc0, vld1q_f32(a + 16), vld1q_f32(b + 16));
@@ -713,14 +648,9 @@ static void neon_sinc_convolve_channels(
     }
 }
 
-static inline void neon_cubic_interpolate_stereo(
-    float** fifo,
-    int curr_idx,
-    float wm1, float w0, float w1, float w2,
-    float* const* out_channels,
-    int out_idx
-) {
-    float32x4_t vw = { wm1, w0, w1, w2 };
+static inline void neon_cubic_interpolate_stereo(float **fifo, int curr_idx, float wm1, float w0, float w1, float w2,
+                                                 float *const *out_channels, int out_idx) {
+    float32x4_t vw = {wm1, w0, w1, w2};
     float32x4_t y_l = vld1q_f32(fifo[0] + curr_idx - 1);
     float32x4_t y_r = vld1q_f32(fifo[1] + curr_idx - 1);
 
@@ -734,13 +664,8 @@ static inline void neon_cubic_interpolate_stereo(
 /* 4. PUBLIC DOWNMIXING APIS                                                 */
 /* ========================================================================= */
 
-void avx_audio_downmix_5_1_to_stereo(
-    const float* const in_channels[6],
-    float* out_left,
-    float* out_right,
-    int frames,
-    avx_audio_normalize_e normalize_mode
-) {
+void avx_audio_downmix_5_1_to_stereo(const float *const in_channels[6], float *out_left, float *out_right, int frames,
+                                     avx_audio_normalize_e normalize_mode) {
     if (!in_channels || !out_left || !out_right || frames <= 0) return;
     if (!in_channels[0] || !in_channels[1] || !in_channels[2] || !in_channels[4] || !in_channels[5]) return;
 
@@ -770,13 +695,8 @@ void avx_audio_downmix_5_1_to_stereo(
     scalar_downmix_5_1(in_channels, out_left, out_right, frames, scale, peak_norm);
 }
 
-void avx_audio_downmix_5_1_to_ltrt(
-    const float* const in_channels[6],
-    float* out_left,
-    float* out_right,
-    int frames,
-    avx_audio_normalize_e normalize_mode
-) {
+void avx_audio_downmix_5_1_to_ltrt(const float *const in_channels[6], float *out_left, float *out_right, int frames,
+                                   avx_audio_normalize_e normalize_mode) {
     if (!in_channels || !out_left || !out_right || frames <= 0) return;
 
     float scale = 1.0f;
@@ -786,8 +706,7 @@ void avx_audio_downmix_5_1_to_ltrt(
         scale = 1.0f / (1.0f + 3.0f * INV_SQRT2);
     }
 
-    if (!in_channels[0] || !in_channels[1] || !in_channels[2] ||
-        !in_channels[4] || !in_channels[5]) {
+    if (!in_channels[0] || !in_channels[1] || !in_channels[2] || !in_channels[4] || !in_channels[5]) {
         scalar_downmix_5_1_ltrt(in_channels, out_left, out_right, frames, scale, peak_norm);
         return;
     }
@@ -811,16 +730,12 @@ void avx_audio_downmix_5_1_to_ltrt(
     scalar_downmix_5_1_ltrt(in_channels, out_left, out_right, frames, scale, peak_norm);
 }
 
-void avx_audio_downmix_7_1_to_stereo(
-    const float* const in_channels[8],
-    float* out_left,
-    float* out_right,
-    int frames,
-    avx_audio_normalize_e normalize_mode
-) {
+void avx_audio_downmix_7_1_to_stereo(const float *const in_channels[8], float *out_left, float *out_right, int frames,
+                                     avx_audio_normalize_e normalize_mode) {
     if (!in_channels || !out_left || !out_right || frames <= 0) return;
-    if (!in_channels[0] || !in_channels[1] || !in_channels[2] || !in_channels[4] ||
-        !in_channels[5] || !in_channels[6] || !in_channels[7]) return;
+    if (!in_channels[0] || !in_channels[1] || !in_channels[2] || !in_channels[4] || !in_channels[5] ||
+        !in_channels[6] || !in_channels[7])
+        return;
 
     float scale = 1.0f;
     bool peak_norm = (normalize_mode == AVX_AUDIO_NORMALIZE_PEAK);
@@ -832,13 +747,8 @@ void avx_audio_downmix_7_1_to_stereo(
     scalar_downmix_7_1(in_channels, out_left, out_right, frames, scale, peak_norm);
 }
 
-void avx_audio_downmix_quad_to_stereo(
-    const float* const in_channels[4],
-    float* out_left,
-    float* out_right,
-    int frames,
-    avx_audio_normalize_e normalize_mode
-) {
+void avx_audio_downmix_quad_to_stereo(const float *const in_channels[4], float *out_left, float *out_right, int frames,
+                                      avx_audio_normalize_e normalize_mode) {
     if (!in_channels || !out_left || !out_right || frames <= 0) return;
     if (!in_channels[0] || !in_channels[1] || !in_channels[2] || !in_channels[3]) return;
 
@@ -852,13 +762,8 @@ void avx_audio_downmix_quad_to_stereo(
     scalar_downmix_quad(in_channels, out_left, out_right, frames, scale, peak_norm);
 }
 
-void avx_audio_downmix_stereo_to_mono(
-    const float* in_left,
-    const float* in_right,
-    float* out_mono,
-    int frames,
-    avx_audio_normalize_e normalize_mode
-) {
+void avx_audio_downmix_stereo_to_mono(const float *in_left, const float *in_right, float *out_mono, int frames,
+                                      avx_audio_normalize_e normalize_mode) {
     if (!in_left || !in_right || !out_mono || frames <= 0) return;
 
     float scale = 0.5f;
@@ -888,18 +793,10 @@ void avx_audio_downmix_stereo_to_mono(
     }
 }
 
-void avx_audio_matrix_mix(
-    const float* const* in_channels,
-    int in_channel_count,
-    float* const* out_channels,
-    int out_channel_count,
-    const float* matrix,
-    int frames,
-    avx_audio_normalize_e normalize_mode
-) {
-    if (!in_channels || in_channel_count <= 0 ||
-        !out_channels || out_channel_count <= 0 ||
-        !matrix || frames <= 0) {
+void avx_audio_matrix_mix(const float *const *in_channels, int in_channel_count, float *const *out_channels,
+                          int out_channel_count, const float *matrix, int frames,
+                          avx_audio_normalize_e normalize_mode) {
+    if (!in_channels || in_channel_count <= 0 || !out_channels || out_channel_count <= 0 || !matrix || frames <= 0) {
         return;
     }
 
@@ -907,7 +804,7 @@ void avx_audio_matrix_mix(
     bool peak_norm = (normalize_mode == AVX_AUDIO_NORMALIZE_PEAK);
 
     /* Compute coefficient sum normalization per output channel if ATTEN_3DB */
-    float* norm_scales = (float*)malloc(out_channel_count * sizeof(float));
+    float *norm_scales = (float *)malloc(out_channel_count * sizeof(float));
     if (!norm_scales) return;
 
     for (int o = 0; o < out_channel_count; ++o) {
@@ -923,8 +820,8 @@ void avx_audio_matrix_mix(
     }
 
     for (int o = 0; o < out_channel_count; ++o) {
-        float* dst = out_channels[o];
-        const float* row = matrix + o * in_channel_count;
+        float *dst = out_channels[o];
+        const float *row = matrix + o * in_channel_count;
         float scale = norm_scales[o];
 
         for (int i = 0; i < frames; ++i) {
@@ -949,7 +846,7 @@ void avx_audio_matrix_mix(
     if (peak_norm && max_peak > 1.0f) {
         float inv = 1.0f / max_peak;
         for (int o = 0; o < out_channel_count; ++o) {
-            float* dst = out_channels[o];
+            float *dst = out_channels[o];
             for (int i = 0; i < frames; ++i) {
                 dst[i] *= inv;
             }
@@ -957,11 +854,8 @@ void avx_audio_matrix_mix(
     }
 }
 
-bool avx_audio_frame_downmix_to_stereo(
-    const oavx_audio_frame_t* p_src_frame,
-    oavx_audio_frame_t* p_dst_frame,
-    avx_audio_normalize_e normalize_mode
-) {
+bool avx_audio_frame_downmix_to_stereo(const oavx_audio_frame_t *p_src_frame, oavx_audio_frame_t *p_dst_frame,
+                                       avx_audio_normalize_e normalize_mode) {
     if (!p_src_frame || !p_src_frame->planes[0] || p_src_frame->frames == 0 || !p_dst_frame) {
         return false;
     }
@@ -976,52 +870,52 @@ bool avx_audio_frame_downmix_to_stereo(
 
     int dst_channels = 2;
     int dst_stride = frames * (int)sizeof(float);
-    float* dst_data = (float*)malloc((size_t)dst_channels * dst_stride);
+    float *dst_data = (float *)malloc((size_t)dst_channels * dst_stride);
     if (!dst_data) return false;
 
-    float* out_l = dst_data;
-    float* out_r = dst_data + frames;
+    float *out_l = dst_data;
+    float *out_r = dst_data + frames;
 
     if (in_channels == 1) {
         /* Mono -> Duplicate to Stereo */
-        const float* in_m = (const float*)p_src_frame->planes[0];
+        const float *in_m = (const float *)p_src_frame->planes[0];
         memcpy(out_l, in_m, frames * sizeof(float));
         memcpy(out_r, in_m, frames * sizeof(float));
     } else if (in_channels == 2) {
         /* Already stereo: copy channels */
-        const float* in_l = (const float*)p_src_frame->planes[0];
-        const float* in_r = p_src_frame->planes[1] ? (const float*)p_src_frame->planes[1] :
-                            ((const float*)p_src_frame->planes[0] + stride_samples);
+        const float *in_l = (const float *)p_src_frame->planes[0];
+        const float *in_r = p_src_frame->planes[1] ? (const float *)p_src_frame->planes[1]
+                                                   : ((const float *)p_src_frame->planes[0] + stride_samples);
         memcpy(out_l, in_l, frames * sizeof(float));
         memcpy(out_r, in_r, frames * sizeof(float));
     } else if (in_channels == 4) {
         /* Quad 4.0 */
-        const float* in_ch[4];
+        const float *in_ch[4];
         for (int c = 0; c < 4; ++c) {
-            in_ch[c] = p_src_frame->planes[c] ? (const float*)p_src_frame->planes[c] :
-                       ((const float*)p_src_frame->planes[0] + c * stride_samples);
+            in_ch[c] = p_src_frame->planes[c] ? (const float *)p_src_frame->planes[c]
+                                              : ((const float *)p_src_frame->planes[0] + c * stride_samples);
         }
         avx_audio_downmix_quad_to_stereo(in_ch, out_l, out_r, frames, normalize_mode);
     } else if (in_channels == 6) {
         /* 5.1 Surround */
-        const float* in_ch[6];
+        const float *in_ch[6];
         for (int c = 0; c < 6; ++c) {
-            in_ch[c] = p_src_frame->planes[c] ? (const float*)p_src_frame->planes[c] :
-                       ((const float*)p_src_frame->planes[0] + c * stride_samples);
+            in_ch[c] = p_src_frame->planes[c] ? (const float *)p_src_frame->planes[c]
+                                              : ((const float *)p_src_frame->planes[0] + c * stride_samples);
         }
         avx_audio_downmix_5_1_to_stereo(in_ch, out_l, out_r, frames, normalize_mode);
     } else if (in_channels == 8) {
         /* 7.1 Surround */
-        const float* in_ch[8];
+        const float *in_ch[8];
         for (int c = 0; c < 8; ++c) {
-            in_ch[c] = p_src_frame->planes[c] ? (const float*)p_src_frame->planes[c] :
-                       ((const float*)p_src_frame->planes[0] + c * stride_samples);
+            in_ch[c] = p_src_frame->planes[c] ? (const float *)p_src_frame->planes[c]
+                                              : ((const float *)p_src_frame->planes[0] + c * stride_samples);
         }
         avx_audio_downmix_7_1_to_stereo(in_ch, out_l, out_r, frames, normalize_mode);
     } else {
         /* Arbitrary layout: mix even channels to L, odd channels to R */
-        float* out_ch[2] = { out_l, out_r };
-        float* matrix = (float*)calloc(2 * in_channels, sizeof(float));
+        float *out_ch[2] = {out_l, out_r};
+        float *matrix = (float *)calloc(2 * in_channels, sizeof(float));
         if (!matrix) {
             free(dst_data);
             return false;
@@ -1030,15 +924,16 @@ bool avx_audio_frame_downmix_to_stereo(
             int out_idx = c % 2;
             matrix[out_idx * in_channels + c] = 1.0f;
         }
-        const float** in_ptrs = (const float**)malloc(in_channels * sizeof(float*));
+        const float **in_ptrs = (const float **)malloc(in_channels * sizeof(float *));
         if (!in_ptrs) {
             free(matrix);
             free(dst_data);
             return false;
         }
         for (int c = 0; c < in_channels; ++c) {
-            in_ptrs[c] = (c < OAVX_MAX_AUDIO_CHANNELS && p_src_frame->planes[c]) ? (const float*)p_src_frame->planes[c] :
-                         ((const float*)p_src_frame->planes[0] + (size_t)c * stride_samples);
+            in_ptrs[c] = (c < OAVX_MAX_AUDIO_CHANNELS && p_src_frame->planes[c])
+                             ? (const float *)p_src_frame->planes[c]
+                             : ((const float *)p_src_frame->planes[0] + (size_t)c * stride_samples);
         }
         avx_audio_matrix_mix(in_ptrs, in_channels, out_ch, 2, matrix, frames, normalize_mode);
         free(in_ptrs);
@@ -1055,7 +950,8 @@ bool avx_audio_frame_downmix_to_stereo(
     p_dst_frame->stride_bytes = (size_t)dst_stride;
     p_dst_frame->planes[0] = dst_data;
     p_dst_frame->planes[1] = dst_data + frames;
-    for (int c = 2; c < OAVX_MAX_AUDIO_CHANNELS; ++c) p_dst_frame->planes[c] = NULL;
+    for (int c = 2; c < OAVX_MAX_AUDIO_CHANNELS; ++c)
+        p_dst_frame->planes[c] = NULL;
     p_dst_frame->metadata = p_src_frame->metadata;
     p_dst_frame->metadata_len = p_src_frame->metadata_len;
     p_dst_frame->user_ctx = NULL;
@@ -1063,10 +959,11 @@ bool avx_audio_frame_downmix_to_stereo(
     return true;
 }
 
-void avx_audio_frame_free_data(oavx_audio_frame_t* p_frame) {
+void avx_audio_frame_free_data(oavx_audio_frame_t *p_frame) {
     if (p_frame && p_frame->planes[0]) {
         free(p_frame->planes[0]);
-        for (int c = 0; c < OAVX_MAX_AUDIO_CHANNELS; ++c) p_frame->planes[c] = NULL;
+        for (int c = 0; c < OAVX_MAX_AUDIO_CHANNELS; ++c)
+            p_frame->planes[c] = NULL;
     }
 }
 
@@ -1098,8 +995,8 @@ struct avx_resampler_t {
     int lookbehind;
     int lookahead;
 
-    float* sinc_table; /* (AVX_RESAMPLE_PHASES + 1) * 32 taps */
-    float** fifo;
+    float *sinc_table; /* (AVX_RESAMPLE_PHASES + 1) * 32 taps */
+    float **fifo;
     int fifo_cap;
     int fifo_count;
     bool primed;
@@ -1117,14 +1014,8 @@ static inline float blackman_window(float x, float radius) {
     return 0.42f - 0.5f * cosf(2.0f * (float)M_PI * norm) + 0.08f * cosf(4.0f * (float)M_PI * norm);
 }
 
-static void scalar_sinc_convolve_channels(
-    float** fifo,
-    int curr_offset,
-    const float* weights,
-    float* const* out_channels,
-    int out_idx,
-    int channels
-) {
+static void scalar_sinc_convolve_channels(float **fifo, int curr_offset, const float *weights,
+                                          float *const *out_channels, int out_idx, int channels) {
     for (int c = 0; c < channels; ++c) {
         const float *a = fifo[c] + curr_offset;
         float sum = 0.0f;
@@ -1139,15 +1030,10 @@ static void scalar_sinc_convolve_channels(
  * Creates polyphase sinc resampler. Computes reduced rational conversion factor (P/Q)
  * and pre-computes Kaiser-windowed sinc filter table for arbitrary sample rate pairs.
  */
-avx_resampler_t* avx_resampler_create(
-    int in_rate,
-    int out_rate,
-    int channels,
-    avx_audio_resample_mode_e mode
-) {
+avx_resampler_t *avx_resampler_create(int in_rate, int out_rate, int channels, avx_audio_resample_mode_e mode) {
     if (in_rate <= 0 || out_rate <= 0 || channels <= 0) return NULL;
 
-    avx_resampler_t* r = (avx_resampler_t*)calloc(1, sizeof(*r));
+    avx_resampler_t *r = (avx_resampler_t *)calloc(1, sizeof(*r));
     if (!r) return NULL;
 
     r->in_rate = in_rate;
@@ -1169,7 +1055,7 @@ avx_resampler_t* avx_resampler_create(
     } else {
         r->lookbehind = 16;
         r->lookahead = 16;
-        r->sinc_table = (float*)malloc((size_t)(AVX_RESAMPLE_PHASES + 1) * 32 * sizeof(float));
+        r->sinc_table = (float *)malloc((size_t)(AVX_RESAMPLE_PHASES + 1) * 32 * sizeof(float));
         if (!r->sinc_table) {
             free(r);
             return NULL;
@@ -1195,7 +1081,7 @@ avx_resampler_t* avx_resampler_create(
     }
 
     r->fifo_cap = 4096;
-    r->fifo = (float**)calloc((size_t)channels, sizeof(float*));
+    r->fifo = (float **)calloc((size_t)channels, sizeof(float *));
     if (!r->fifo) {
         free(r->sinc_table);
         free(r);
@@ -1203,9 +1089,10 @@ avx_resampler_t* avx_resampler_create(
     }
 
     for (int c = 0; c < channels; ++c) {
-        r->fifo[c] = (float*)malloc((size_t)r->fifo_cap * sizeof(float));
+        r->fifo[c] = (float *)malloc((size_t)r->fifo_cap * sizeof(float));
         if (!r->fifo[c]) {
-            for (int k = 0; k < c; ++k) free(r->fifo[k]);
+            for (int k = 0; k < c; ++k)
+                free(r->fifo[k]);
             free(r->fifo);
             free(r->sinc_table);
             free(r);
@@ -1219,14 +1106,14 @@ avx_resampler_t* avx_resampler_create(
     return r;
 }
 
-void avx_resampler_reset(avx_resampler_t* r) {
+void avx_resampler_reset(avx_resampler_t *r) {
     if (!r) return;
     r->phase_frac = 0;
     r->fifo_count = 0;
     r->primed = false;
 }
 
-void avx_resampler_destroy(avx_resampler_t* r) {
+void avx_resampler_destroy(avx_resampler_t *r) {
     if (!r) return;
     for (int c = 0; c < r->channels; ++c) {
         free(r->fifo[c]);
@@ -1237,22 +1124,18 @@ void avx_resampler_destroy(avx_resampler_t* r) {
 }
 
 /* Convolves input audio through polyphase filter bank with history ring buffers and SIMD MAC. */
-int avx_resampler_process(
-    avx_resampler_t* r,
-    const float* const* in_channels,
-    int in_samples,
-    float* const* out_channels,
-    int max_out_samples
-) {
+int avx_resampler_process(avx_resampler_t *r, const float *const *in_channels, int in_samples,
+                          float *const *out_channels, int max_out_samples) {
     if (!r || !out_channels || max_out_samples <= 0) return 0;
 
     /* Expand FIFO if needed */
     int needed = r->fifo_count + in_samples + (r->primed ? 0 : r->lookbehind);
     if (needed > r->fifo_cap) {
         int new_cap = r->fifo_cap * 2;
-        while (new_cap < needed) new_cap *= 2;
+        while (new_cap < needed)
+            new_cap *= 2;
         for (int c = 0; c < r->channels; ++c) {
-            float* nb = (float*)realloc(r->fifo[c], (size_t)new_cap * sizeof(float));
+            float *nb = (float *)realloc(r->fifo[c], (size_t)new_cap * sizeof(float));
             if (!nb) return 0;
             r->fifo[c] = nb;
         }
@@ -1305,9 +1188,9 @@ int avx_resampler_process(
             float mu2 = mu * mu;
             float mu3 = mu2 * mu;
             float wm1 = -0.5f * mu3 + 1.0f * mu2 - 0.5f * mu;
-            float w0  = 1.5f * mu3 - 2.5f * mu2 + 1.0f;
-            float w1  = -1.5f * mu3 + 2.0f * mu2 + 0.5f * mu;
-            float w2  = 0.5f * mu3 - 0.5f * mu2;
+            float w0 = 1.5f * mu3 - 2.5f * mu2 + 1.0f;
+            float w1 = -1.5f * mu3 + 2.0f * mu2 + 0.5f * mu;
+            float w2 = 0.5f * mu3 - 0.5f * mu2;
 
 #if AUDIO_HAS_X86_SIMD
             if (caps == AVX_SIMD_AVX2 && r->channels == 2) {
@@ -1321,9 +1204,9 @@ int avx_resampler_process(
             {
                 for (int c = 0; c < r->channels; ++c) {
                     float ym1 = r->fifo[c][curr_idx - 1];
-                    float y0  = r->fifo[c][curr_idx];
-                    float y1  = r->fifo[c][curr_idx + 1];
-                    float y2  = r->fifo[c][curr_idx + 2];
+                    float y0 = r->fifo[c][curr_idx];
+                    float y1 = r->fifo[c][curr_idx + 1];
+                    float y2 = r->fifo[c][curr_idx + 2];
                     out_channels[c][out_idx] = wm1 * ym1 + w0 * y0 + w1 * y1 + w2 * y2;
                 }
             }
@@ -1394,11 +1277,7 @@ int avx_resampler_process(
     return out_idx;
 }
 
-int avx_resampler_flush(
-    avx_resampler_t* r,
-    float* const* out_channels,
-    int max_out_samples
-) {
+int avx_resampler_flush(avx_resampler_t *r, float *const *out_channels, int max_out_samples) {
     if (!r || !out_channels || max_out_samples <= 0 || r->fifo_count == 0) return 0;
 
     /* Pad lookahead samples by replicating the last sample in the FIFO */
@@ -1406,9 +1285,10 @@ int avx_resampler_flush(
     int needed = r->fifo_count + pad;
     if (needed > r->fifo_cap) {
         int new_cap = r->fifo_cap * 2;
-        while (new_cap < needed) new_cap *= 2;
+        while (new_cap < needed)
+            new_cap *= 2;
         for (int c = 0; c < r->channels; ++c) {
-            float* nb = (float*)realloc(r->fifo[c], (size_t)new_cap * sizeof(float));
+            float *nb = (float *)realloc(r->fifo[c], (size_t)new_cap * sizeof(float));
             if (!nb) return 0;
             r->fifo[c] = nb;
         }
@@ -1428,13 +1308,9 @@ int avx_resampler_flush(
     return n;
 }
 
-bool avx_audio_frame_resample(
-    avx_resampler_t* resampler,
-    const oavx_audio_frame_t* p_src_frame,
-    oavx_audio_frame_t* p_dst_frame
-) {
-    if (!resampler || !p_src_frame || !p_src_frame->planes[0] ||
-        p_src_frame->frames == 0 || !p_dst_frame) {
+bool avx_audio_frame_resample(avx_resampler_t *resampler, const oavx_audio_frame_t *p_src_frame,
+                              oavx_audio_frame_t *p_dst_frame) {
+    if (!resampler || !p_src_frame || !p_src_frame->planes[0] || p_src_frame->frames == 0 || !p_dst_frame) {
         return false;
     }
 
@@ -1450,24 +1326,25 @@ bool avx_audio_frame_resample(
     size_t stride_samples = src_stride / sizeof(float);
 
     /* Estimate upper bound on output samples */
-    int max_out = (int)(((int64_t)p_src_frame->frames * resampler->out_rate +
-                         resampler->in_rate - 1) / resampler->in_rate) + 128;
+    int max_out =
+        (int)(((int64_t)p_src_frame->frames * resampler->out_rate + resampler->in_rate - 1) / resampler->in_rate) + 128;
 
-    float* dst_data = (float*)malloc((size_t)in_channels * max_out * sizeof(float));
+    float *dst_data = (float *)malloc((size_t)in_channels * max_out * sizeof(float));
     if (!dst_data) return false;
 
-    const float** in_ptrs = (const float**)calloc((size_t)in_channels, sizeof(float*));
-    float** out_ptrs = (float**)calloc((size_t)in_channels, sizeof(float*));
+    const float **in_ptrs = (const float **)calloc((size_t)in_channels, sizeof(float *));
+    float **out_ptrs = (float **)calloc((size_t)in_channels, sizeof(float *));
     if (!in_ptrs || !out_ptrs) {
         free(dst_data);
-        if (in_ptrs) free((void*)in_ptrs);
+        if (in_ptrs) free((void *)in_ptrs);
         if (out_ptrs) free(out_ptrs);
         return false;
     }
 
     for (int c = 0; c < in_channels; ++c) {
-        in_ptrs[c] = (c < OAVX_MAX_AUDIO_CHANNELS && p_src_frame->planes[c]) ? (const float*)p_src_frame->planes[c] :
-                     ((const float*)p_src_frame->planes[0] + (size_t)c * stride_samples);
+        in_ptrs[c] = (c < OAVX_MAX_AUDIO_CHANNELS && p_src_frame->planes[c])
+                         ? (const float *)p_src_frame->planes[c]
+                         : ((const float *)p_src_frame->planes[0] + (size_t)c * stride_samples);
         out_ptrs[c] = dst_data + (size_t)c * max_out;
     }
 
@@ -1481,7 +1358,7 @@ bool avx_audio_frame_resample(
         }
     }
 
-    free((void*)in_ptrs);
+    free((void *)in_ptrs);
     free(out_ptrs);
 
     memset(p_dst_frame, 0, sizeof(*p_dst_frame));
@@ -1506,29 +1383,21 @@ bool avx_audio_frame_resample(
     return true;
 }
 
-int avx_audio_resample_simple(
-    const float* in_data,
-    int in_samples,
-    int in_rate,
-    float* out_data,
-    int max_out_samples,
-    int out_rate,
-    avx_audio_resample_mode_e mode
-) {
-    if (!in_data || in_samples <= 0 || in_rate <= 0 ||
-        !out_data || max_out_samples <= 0 || out_rate <= 0) {
+int avx_audio_resample_simple(const float *in_data, int in_samples, int in_rate, float *out_data, int max_out_samples,
+                              int out_rate, avx_audio_resample_mode_e mode) {
+    if (!in_data || in_samples <= 0 || in_rate <= 0 || !out_data || max_out_samples <= 0 || out_rate <= 0) {
         return -1;
     }
 
-    avx_resampler_t* r = avx_resampler_create(in_rate, out_rate, 1, mode);
+    avx_resampler_t *r = avx_resampler_create(in_rate, out_rate, 1, mode);
     if (!r) return -1;
 
-    const float* in_ch[1] = { in_data };
-    float* out_ch[1] = { out_data };
+    const float *in_ch[1] = {in_data};
+    float *out_ch[1] = {out_data};
 
     int n = avx_resampler_process(r, in_ch, in_samples, out_ch, max_out_samples);
     if (n < max_out_samples) {
-        float* flushed_ch[1] = { out_data + n };
+        float *flushed_ch[1] = {out_data + n};
         int fn = avx_resampler_flush(r, flushed_ch, max_out_samples - n);
         n += fn;
     }
@@ -1546,18 +1415,80 @@ int avx_audio_resample_simple(
 #define AVX_JITTER_FADE_SAMPLES 96           /* 2 ms smooth crossfade at 48kHz */
 
 #if defined(AVX_OS_WINDOWS)
-    static inline uint64_t get_jitter_time_ns(void) {
-        LARGE_INTEGER freq, count;
-        QueryPerformanceFrequency(&freq);
-        QueryPerformanceCounter(&count);
-        return (uint64_t)((count.QuadPart * 1000000000ULL) / freq.QuadPart);
-    }
+static inline uint64_t get_jitter_time_ns(void) {
+    LARGE_INTEGER freq, count;
+    QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&count);
+    return (uint64_t)((count.QuadPart * 1000000000ULL) / freq.QuadPart);
+}
 #else
-    static inline uint64_t get_jitter_time_ns(void) {
-        struct timespec ts;
-        clock_gettime(CLOCK_MONOTONIC, &ts);
-        return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+static inline uint64_t get_jitter_time_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+}
+#endif
+
+#define AVX_JITTER_SINC_TAPS 16
+#define AVX_JITTER_SINC_HALF 8
+#define AVX_JITTER_SINC_PHASES 256
+
+static float s_jitter_sinc_lut[AVX_JITTER_SINC_PHASES + 1][AVX_JITTER_SINC_TAPS];
+#if defined(_WIN32)
+static INIT_ONCE s_jitter_sinc_once = INIT_ONCE_STATIC_INIT;
+#else
+static pthread_once_t s_jitter_sinc_once = PTHREAD_ONCE_INIT;
+#endif
+
+static double jitter_bessel_i0(double x) {
+    double sum = 1.0;
+    double term = 1.0;
+    double half_x = x * 0.5;
+    for (int k = 1; k <= 24; ++k) {
+        double d = half_x / (double)k;
+        term *= d * d;
+        sum += term;
+        if (term < 1e-15 * sum) break;
     }
+    return sum;
+}
+
+static void jitter_init_sinc_lut(void) {
+    const double beta = 6.0;
+    const double inv_i0 = 1.0 / jitter_bessel_i0(beta);
+    for (int p = 0; p <= AVX_JITTER_SINC_PHASES; ++p) {
+        double frac = (double)p / (double)AVX_JITTER_SINC_PHASES;
+        double sum = 0.0;
+        double w[AVX_JITTER_SINC_TAPS];
+        for (int t = 0; t < AVX_JITTER_SINC_TAPS; ++t) {
+            double x = (double)(t - (AVX_JITTER_SINC_HALF - 1)) - frac;
+            double sinc_val;
+            if (fabs(x) < 1e-9) {
+                sinc_val = 1.0;
+            } else {
+                double px = M_PI * x;
+                sinc_val = sin(px) / px;
+            }
+            double r = x / (double)AVX_JITTER_SINC_HALF;
+            double win = (fabs(r) < 1.0) ? jitter_bessel_i0(beta * sqrt(1.0 - r * r)) * inv_i0 : 0.0;
+            w[t] = sinc_val * win;
+            sum += w[t];
+        }
+        double inv_sum = (sum > 0.0) ? (1.0 / sum) : 1.0;
+        for (int t = 0; t < AVX_JITTER_SINC_TAPS; ++t) {
+            s_jitter_sinc_lut[p][t] = (float)(w[t] * inv_sum);
+        }
+    }
+}
+
+#if defined(_WIN32)
+static BOOL CALLBACK jitter_sinc_once_cb(PINIT_ONCE InitOnce, PVOID Parameter, PVOID *Context) {
+    (void)InitOnce;
+    (void)Parameter;
+    (void)Context;
+    jitter_init_sinc_lut();
+    return TRUE;
+}
 #endif
 
 struct avx_audio_jitter_t {
@@ -1566,7 +1497,7 @@ struct avx_audio_jitter_t {
     int channels;
 
     /* Elastic Planar Ring Buffer */
-    float* ring[AVX_JITTER_MAX_CHANNELS];
+    float *ring[AVX_JITTER_MAX_CHANNELS];
     size_t ring_head;
     size_t ring_tail;
     size_t ring_count;
@@ -1587,6 +1518,7 @@ struct avx_audio_jitter_t {
 
     /* Micro-Slewing / Clock Drift Compensation */
     double phase_accum;
+    float hist[AVX_JITTER_MAX_CHANNELS][AVX_JITTER_SINC_HALF];
 
     /* Concealment State */
     bool in_starvation;
@@ -1595,12 +1527,18 @@ struct avx_audio_jitter_t {
     float last_samples[AVX_JITTER_MAX_CHANNELS];
 };
 
-avx_audio_jitter_t* avx_audio_jitter_create(const avx_audio_jitter_config_t* cfg) {
+avx_audio_jitter_t *avx_audio_jitter_create(const avx_audio_jitter_config_t *cfg) {
     if (!cfg || cfg->sample_rate <= 0 || cfg->channels <= 0 || cfg->channels > AVX_JITTER_MAX_CHANNELS) {
         return NULL;
     }
 
-    avx_audio_jitter_t* jb = (avx_audio_jitter_t*)calloc(1, sizeof(avx_audio_jitter_t));
+#if defined(_WIN32)
+    InitOnceExecuteOnce(&s_jitter_sinc_once, jitter_sinc_once_cb, NULL, NULL);
+#else
+    pthread_once(&s_jitter_sinc_once, jitter_init_sinc_lut);
+#endif
+
+    avx_audio_jitter_t *jb = (avx_audio_jitter_t *)calloc(1, sizeof(avx_audio_jitter_t));
     if (!jb) return NULL;
 
     avx_mutex_init(&jb->lock);
@@ -1618,7 +1556,7 @@ avx_audio_jitter_t* avx_audio_jitter_create(const avx_audio_jitter_config_t* cfg
     jb->target_cushion = jb->base_cushion;
 
     for (int c = 0; c < jb->channels; ++c) {
-        jb->ring[c] = (float*)calloc(jb->capacity, sizeof(float));
+        jb->ring[c] = (float *)calloc(jb->capacity, sizeof(float));
         if (!jb->ring[c]) {
             avx_audio_jitter_destroy(jb);
             return NULL;
@@ -1630,7 +1568,7 @@ avx_audio_jitter_t* avx_audio_jitter_create(const avx_audio_jitter_config_t* cfg
     return jb;
 }
 
-void avx_audio_jitter_destroy(avx_audio_jitter_t* jb) {
+void avx_audio_jitter_destroy(avx_audio_jitter_t *jb) {
     if (!jb) return;
     for (int c = 0; c < AVX_JITTER_MAX_CHANNELS; ++c) {
         if (jb->ring[c]) {
@@ -1642,7 +1580,7 @@ void avx_audio_jitter_destroy(avx_audio_jitter_t* jb) {
     free(jb);
 }
 
-void avx_audio_jitter_reset(avx_audio_jitter_t* jb) {
+void avx_audio_jitter_reset(avx_audio_jitter_t *jb) {
     if (!jb) return;
     avx_mutex_lock(&jb->lock);
     jb->ring_head = 0;
@@ -1658,11 +1596,12 @@ void avx_audio_jitter_reset(avx_audio_jitter_t* jb) {
     jb->current_jitter_ms = 0.0f;
     for (int c = 0; c < AVX_JITTER_MAX_CHANNELS; ++c) {
         jb->last_samples[c] = 0.0f;
+        memset(jb->hist[c], 0, sizeof(jb->hist[c]));
     }
     avx_mutex_unlock(&jb->lock);
 }
 
-void avx_audio_jitter_push(avx_audio_jitter_t* jb, const float* const* channels, int num_samples) {
+void avx_audio_jitter_push(avx_audio_jitter_t *jb, const float *const *channels, int num_samples) {
     if (!jb || !channels || num_samples <= 0) return;
 
     avx_mutex_lock(&jb->lock);
@@ -1685,7 +1624,8 @@ void avx_audio_jitter_push(avx_audio_jitter_t* jb, const float* const* channels,
             }
 
             /* Dynamically adapt target cushion: base + 2.0 * jitter */
-            size_t adaptive_samples = (size_t)(((float)jb->base_cushion) + (2.0f * jb->current_jitter_ms * (float)jb->sample_rate / 1000.0f));
+            size_t adaptive_samples =
+                (size_t)(((float)jb->base_cushion) + (2.0f * jb->current_jitter_ms * (float)jb->sample_rate / 1000.0f));
             if (adaptive_samples < jb->min_cushion) adaptive_samples = jb->min_cushion;
             if (adaptive_samples > jb->max_cushion) adaptive_samples = jb->max_cushion;
             jb->target_cushion = adaptive_samples;
@@ -1697,6 +1637,10 @@ void avx_audio_jitter_push(avx_audio_jitter_t* jb, const float* const* channels,
     for (int s = 0; s < num_samples; ++s) {
         if (jb->ring_count == jb->capacity) {
             /* Drop oldest sample on ring overflow */
+            for (int c = 0; c < jb->channels; ++c) {
+                memmove(&jb->hist[c][0], &jb->hist[c][1], (AVX_JITTER_SINC_HALF - 1) * sizeof(float));
+                jb->hist[c][AVX_JITTER_SINC_HALF - 1] = jb->ring[c][jb->ring_head];
+            }
             jb->ring_head = (jb->ring_head + 1) % jb->capacity;
             jb->ring_count--;
         }
@@ -1716,7 +1660,7 @@ void avx_audio_jitter_push(avx_audio_jitter_t* jb, const float* const* channels,
  * Pulls audio frames with adaptive clock drift slewing (+-500 PPM) and raised-cosine
  * concealment crossfading to prevent audio clicks/pops between unsynchronized clocks.
  */
-int avx_audio_jitter_pull(avx_audio_jitter_t* jb, float* const* out_channels, int requested_samples) {
+int avx_audio_jitter_pull(avx_audio_jitter_t *jb, float *const *out_channels, int requested_samples) {
     if (!jb || !out_channels || requested_samples <= 0) return 0;
 
     avx_mutex_lock(&jb->lock);
@@ -1790,15 +1734,46 @@ int avx_audio_jitter_pull(avx_audio_jitter_t* jb, float* const* out_channels, in
             jb->fade_in_remaining = AVX_JITTER_FADE_SAMPLES;
         }
 
-        /* Normal reading */
+        /* Normal reading (fast-path direct copy at integer phase, 16-tap Kaiser sinc otherwise) */
         size_t idx0 = jb->ring_head;
-        size_t idx1 = (jb->ring_head + 1) % jb->capacity;
         float frac = (float)(jb->phase_accum);
+        bool exact_phase = (frac < 1e-6f);
+        int p0 = 0;
+        float p_alpha = 0.0f;
+        if (!exact_phase) {
+            float pf = frac * (float)AVX_JITTER_SINC_PHASES;
+            p0 = (int)pf;
+            if (p0 >= AVX_JITTER_SINC_PHASES) {
+                p0 = AVX_JITTER_SINC_PHASES - 1;
+                p_alpha = 1.0f;
+            } else {
+                p_alpha = pf - (float)p0;
+            }
+        }
 
         for (int c = 0; c < jb->channels; ++c) {
             float s0 = jb->ring[c][idx0];
-            float s1 = (jb->ring_count > 1) ? jb->ring[c][idx1] : s0;
-            float val = s0 * (1.0f - frac) + s1 * frac;
+            float val;
+            if (exact_phase) {
+                val = s0;
+            } else {
+                float acc = 0.0f;
+                const float *w0 = s_jitter_sinc_lut[p0];
+                const float *w1 = s_jitter_sinc_lut[p0 + 1];
+                for (int t = 0; t < AVX_JITTER_SINC_TAPS; ++t) {
+                    int n = t - (AVX_JITTER_SINC_HALF - 1);
+                    float s_n;
+                    if (n < 0) {
+                        s_n = jb->hist[c][AVX_JITTER_SINC_HALF + n];
+                    } else {
+                        size_t avail_n = ((size_t)n < jb->ring_count) ? (size_t)n : (jb->ring_count - 1);
+                        s_n = jb->ring[c][(idx0 + avail_n) % jb->capacity];
+                    }
+                    float wt = w0[t] + (w1[t] - w0[t]) * p_alpha;
+                    acc += s_n * wt;
+                }
+                val = acc;
+            }
 
             /* Smooth cosine fade-in on starvation recovery */
             if (jb->fade_in_remaining > 0) {
@@ -1822,6 +1797,10 @@ int avx_audio_jitter_pull(avx_audio_jitter_t* jb, float* const* out_channels, in
         while (jb->phase_accum >= 1.0) {
             jb->phase_accum -= 1.0;
             if (jb->ring_count > 0) {
+                for (int c = 0; c < jb->channels; ++c) {
+                    memmove(&jb->hist[c][0], &jb->hist[c][1], (AVX_JITTER_SINC_HALF - 1) * sizeof(float));
+                    jb->hist[c][AVX_JITTER_SINC_HALF - 1] = jb->ring[c][jb->ring_head];
+                }
                 jb->ring_head = (jb->ring_head + 1) % jb->capacity;
                 jb->ring_count--;
             }
@@ -1833,12 +1812,12 @@ int avx_audio_jitter_pull(avx_audio_jitter_t* jb, float* const* out_channels, in
     return delivered;
 }
 
-int avx_audio_jitter_get_depth_samples(const avx_audio_jitter_t* jb) {
+int avx_audio_jitter_get_depth_samples(const avx_audio_jitter_t *jb) {
     if (!jb) return 0;
     return (int)jb->ring_count;
 }
 
-float avx_audio_jitter_get_depth_ms(const avx_audio_jitter_t* jb) {
+float avx_audio_jitter_get_depth_ms(const avx_audio_jitter_t *jb) {
     if (!jb || jb->sample_rate <= 0) return 0.0f;
     return (float)jb->ring_count * 1000.0f / (float)jb->sample_rate;
 }
@@ -1849,92 +1828,134 @@ float avx_audio_jitter_get_depth_ms(const avx_audio_jitter_t* jb) {
 
 oavx_audio_channel_mask_t avx_audio_layout_to_mask(avx_audio_layout_e layout) {
     switch (layout) {
-        case AVX_AUDIO_LAYOUT_MONO:           return OAVX_AUDIO_MASK_MONO;
-        case AVX_AUDIO_LAYOUT_STEREO:         return OAVX_AUDIO_MASK_STEREO;
-        case AVX_AUDIO_LAYOUT_2_1:            return OAVX_AUDIO_MASK_2_1;
-        case AVX_AUDIO_LAYOUT_QUAD:           return OAVX_AUDIO_MASK_QUAD;
-        case AVX_AUDIO_LAYOUT_5_1:            return OAVX_AUDIO_MASK_5_1;
-        case AVX_AUDIO_LAYOUT_7_1:            return OAVX_AUDIO_MASK_7_1;
-        case AVX_AUDIO_LAYOUT_7_1_4:          return OAVX_AUDIO_MASK_7_1_4;
-        case AVX_AUDIO_LAYOUT_BROADCAST_16CH: {
-            uint64_t m = 0;
-            for (int i = 1; i <= 16; ++i) m |= OAVX_AUDIO_CH_DISCRETE_TRACK(i);
-            return m;
-        }
-        case AVX_AUDIO_LAYOUT_BROADCAST_32CH: {
-            uint64_t m = 0;
-            for (int i = 1; i <= 32; ++i) m |= OAVX_AUDIO_CH_DISCRETE_TRACK(i);
-            return m;
-        }
-        case AVX_AUDIO_LAYOUT_DISCRETE:
-        default:
-            return OAVX_AUDIO_MASK_DISCRETE;
+    case AVX_AUDIO_LAYOUT_MONO:
+        return OAVX_AUDIO_MASK_MONO;
+    case AVX_AUDIO_LAYOUT_STEREO:
+        return OAVX_AUDIO_MASK_STEREO;
+    case AVX_AUDIO_LAYOUT_2_1:
+        return OAVX_AUDIO_MASK_2_1;
+    case AVX_AUDIO_LAYOUT_QUAD:
+        return OAVX_AUDIO_MASK_QUAD;
+    case AVX_AUDIO_LAYOUT_5_1:
+        return OAVX_AUDIO_MASK_5_1;
+    case AVX_AUDIO_LAYOUT_7_1:
+        return OAVX_AUDIO_MASK_7_1;
+    case AVX_AUDIO_LAYOUT_7_1_4:
+        return OAVX_AUDIO_MASK_7_1_4;
+    case AVX_AUDIO_LAYOUT_BROADCAST_16CH: {
+        uint64_t m = 0;
+        for (int i = 1; i <= 16; ++i)
+            m |= OAVX_AUDIO_CH_DISCRETE_TRACK(i);
+        return m;
+    }
+    case AVX_AUDIO_LAYOUT_BROADCAST_32CH: {
+        uint64_t m = 0;
+        for (int i = 1; i <= 32; ++i)
+            m |= OAVX_AUDIO_CH_DISCRETE_TRACK(i);
+        return m;
+    }
+    case AVX_AUDIO_LAYOUT_DISCRETE:
+    default:
+        return OAVX_AUDIO_MASK_DISCRETE;
     }
 }
 
 avx_audio_layout_e avx_audio_layout_from_channels(uint16_t channels) {
     switch (channels) {
-        case 1:  return AVX_AUDIO_LAYOUT_MONO;
-        case 2:  return AVX_AUDIO_LAYOUT_STEREO;
-        case 3:  return AVX_AUDIO_LAYOUT_2_1;
-        case 4:  return AVX_AUDIO_LAYOUT_QUAD;
-        case 6:  return AVX_AUDIO_LAYOUT_5_1;
-        case 8:  return AVX_AUDIO_LAYOUT_7_1;
-        case 12: return AVX_AUDIO_LAYOUT_7_1_4;
-        case 16: return AVX_AUDIO_LAYOUT_BROADCAST_16CH;
-        case 32: return AVX_AUDIO_LAYOUT_BROADCAST_32CH;
-        default: return (channels > 0) ? AVX_AUDIO_LAYOUT_DISCRETE : AVX_AUDIO_LAYOUT_UNKNOWN;
+    case 1:
+        return AVX_AUDIO_LAYOUT_MONO;
+    case 2:
+        return AVX_AUDIO_LAYOUT_STEREO;
+    case 3:
+        return AVX_AUDIO_LAYOUT_2_1;
+    case 4:
+        return AVX_AUDIO_LAYOUT_QUAD;
+    case 6:
+        return AVX_AUDIO_LAYOUT_5_1;
+    case 8:
+        return AVX_AUDIO_LAYOUT_7_1;
+    case 12:
+        return AVX_AUDIO_LAYOUT_7_1_4;
+    case 16:
+        return AVX_AUDIO_LAYOUT_BROADCAST_16CH;
+    case 32:
+        return AVX_AUDIO_LAYOUT_BROADCAST_32CH;
+    default:
+        return (channels > 0) ? AVX_AUDIO_LAYOUT_DISCRETE : AVX_AUDIO_LAYOUT_UNKNOWN;
     }
 }
 
 avx_audio_layout_e avx_audio_layout_from_mask(oavx_audio_channel_mask_t mask, uint16_t channels) {
-    if (mask == OAVX_AUDIO_MASK_MONO)   return AVX_AUDIO_LAYOUT_MONO;
+    if (mask == OAVX_AUDIO_MASK_MONO) return AVX_AUDIO_LAYOUT_MONO;
     if (mask == OAVX_AUDIO_MASK_STEREO) return AVX_AUDIO_LAYOUT_STEREO;
-    if (mask == OAVX_AUDIO_MASK_2_1)    return AVX_AUDIO_LAYOUT_2_1;
-    if (mask == OAVX_AUDIO_MASK_QUAD)   return AVX_AUDIO_LAYOUT_QUAD;
-    if (mask == OAVX_AUDIO_MASK_5_1)    return AVX_AUDIO_LAYOUT_5_1;
-    if (mask == OAVX_AUDIO_MASK_7_1)    return AVX_AUDIO_LAYOUT_7_1;
-    if (mask == OAVX_AUDIO_MASK_7_1_4)  return AVX_AUDIO_LAYOUT_7_1_4;
+    if (mask == OAVX_AUDIO_MASK_2_1) return AVX_AUDIO_LAYOUT_2_1;
+    if (mask == OAVX_AUDIO_MASK_QUAD) return AVX_AUDIO_LAYOUT_QUAD;
+    if (mask == OAVX_AUDIO_MASK_5_1) return AVX_AUDIO_LAYOUT_5_1;
+    if (mask == OAVX_AUDIO_MASK_7_1) return AVX_AUDIO_LAYOUT_7_1;
+    if (mask == OAVX_AUDIO_MASK_7_1_4) return AVX_AUDIO_LAYOUT_7_1_4;
     return avx_audio_layout_from_channels(channels);
 }
 
-const char* avx_audio_layout_name(avx_audio_layout_e layout) {
+const char *avx_audio_layout_name(avx_audio_layout_e layout) {
     switch (layout) {
-        case AVX_AUDIO_LAYOUT_MONO:           return "Mono (1.0)";
-        case AVX_AUDIO_LAYOUT_STEREO:         return "Stereo (2.0)";
-        case AVX_AUDIO_LAYOUT_2_1:            return "2.1";
-        case AVX_AUDIO_LAYOUT_QUAD:           return "Quad (4.0)";
-        case AVX_AUDIO_LAYOUT_5_1:            return "5.1 Surround";
-        case AVX_AUDIO_LAYOUT_7_1:            return "7.1 Surround";
-        case AVX_AUDIO_LAYOUT_7_1_4:          return "7.1.4 Immersive";
-        case AVX_AUDIO_LAYOUT_BROADCAST_16CH: return "Broadcast 16-Channel SDI";
-        case AVX_AUDIO_LAYOUT_BROADCAST_32CH: return "Broadcast 32-Channel Pro-Audio";
-        case AVX_AUDIO_LAYOUT_DISCRETE:       return "Discrete Multi-Track";
-        default:                              return "Unknown Layout";
+    case AVX_AUDIO_LAYOUT_MONO:
+        return "Mono (1.0)";
+    case AVX_AUDIO_LAYOUT_STEREO:
+        return "Stereo (2.0)";
+    case AVX_AUDIO_LAYOUT_2_1:
+        return "2.1";
+    case AVX_AUDIO_LAYOUT_QUAD:
+        return "Quad (4.0)";
+    case AVX_AUDIO_LAYOUT_5_1:
+        return "5.1 Surround";
+    case AVX_AUDIO_LAYOUT_7_1:
+        return "7.1 Surround";
+    case AVX_AUDIO_LAYOUT_7_1_4:
+        return "7.1.4 Immersive";
+    case AVX_AUDIO_LAYOUT_BROADCAST_16CH:
+        return "Broadcast 16-Channel SDI";
+    case AVX_AUDIO_LAYOUT_BROADCAST_32CH:
+        return "Broadcast 32-Channel Pro-Audio";
+    case AVX_AUDIO_LAYOUT_DISCRETE:
+        return "Discrete Multi-Track";
+    default:
+        return "Unknown Layout";
     }
 }
 
 uint16_t avx_audio_layout_channels(avx_audio_layout_e layout) {
     switch (layout) {
-        case AVX_AUDIO_LAYOUT_MONO:           return 1;
-        case AVX_AUDIO_LAYOUT_STEREO:         return 2;
-        case AVX_AUDIO_LAYOUT_2_1:            return 3;
-        case AVX_AUDIO_LAYOUT_QUAD:           return 4;
-        case AVX_AUDIO_LAYOUT_5_1:            return 6;
-        case AVX_AUDIO_LAYOUT_7_1:            return 8;
-        case AVX_AUDIO_LAYOUT_7_1_4:          return 12;
-        case AVX_AUDIO_LAYOUT_BROADCAST_16CH: return 16;
-        case AVX_AUDIO_LAYOUT_BROADCAST_32CH: return 32;
-        default:                              return 0;
+    case AVX_AUDIO_LAYOUT_MONO:
+        return 1;
+    case AVX_AUDIO_LAYOUT_STEREO:
+        return 2;
+    case AVX_AUDIO_LAYOUT_2_1:
+        return 3;
+    case AVX_AUDIO_LAYOUT_QUAD:
+        return 4;
+    case AVX_AUDIO_LAYOUT_5_1:
+        return 6;
+    case AVX_AUDIO_LAYOUT_7_1:
+        return 8;
+    case AVX_AUDIO_LAYOUT_7_1_4:
+        return 12;
+    case AVX_AUDIO_LAYOUT_BROADCAST_16CH:
+        return 16;
+    case AVX_AUDIO_LAYOUT_BROADCAST_32CH:
+        return 32;
+    default:
+        return 0;
     }
 }
 
-const char* avx_audio_channel_name(uint16_t channel_idx, avx_audio_layout_e layout) {
+const char *avx_audio_channel_name(uint16_t channel_idx, avx_audio_layout_e layout) {
     if (layout == AVX_AUDIO_LAYOUT_5_1) {
-        static const char* const names[6] = { "Front Left", "Front Right", "Center", "LFE / Sub", "Surround Left", "Surround Right" };
+        static const char *const names[6] = {"Front Left", "Front Right",   "Center",
+                                             "LFE / Sub",  "Surround Left", "Surround Right"};
         if (channel_idx < 6) return names[channel_idx];
     } else if (layout == AVX_AUDIO_LAYOUT_7_1) {
-        static const char* const names[8] = { "Front Left", "Front Right", "Center", "LFE / Sub", "Back Left", "Back Right", "Side Left", "Side Right" };
+        static const char *const names[8] = {"Front Left", "Front Right", "Center",    "LFE / Sub",
+                                             "Back Left",  "Back Right",  "Side Left", "Side Right"};
         if (channel_idx < 8) return names[channel_idx];
     } else if (layout == AVX_AUDIO_LAYOUT_STEREO) {
         if (channel_idx == 0) return "Left";
@@ -1942,17 +1963,15 @@ const char* avx_audio_channel_name(uint16_t channel_idx, avx_audio_layout_e layo
     } else if (layout == AVX_AUDIO_LAYOUT_MONO) {
         if (channel_idx == 0) return "Center / Mono";
     } else if (layout == AVX_AUDIO_LAYOUT_QUAD) {
-        static const char* const names[4] = { "Front Left", "Front Right", "Back Left", "Back Right" };
+        static const char *const names[4] = {"Front Left", "Front Right", "Back Left", "Back Right"};
         if (channel_idx < 4) return names[channel_idx];
     } else if (layout == AVX_AUDIO_LAYOUT_2_1) {
-        static const char* const names[3] = { "Left", "Right", "LFE / Sub" };
+        static const char *const names[3] = {"Left", "Right", "LFE / Sub"};
         if (channel_idx < 3) return names[channel_idx];
     } else if (layout == AVX_AUDIO_LAYOUT_7_1_4) {
-        static const char* const names[12] = {
-            "Front Left", "Front Right", "Center", "LFE / Sub",
-            "Back Left", "Back Right", "Side Left", "Side Right",
-            "Top Front Left", "Top Front Right", "Top Back Left", "Top Back Right"
-        };
+        static const char *const names[12] = {"Front Left",     "Front Right",     "Center",        "LFE / Sub",
+                                              "Back Left",      "Back Right",      "Side Left",     "Side Right",
+                                              "Top Front Left", "Top Front Right", "Top Back Left", "Top Back Right"};
         if (channel_idx < 12) return names[channel_idx];
     }
     static char buf[32];
@@ -1965,13 +1984,8 @@ const char* avx_audio_channel_name(uint16_t channel_idx, avx_audio_layout_e layo
 /* ========================================================================= */
 
 /* Arbitrary N-channel input to M-channel output matrix router with per-crosspoint gains. */
-void avx_audio_route_channels(
-    const float* const* in_planes, int in_channels,
-    float* const* out_planes, int out_channels,
-    const int8_t* channel_map,
-    const float* channel_gains,
-    int frames
-) {
+void avx_audio_route_channels(const float *const *in_planes, int in_channels, float *const *out_planes,
+                              int out_channels, const int8_t *channel_map, const float *channel_gains, int frames) {
     if (!out_planes || out_channels <= 0 || frames <= 0) return;
 
     if (!in_planes || in_channels <= 0) {
@@ -1996,13 +2010,13 @@ void avx_audio_route_channels(
         if (has_aliasing) break;
     }
 
-    float* temp_data = NULL;
-    float** temp_out = NULL;
-    float* const* effective_out = out_planes;
+    float *temp_data = NULL;
+    float **temp_out = NULL;
+    float *const *effective_out = out_planes;
 
     if (has_aliasing) {
-        temp_data = (float*)malloc((size_t)out_channels * (size_t)frames * sizeof(float));
-        temp_out = (float**)malloc((size_t)out_channels * sizeof(float*));
+        temp_data = (float *)malloc((size_t)out_channels * (size_t)frames * sizeof(float));
+        temp_out = (float **)malloc((size_t)out_channels * sizeof(float *));
         if (temp_data && temp_out) {
             for (int o = 0; o < out_channels; ++o) {
                 temp_out[o] = temp_data + (size_t)o * frames;
@@ -2012,7 +2026,7 @@ void avx_audio_route_channels(
     }
 
     for (int o = 0; o < out_channels; ++o) {
-        float* dst = effective_out[o];
+        float *dst = effective_out[o];
         if (!dst && !has_aliasing) continue;
         if (has_aliasing && !out_planes[o]) continue;
 
@@ -2022,7 +2036,7 @@ void avx_audio_route_channels(
         if (src_idx < 0 || src_idx >= in_channels || !in_planes[src_idx] || gain == 0.0f) {
             memset(dst, 0, (size_t)frames * sizeof(float));
         } else {
-            const float* src = in_planes[src_idx];
+            const float *src = in_planes[src_idx];
             if (gain == 1.0f) {
                 if (src != dst) {
                     memcpy(dst, src, (size_t)frames * sizeof(float));
@@ -2046,15 +2060,9 @@ void avx_audio_route_channels(
     }
 }
 
-bool avx_audio_frame_route_channels(
-    const oavx_audio_frame_t* src_frame,
-    oavx_audio_frame_t* dst_frame,
-    const int8_t* channel_map,
-    const float* channel_gains,
-    uint16_t out_channels
-) {
-    if (!src_frame || !src_frame->planes[0] || src_frame->channels == 0 ||
-        src_frame->frames == 0 || !dst_frame) {
+bool avx_audio_frame_route_channels(const oavx_audio_frame_t *src_frame, oavx_audio_frame_t *dst_frame,
+                                    const int8_t *channel_map, const float *channel_gains, uint16_t out_channels) {
+    if (!src_frame || !src_frame->planes[0] || src_frame->channels == 0 || src_frame->frames == 0 || !dst_frame) {
         return false;
     }
     if (out_channels == 0 || out_channels > OAVX_MAX_AUDIO_CHANNELS) {
@@ -2062,7 +2070,7 @@ bool avx_audio_frame_route_channels(
     }
 
     size_t frames = src_frame->frames;
-    float* buf = (float*)calloc((size_t)out_channels * frames, sizeof(float));
+    float *buf = (float *)calloc((size_t)out_channels * frames, sizeof(float));
     if (!buf) return false;
 
     memset(dst_frame, 0, sizeof(*dst_frame));
@@ -2078,21 +2086,18 @@ bool avx_audio_frame_route_channels(
         dst_frame->planes[c] = buf + (size_t)c * frames;
     }
 
-    const float* in_ptrs[OAVX_MAX_AUDIO_CHANNELS];
+    const float *in_ptrs[OAVX_MAX_AUDIO_CHANNELS];
     for (uint16_t c = 0; c < src_frame->channels && c < OAVX_MAX_AUDIO_CHANNELS; ++c) {
-        in_ptrs[c] = (const float*)src_frame->planes[c];
+        in_ptrs[c] = (const float *)src_frame->planes[c];
     }
 
-    avx_audio_route_channels(
-        in_ptrs, src_frame->channels,
-        (float* const*)dst_frame->planes, out_channels,
-        channel_map, channel_gains, (int)frames
-    );
+    avx_audio_route_channels(in_ptrs, src_frame->channels, (float *const *)dst_frame->planes, out_channels, channel_map,
+                             channel_gains, (int)frames);
 
     return true;
 }
 
-static void compute_butterworth_lfe(int sample_rate, float* b0, float* b1, float* b2, float* a1, float* a2) {
+static void compute_butterworth_lfe(int sample_rate, float *b0, float *b1, float *b2, float *a1, float *a2) {
     if (sample_rate <= 0) sample_rate = 48000;
     const float fc = 120.0f; /* 120 Hz standard LFE crossover */
     float omega = 2.0f * (float)M_PI * fc / (float)sample_rate;
@@ -2125,8 +2130,8 @@ struct avx_audio_upmixer_t {
     int delay_samples;
     int delay_cap;
     int delay_pos;
-    float* delay_buf_l;
-    float* delay_buf_r;
+    float *delay_buf_l;
+    float *delay_buf_r;
 
     float b0, b1, b2;
     float a1, a2;
@@ -2134,18 +2139,18 @@ struct avx_audio_upmixer_t {
     float lfe_s2;
 };
 
-void avx_audio_upmix_cfg_default(avx_audio_upmix_cfg_t* cfg) {
+void avx_audio_upmix_cfg_default(avx_audio_upmix_cfg_t *cfg) {
     if (!cfg) return;
-    cfg->center_level = INV_SQRT2;     /* 0.70710678f */
-    cfg->surround_level = INV_SQRT2;   /* 0.70710678f */
-    cfg->lfe_level = 0.5000f;          /* 0.5000f */
-    cfg->ambient_delay_ms = 15;        /* 15 ms standard Haas decorrelation */
+    cfg->center_level = INV_SQRT2;   /* 0.70710678f */
+    cfg->surround_level = INV_SQRT2; /* 0.70710678f */
+    cfg->lfe_level = 0.5000f;        /* 0.5000f */
+    cfg->ambient_delay_ms = 15;      /* 15 ms standard Haas decorrelation */
     cfg->normalize_mode = AVX_AUDIO_NORMALIZE_NONE;
 }
 
-avx_audio_upmixer_t* avx_audio_upmixer_create(int sample_rate, const avx_audio_upmix_cfg_t* cfg) {
+avx_audio_upmixer_t *avx_audio_upmixer_create(int sample_rate, const avx_audio_upmix_cfg_t *cfg) {
     if (sample_rate <= 0) sample_rate = 48000;
-    avx_audio_upmixer_t* u = (avx_audio_upmixer_t*)calloc(1, sizeof(avx_audio_upmixer_t));
+    avx_audio_upmixer_t *u = (avx_audio_upmixer_t *)calloc(1, sizeof(avx_audio_upmixer_t));
     if (!u) return NULL;
 
     u->sample_rate = sample_rate;
@@ -2160,8 +2165,8 @@ avx_audio_upmixer_t* avx_audio_upmixer_create(int sample_rate, const avx_audio_u
 
     u->delay_samples = (int)(((int64_t)u->cfg.ambient_delay_ms * sample_rate) / 1000);
     u->delay_cap = (u->delay_samples > 0) ? (u->delay_samples + 32) : 64;
-    u->delay_buf_l = (float*)calloc(u->delay_cap, sizeof(float));
-    u->delay_buf_r = (float*)calloc(u->delay_cap, sizeof(float));
+    u->delay_buf_l = (float *)calloc(u->delay_cap, sizeof(float));
+    u->delay_buf_r = (float *)calloc(u->delay_cap, sizeof(float));
     if (!u->delay_buf_l || !u->delay_buf_r) {
         free(u->delay_buf_l);
         free(u->delay_buf_r);
@@ -2173,14 +2178,14 @@ avx_audio_upmixer_t* avx_audio_upmixer_create(int sample_rate, const avx_audio_u
     return u;
 }
 
-void avx_audio_upmixer_destroy(avx_audio_upmixer_t* u) {
+void avx_audio_upmixer_destroy(avx_audio_upmixer_t *u) {
     if (!u) return;
     free(u->delay_buf_l);
     free(u->delay_buf_r);
     free(u);
 }
 
-void avx_audio_upmixer_reset(avx_audio_upmixer_t* u) {
+void avx_audio_upmixer_reset(avx_audio_upmixer_t *u) {
     if (!u) return;
     if (u->delay_buf_l) memset(u->delay_buf_l, 0, (size_t)u->delay_cap * sizeof(float));
     if (u->delay_buf_r) memset(u->delay_buf_r, 0, (size_t)u->delay_cap * sizeof(float));
@@ -2189,20 +2194,15 @@ void avx_audio_upmixer_reset(avx_audio_upmixer_t* u) {
     u->lfe_s2 = 0.0f;
 }
 
-void avx_audio_upmixer_process(
-    avx_audio_upmixer_t* u,
-    const float* in_left,
-    const float* in_right,
-    float* const out_channels[6],
-    int frames
-) {
+void avx_audio_upmixer_process(avx_audio_upmixer_t *u, const float *in_left, const float *in_right,
+                               float *const out_channels[6], int frames) {
     if (!u || !out_channels || frames <= 0) return;
-    float* out_fl  = out_channels[0];
-    float* out_fr  = out_channels[1];
-    float* out_c   = out_channels[2];
-    float* out_lfe = out_channels[3];
-    float* out_bl  = out_channels[4];
-    float* out_br  = out_channels[5];
+    float *out_fl = out_channels[0];
+    float *out_fr = out_channels[1];
+    float *out_c = out_channels[2];
+    float *out_lfe = out_channels[3];
+    float *out_bl = out_channels[4];
+    float *out_br = out_channels[5];
 
     float max_peak = 0.0f;
     bool peak_norm = (u->cfg.normalize_mode == AVX_AUDIO_NORMALIZE_PEAK);
@@ -2247,12 +2247,12 @@ void avx_audio_upmixer_process(
         u->lfe_s2 = u->b2 * lfe_in - u->a2 * lfe_filtered;
         float lfe = lfe_filtered * lfe_lvl;
 
-        if (out_fl)  out_fl[i]  = fl;
-        if (out_fr)  out_fr[i]  = fr;
-        if (out_c)   out_c[i]   = c;
+        if (out_fl) out_fl[i] = fl;
+        if (out_fr) out_fr[i] = fr;
+        if (out_c) out_c[i] = c;
         if (out_lfe) out_lfe[i] = lfe;
-        if (out_bl)  out_bl[i]  = bl;
-        if (out_br)  out_br[i]  = br;
+        if (out_bl) out_bl[i] = bl;
+        if (out_br) out_br[i] = br;
 
         if (peak_norm) {
             float a;
@@ -2263,12 +2263,12 @@ void avx_audio_upmixer_process(
             if (out_bl && (a = fabsf(bl)) > max_peak) max_peak = a;
             if (out_br && (a = fabsf(br)) > max_peak) max_peak = a;
         } else if (u->cfg.normalize_mode == AVX_AUDIO_NORMALIZE_NONE) {
-            if (out_fl)  out_fl[i]  = clamp_f32(fl);
-            if (out_fr)  out_fr[i]  = clamp_f32(fr);
-            if (out_c)   out_c[i]   = clamp_f32(c);
+            if (out_fl) out_fl[i] = clamp_f32(fl);
+            if (out_fr) out_fr[i] = clamp_f32(fr);
+            if (out_c) out_c[i] = clamp_f32(c);
             if (out_lfe) out_lfe[i] = clamp_f32(lfe);
-            if (out_bl)  out_bl[i]  = clamp_f32(bl);
-            if (out_br)  out_br[i]  = clamp_f32(br);
+            if (out_bl) out_bl[i] = clamp_f32(bl);
+            if (out_br) out_br[i] = clamp_f32(br);
         }
     }
 
@@ -2276,7 +2276,7 @@ void avx_audio_upmixer_process(
         float inv = 1.0f / max_peak;
         for (int ch = 0; ch < 6; ++ch) {
             if (!out_channels[ch]) continue;
-            float* dst = out_channels[ch];
+            float *dst = out_channels[ch];
             for (int i = 0; i < frames; ++i) {
                 dst[i] *= inv;
             }
@@ -2284,16 +2284,10 @@ void avx_audio_upmixer_process(
     }
 }
 
-void avx_audio_upmix_stereo_to_5_1(
-    const float* in_left,
-    const float* in_right,
-    float* const out_channels[6],
-    int frames,
-    int sample_rate,
-    const avx_audio_upmix_cfg_t* cfg
-) {
+void avx_audio_upmix_stereo_to_5_1(const float *in_left, const float *in_right, float *const out_channels[6],
+                                   int frames, int sample_rate, const avx_audio_upmix_cfg_t *cfg) {
     if (!out_channels || frames <= 0) return;
-    avx_audio_upmixer_t* u = avx_audio_upmixer_create(sample_rate, cfg);
+    avx_audio_upmixer_t *u = avx_audio_upmixer_create(sample_rate, cfg);
     if (!u) return;
     avx_audio_upmixer_process(u, in_left, in_right, out_channels, frames);
     avx_audio_upmixer_destroy(u);
