@@ -160,7 +160,7 @@ static void test_fuzz_wire_unpack(const uint8_t *data, size_t size) {
         if (size >= sizeof(avx_udp_header_t)) {
             avx_udp_header_t uhdr;
             memcpy(&uhdr, data, sizeof(uhdr));
-            if (uhdr.frag_count > 0 && uhdr.frag_count <= AVX_UDP_MAX_FRAGS) {
+            if (uhdr.frag_count > 0) {
                 size_t dest_offset = (size_t)uhdr.frag_idx * AVX_UDP_MAX_FRAG_SIZE;
                 (void)dest_offset;
             }

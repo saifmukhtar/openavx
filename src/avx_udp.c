@@ -560,8 +560,8 @@ static int avx_udp_send_frame_internal(avx_socket_t sock, const void *dest, uint
         if (crypto && crypto->enabled) {
             hdr.reserved |= AVX_UDP_FLAG_ENCRYPTED;
             size_t enc_len = sizeof(enc_buf);
-            if (avx_crypto_rudp_encrypt(crypto, frame_seq, idx, frag_count, &hdr, sizeof(hdr),
-                                        src + offset, chunk_len, enc_buf, &enc_len) != 0) {
+            if (avx_crypto_rudp_encrypt(crypto, frame_seq, idx, frag_count, &hdr, sizeof(hdr), src + offset, chunk_len,
+                                        enc_buf, &enc_len) != 0) {
                 return -1; /* Fail-closed */
             }
             send_payload_ptr = enc_buf;
@@ -622,9 +622,8 @@ static int avx_udp_send_frame_internal(avx_socket_t sock, const void *dest, uint
 #endif
 }
 
-int avx_udp_send_frame_e2ee(avx_socket_t sock, const void *dest, uint32_t frame_seq, uint32_t fourcc,
-                            int64_t timecode, const void *payload, size_t payload_len,
-                            const avx_crypto_rudp_ctx_t *crypto) {
+int avx_udp_send_frame_e2ee(avx_socket_t sock, const void *dest, uint32_t frame_seq, uint32_t fourcc, int64_t timecode,
+                            const void *payload, size_t payload_len, const avx_crypto_rudp_ctx_t *crypto) {
     return avx_udp_send_frame_internal(sock, dest, frame_seq, fourcc, timecode, payload, payload_len,
                                        (uint16_t)(avx_time_ms() & 0xFFFF), 0, crypto);
 }
@@ -635,10 +634,10 @@ int avx_udp_send_frame(avx_socket_t sock, const void *dest, uint32_t frame_seq, 
 }
 
 static bool udp_ingest_fragment(const uint8_t *pkt, size_t pkt_len, uint32_t expected_magic, uint32_t compat_magic,
-                                const avx_crypto_rudp_ctx_t *crypto, void *out_buf, size_t out_max,
-                                size_t *out_size, uint32_t *out_fourcc, int64_t *out_timecode,
-                                uint32_t *curr_frame_seq, uint16_t *total_frags, uint16_t *received_frags,
-                                uint8_t *received_bitmap, size_t *assembled_bytes) {
+                                const avx_crypto_rudp_ctx_t *crypto, void *out_buf, size_t out_max, size_t *out_size,
+                                uint32_t *out_fourcc, int64_t *out_timecode, uint32_t *curr_frame_seq,
+                                uint16_t *total_frags, uint16_t *received_frags, uint8_t *received_bitmap,
+                                size_t *assembled_bytes) {
     if (pkt_len < sizeof(avx_udp_header_t)) return false;
 
     avx_udp_header_t hdr_val;
@@ -646,8 +645,7 @@ static bool udp_ingest_fragment(const uint8_t *pkt, size_t pkt_len, uint32_t exp
     const avx_udp_header_t *hdr = &hdr_val;
 
     if ((hdr->magic != expected_magic && (!compat_magic || hdr->magic != compat_magic)) || hdr->frag_count == 0 ||
-        (uint32_t)hdr->frag_count > (uint32_t)AVX_UDP_MAX_FRAGS || hdr->frag_idx >= hdr->frag_count ||
-        hdr->payload_len > AVX_UDP_MAX_FRAG_SIZE) {
+        hdr->frag_idx >= hdr->frag_count || hdr->payload_len > AVX_UDP_MAX_FRAG_SIZE) {
         return false;
     }
 
@@ -765,8 +763,8 @@ int avx_udp_recv_frame_e2ee(avx_socket_t sock, void *out_buf, size_t out_max, si
         ssize_t n = recv(sock, (char *)packet_buf, sizeof(packet_buf), 0);
         if (n <= 0) continue;
 
-        if (udp_ingest_fragment(packet_buf, (size_t)n, expected_magic, compat_magic, crypto, out_buf, out_max,
-                                out_size, out_fourcc, out_timecode, &curr_frame_seq, &total_frags, &received_frags,
+        if (udp_ingest_fragment(packet_buf, (size_t)n, expected_magic, compat_magic, crypto, out_buf, out_max, out_size,
+                                out_fourcc, out_timecode, &curr_frame_seq, &total_frags, &received_frags,
                                 received_bitmap, &assembled_bytes)) {
             return 0;
         }
@@ -812,8 +810,7 @@ struct avx_udp_rudp_sender_t {
     uint64_t packets_lost;
 };
 
-int avx_udp_rudp_sender_set_key(avx_udp_rudp_sender_t *s,
-                                const uint8_t key[AVX_CRYPTO_KEY_SIZE],
+int avx_udp_rudp_sender_set_key(avx_udp_rudp_sender_t *s, const uint8_t key[AVX_CRYPTO_KEY_SIZE],
                                 const uint8_t salt[AVX_CRYPTO_SALT_SIZE]) {
     if (!s) return -1;
     avx_mutex_lock(&s->lock);
@@ -1011,8 +1008,8 @@ int avx_udp_rudp_sender_service_nacks(avx_udp_rudp_sender_t *s) {
                 if (s->crypto.enabled) {
                     hdr.reserved |= AVX_UDP_FLAG_ENCRYPTED;
                     size_t enc_len = sizeof(packet_buf) - sizeof(hdr);
-                    if (avx_crypto_rudp_encrypt(&s->crypto, hdr.frame_seq, hdr.frag_idx, hdr.frag_count,
-                                                &hdr, sizeof(hdr), found->payload + offset, chunk_len,
+                    if (avx_crypto_rudp_encrypt(&s->crypto, hdr.frame_seq, hdr.frag_idx, hdr.frag_count, &hdr,
+                                                sizeof(hdr), found->payload + offset, chunk_len,
                                                 packet_buf + sizeof(hdr), &enc_len) == 0) {
                         memcpy(packet_buf, &hdr, sizeof(hdr));
                         packet_len = sizeof(hdr) + enc_len;
@@ -1361,8 +1358,7 @@ struct avx_udp_rudp_receiver_t {
     uint64_t packets_lost;
 };
 
-int avx_udp_rudp_receiver_set_key(avx_udp_rudp_receiver_t *r,
-                                  const uint8_t key[AVX_CRYPTO_KEY_SIZE],
+int avx_udp_rudp_receiver_set_key(avx_udp_rudp_receiver_t *r, const uint8_t key[AVX_CRYPTO_KEY_SIZE],
                                   const uint8_t salt[AVX_CRYPTO_SALT_SIZE]) {
     if (!r) return -1;
     avx_mutex_lock(&r->lock);
@@ -1773,9 +1769,9 @@ static void rudp_process_fec_packet(avx_udp_rudp_receiver_t *r, const avx_udp_he
             return;
         }
         size_t dec_len = sizeof(fec_dec_buf);
-        if (avx_crypto_rudp_decrypt(&r->crypto, hdr->frame_seq, hdr->frag_idx, hdr->frag_count,
-                                    hdr, sizeof(*hdr), pkt + sizeof(avx_udp_header_t),
-                                    pkt_len - sizeof(avx_udp_header_t), fec_dec_buf, &dec_len) != 0 ||
+        if (avx_crypto_rudp_decrypt(&r->crypto, hdr->frame_seq, hdr->frag_idx, hdr->frag_count, hdr, sizeof(*hdr),
+                                    pkt + sizeof(avx_udp_header_t), pkt_len - sizeof(avx_udp_header_t), fec_dec_buf,
+                                    &dec_len) != 0 ||
             dec_len < sizeof(avx_fec_wire_header_t)) {
             return;
         }
@@ -1934,8 +1930,7 @@ static void rudp_process_packet(avx_udp_rudp_receiver_t *r, const uint8_t *pkt, 
     memcpy(&hdr_val, pkt, sizeof(hdr_val));
     const avx_udp_header_t *hdr = &hdr_val;
 
-    if ((hdr->magic != expected_magic && (!compat_magic || hdr->magic != compat_magic)) || hdr->frag_count == 0 ||
-        (uint32_t)hdr->frag_count > (uint32_t)AVX_UDP_MAX_FRAGS) {
+    if ((hdr->magic != expected_magic && (!compat_magic || hdr->magic != compat_magic)) || hdr->frag_count == 0) {
         return;
     }
 
@@ -1954,7 +1949,8 @@ static void rudp_process_packet(avx_udp_rudp_receiver_t *r, const uint8_t *pkt, 
         return;
     }
 
-    size_t expected_wire_len = sizeof(avx_udp_header_t) + hdr->payload_len + (is_encrypted ? AVX_CRYPTO_RUDP_OVERHEAD : 0);
+    size_t expected_wire_len =
+        sizeof(avx_udp_header_t) + hdr->payload_len + (is_encrypted ? AVX_CRYPTO_RUDP_OVERHEAD : 0);
     if (pkt_len < expected_wire_len) {
         return;
     }
@@ -1969,9 +1965,9 @@ static void rudp_process_packet(avx_udp_rudp_receiver_t *r, const uint8_t *pkt, 
     const uint8_t *plain_slice = pkt + sizeof(avx_udp_header_t);
     if (is_encrypted) {
         size_t dec_len = sizeof(dec_payload);
-        if (avx_crypto_rudp_decrypt(&r->crypto, hdr->frame_seq, hdr->frag_idx, hdr->frag_count,
-                                    hdr, sizeof(*hdr), pkt + sizeof(avx_udp_header_t),
-                                    hdr->payload_len + AVX_CRYPTO_RUDP_OVERHEAD, dec_payload, &dec_len) != 0 ||
+        if (avx_crypto_rudp_decrypt(&r->crypto, hdr->frame_seq, hdr->frag_idx, hdr->frag_count, hdr, sizeof(*hdr),
+                                    pkt + sizeof(avx_udp_header_t), hdr->payload_len + AVX_CRYPTO_RUDP_OVERHEAD,
+                                    dec_payload, &dec_len) != 0 ||
             dec_len != hdr->payload_len) {
             return;
         }

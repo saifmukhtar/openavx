@@ -26,18 +26,18 @@
 #include "openavx_cli.h"
 
 #if defined(AVX_OS_POSIX)
-    #include <unistd.h>
-    #include <sys/socket.h>
-    #include <netinet/in.h>
-    #include <netinet/tcp.h>
-    #include <arpa/inet.h>
-    #include <netdb.h>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <arpa/inet.h>
+#include <netdb.h>
 #elif defined(AVX_OS_WINDOWS)
-    #include <winsock2.h>
-    #include <ws2tcpip.h>
-    #include <io.h>
-    #define isatty _isatty
-    #define fileno _fileno
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <io.h>
+#define isatty _isatty
+#define fileno _fileno
 #endif
 
 static volatile sig_atomic_t g_stop = 0;
@@ -47,7 +47,7 @@ static void handle_sigint(int sig) {
     g_stop = 1;
 }
 
-static void print_usage(const char* prog) {
+static void print_usage(const char *prog) {
     printf("OpenAVX Tally Light Monitor & Remote Controller\n");
     printf("Usage: %s [options] <stream-name | ip:port | http://url>\n\n", prog);
     printf("Modes:\n");
@@ -72,7 +72,7 @@ static void print_usage(const char* prog) {
     printf("  %s http://localhost:8080 --poll   # Poll local tally via REST JSON\n", prog);
 }
 
-static uint8_t parse_tally_tokens(const char* str) {
+static uint8_t parse_tally_tokens(const char *str) {
     if (!str) return OAVX_TALLY_NONE;
     if (strcasecmp(str, "off") == 0 || strcasecmp(str, "none") == 0 || strcasecmp(str, "clear") == 0) {
         return OAVX_TALLY_NONE;
@@ -94,10 +94,10 @@ static uint8_t parse_tally_tokens(const char* str) {
     return flags;
 }
 
-static const char* tally_to_text(uint8_t flags) {
+static const char *tally_to_text(uint8_t flags) {
     bool prog = (flags & OAVX_TALLY_PROGRAM) != 0;
     bool prev = (flags & OAVX_TALLY_PREVIEW) != 0;
-    bool rec  = (flags & OAVX_TALLY_RECORDING) != 0;
+    bool rec = (flags & OAVX_TALLY_RECORDING) != 0;
 
     if (prog && rec) return "PROGRAM+RECORDING";
     if (prog) return "PROGRAM";
@@ -107,18 +107,14 @@ static const char* tally_to_text(uint8_t flags) {
     return "OFF";
 }
 
-static void print_tally_result(const char* target, uint8_t flags, bool json_out, bool text_out, bool use_ansi) {
+static void print_tally_result(const char *target, uint8_t flags, bool json_out, bool text_out, bool use_ansi) {
     bool prog = (flags & OAVX_TALLY_PROGRAM) != 0;
     bool prev = (flags & OAVX_TALLY_PREVIEW) != 0;
-    bool rec  = (flags & OAVX_TALLY_RECORDING) != 0;
+    bool rec = (flags & OAVX_TALLY_RECORDING) != 0;
 
     if (json_out) {
         printf("{\"stream\":\"%s\",\"program\":%s,\"preview\":%s,\"recording\":%s,\"flags\":%u}\n",
-               target ? target : "",
-               prog ? "true" : "false",
-               prev ? "true" : "false",
-               rec  ? "true" : "false",
-               flags);
+               target ? target : "", prog ? "true" : "false", prev ? "true" : "false", rec ? "true" : "false", flags);
         fflush(stdout);
         return;
     }
@@ -153,12 +149,11 @@ static void print_tally_result(const char* target, uint8_t flags, bool json_out,
             snprintf(badge, sizeof(badge), "\033[90m ○ OFF AIR          \033[0m");
         }
 
-        fprintf(stdout, "\r\033[K[%02d:%02d:%02d] %s  \033[1;37m%-24s\033[0m",
-                tm_buf.tm_hour, tm_buf.tm_min, tm_buf.tm_sec, badge, target ? target : "");
+        fprintf(stdout, "\r\033[K[%02d:%02d:%02d] %s  \033[1;37m%-24s\033[0m", tm_buf.tm_hour, tm_buf.tm_min,
+                tm_buf.tm_sec, badge, target ? target : "");
         fflush(stdout);
     } else {
-        fprintf(stdout, "[%02d:%02d:%02d] [%s] %s\n",
-                tm_buf.tm_hour, tm_buf.tm_min, tm_buf.tm_sec,
+        fprintf(stdout, "[%02d:%02d:%02d] [%s] %s\n", tm_buf.tm_hour, tm_buf.tm_min, tm_buf.tm_sec,
                 tally_to_text(flags), target ? target : "");
         fflush(stdout);
     }
@@ -168,11 +163,12 @@ static void print_tally_result(const char* target, uint8_t flags, bool json_out,
 /* HTTP REST & SSE CLIENT ENGINE                                             */
 /* ========================================================================= */
 
-static bool parse_http_url(const char* url, char* host_out, size_t host_sz, uint16_t* port_out, char* path_out, size_t path_sz) {
+static bool parse_http_url(const char *url, char *host_out, size_t host_sz, uint16_t *port_out, char *path_out,
+                           size_t path_sz) {
     if (!url || strncmp(url, "http://", 7) != 0) return false;
-    const char* p = url + 7;
-    const char* slash = strchr(p, '/');
-    const char* colon = strchr(p, ':');
+    const char *p = url + 7;
+    const char *slash = strchr(p, '/');
+    const char *colon = strchr(p, ':');
 
     if (colon && (!slash || colon < slash)) {
         size_t hlen = (size_t)(colon - p);
@@ -199,7 +195,7 @@ static bool parse_http_url(const char* url, char* host_out, size_t host_sz, uint
     return true;
 }
 
-static avx_socket_t http_connect(const char* host, uint16_t port, uint32_t timeout_ms) {
+static avx_socket_t http_connect(const char *host, uint16_t port, uint32_t timeout_ms) {
     avx_platform_sockets_init();
     char port_str[16];
     snprintf(port_str, sizeof(port_str), "%u", port);
@@ -223,8 +219,8 @@ static avx_socket_t http_connect(const char* host, uint16_t port, uint32_t timeo
     struct timeval tv;
     tv.tv_sec = (time_t)(timeout_ms / 1000);
     tv.tv_usec = (suseconds_t)((timeout_ms % 1000) * 1000);
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, (const void*)&tv, sizeof(tv));
-    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, (const void*)&tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, (const void *)&tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, (const void *)&tv, sizeof(tv));
 #endif
 
     if (connect(fd, res->ai_addr, (socklen_t)res->ai_addrlen) < 0) {
@@ -237,16 +233,8 @@ static avx_socket_t http_connect(const char* host, uint16_t port, uint32_t timeo
     return fd;
 }
 
-static int execute_http_tally(
-    const char* url,
-    bool is_set,
-    uint8_t set_flags,
-    bool poll_once,
-    bool json_out,
-    bool text_out,
-    uint32_t wait_ms,
-    bool quiet)
-{
+static int execute_http_tally(const char *url, bool is_set, uint8_t set_flags, bool poll_once, bool json_out,
+                              bool text_out, uint32_t wait_ms, bool quiet) {
     char host[128];
     char path[256];
     uint16_t port = 80;
@@ -285,14 +273,14 @@ static int execute_http_tally(
 
         char req[512];
         int req_len = snprintf(req, sizeof(req),
-            "POST %s HTTP/1.1\r\n"
-            "Host: %s:%u\r\n"
-            "User-Agent: openavx-tally/%s\r\n"
-            "Content-Type: application/json\r\n"
-            "Content-Length: %zu\r\n"
-            "Connection: close\r\n\r\n"
-            "%s",
-            post_path, host, port, oavx_version(), strlen(body), body);
+                               "POST %s HTTP/1.1\r\n"
+                               "Host: %s:%u\r\n"
+                               "User-Agent: openavx-tally/%s\r\n"
+                               "Content-Type: application/json\r\n"
+                               "Content-Length: %zu\r\n"
+                               "Connection: close\r\n\r\n"
+                               "%s",
+                               post_path, host, port, oavx_version(), strlen(body), body);
 
         if (send(fd, req, req_len, 0) < 0) {
             fprintf(stderr, "Error: Failed to send HTTP POST request\n");
@@ -312,13 +300,12 @@ static int execute_http_tally(
 
         if (strstr(resp, "200 OK") != NULL) {
             if (json_out) {
-                printf("{\"ok\":true,\"stream\":\"%s\",\"flags\":%u,\"status\":\"%s\"}\n",
-                       url, set_flags, tally_to_text(set_flags));
+                printf("{\"ok\":true,\"stream\":\"%s\",\"flags\":%u,\"status\":\"%s\"}\n", url, set_flags,
+                       tally_to_text(set_flags));
             } else if (text_out) {
                 printf("%s\n", tally_to_text(set_flags));
             } else {
-                printf("\033[1;32m[OK]\033[0m Successfully set tally -> %s on %s\n",
-                       tally_to_text(set_flags), url);
+                printf("\033[1;32m[OK]\033[0m Successfully set tally -> %s on %s\n", tally_to_text(set_flags), url);
             }
             return 0;
         } else {
@@ -344,12 +331,12 @@ static int execute_http_tally(
 
         char req[512];
         int req_len = snprintf(req, sizeof(req),
-            "GET %s HTTP/1.1\r\n"
-            "Host: %s:%u\r\n"
-            "User-Agent: openavx-tally/%s\r\n"
-            "Accept: application/json, text/plain\r\n"
-            "Connection: close\r\n\r\n",
-            get_path, host, port, oavx_version());
+                               "GET %s HTTP/1.1\r\n"
+                               "Host: %s:%u\r\n"
+                               "User-Agent: openavx-tally/%s\r\n"
+                               "Accept: application/json, text/plain\r\n"
+                               "Connection: close\r\n\r\n",
+                               get_path, host, port, oavx_version());
 
         send(fd, req, req_len, 0);
 
@@ -363,12 +350,14 @@ static int execute_http_tally(
         }
         resp[n] = '\0';
 
-        const char* body_start = strstr(resp, "\r\n\r\n");
-        if (body_start) body_start += 4;
-        else body_start = resp;
+        const char *body_start = strstr(resp, "\r\n\r\n");
+        if (body_start)
+            body_start += 4;
+        else
+            body_start = resp;
 
         uint8_t flags = OAVX_TALLY_NONE;
-        const char* f_ptr = strstr(body_start, "\"flags\":");
+        const char *f_ptr = strstr(body_start, "\"flags\":");
         if (f_ptr) {
             flags = (uint8_t)atoi(f_ptr + 8);
         } else {
@@ -401,13 +390,13 @@ static int execute_http_tally(
 
         char req[512];
         int req_len = snprintf(req, sizeof(req),
-            "GET %s HTTP/1.1\r\n"
-            "Host: %s:%u\r\n"
-            "User-Agent: openavx-tally/%s\r\n"
-            "Accept: text/event-stream\r\n"
-            "Cache-Control: no-cache\r\n"
-            "Connection: keep-alive\r\n\r\n",
-            sse_path, host, port, oavx_version());
+                               "GET %s HTTP/1.1\r\n"
+                               "Host: %s:%u\r\n"
+                               "User-Agent: openavx-tally/%s\r\n"
+                               "Accept: text/event-stream\r\n"
+                               "Cache-Control: no-cache\r\n"
+                               "Connection: keep-alive\r\n\r\n",
+                               sse_path, host, port, oavx_version());
 
         send(fd, req, req_len, 0);
 
@@ -415,23 +404,24 @@ static int execute_http_tally(
         size_t sse_len = 0;
 
         while (!g_stop) {
-            ssize_t n = recv(fd, sse_buf + sse_len, sizeof(sse_buf) - 1 - sse_len, 0);
+            ssize_t n = recv(fd, sse_buf + sse_len, (int)(sizeof(sse_buf) - 1 - sse_len), 0);
             if (n <= 0) break;
             sse_len += (size_t)n;
             sse_buf[sse_len] = '\0';
 
-            char* line = sse_buf;
-            char* next_line = NULL;
+            char *line = sse_buf;
+            char *next_line = NULL;
 
             while ((next_line = strstr(line, "\n")) != NULL) {
                 *next_line = '\0';
-                char* cur = line;
+                char *cur = line;
                 line = next_line + 1;
 
                 if (strncmp(cur, "data:", 5) == 0) {
-                    char* json = cur + 5;
-                    while (*json == ' ') json++;
-                    const char* f_ptr = strstr(json, "\"flags\":");
+                    char *json = cur + 5;
+                    while (*json == ' ')
+                        json++;
+                    const char *f_ptr = strstr(json, "\"flags\":");
                     if (f_ptr) {
                         uint8_t flags = (uint8_t)atoi(f_ptr + 8);
                         print_tally_result(url, flags, json_out, text_out, use_ansi);
@@ -463,34 +453,22 @@ static int execute_http_tally(
 /* OPENAVX NATIVE MEDIA STREAM TALLY ENGINE                                  */
 /* ========================================================================= */
 
-static int execute_native_tally(
-    const char* target,
-    bool is_set,
-    uint8_t set_flags,
-    bool poll_once,
-    bool json_out,
-    bool text_out,
-    uint32_t wait_ms,
-    uint32_t hold_sec,
-    bool oneshot,
-    bool quiet)
-{
+static int execute_native_tally(const char *target, bool is_set, uint8_t set_flags, bool poll_once, bool json_out,
+                                bool text_out, uint32_t wait_ms, uint32_t hold_sec, bool oneshot, bool quiet) {
     bool is_tty = isatty(fileno(stdout)) != 0;
     bool use_ansi = is_tty && !json_out && !text_out;
 
-    oavx_context_t* ctx = oavx_context_create();
+    oavx_context_t *ctx = oavx_context_create();
     if (!ctx) {
         fprintf(stderr, "Error: Failed to initialize OpenAVX context\n");
         return 1;
     }
 
-    oavx_stream_config_t cfg = {
-        .name = target ? target : "OPENAVX_TALLY_CLI",
-        .direction = OAVX_DIR_RECEIVE,
-        .bandwidth = OAVX_BANDWIDTH_METADATA_ONLY,
-        .color_format = OAVX_COLOR_FORMAT_RGBX_RGBA,
-        .clock_sync = false
-    };
+    oavx_stream_config_t cfg = {.name = target ? target : "OPENAVX_TALLY_CLI",
+                                .direction = OAVX_DIR_RECEIVE,
+                                .bandwidth = OAVX_BANDWIDTH_METADATA_ONLY,
+                                .color_format = OAVX_COLOR_FORMAT_RGBX_RGBA,
+                                .clock_sync = false};
 
     /* Check if target looks like ip:port */
     if (target && strchr(target, ':') != NULL && !strchr(target, ' ')) {
@@ -504,7 +482,7 @@ static int execute_native_tally(
         openavx_cli_kv("transport", "OpenAVX Native Reverse Metadata");
     }
 
-    oavx_stream_t* stream = oavx_stream_open(ctx, &cfg);
+    oavx_stream_t *stream = oavx_stream_open(ctx, &cfg);
     if (!stream) {
         fprintf(stderr, "Error: Failed to connect to stream '%s'\n", target ? target : "");
         oavx_context_destroy(ctx);
@@ -513,7 +491,7 @@ static int execute_native_tally(
 
     /* 1. Control Mode: Command tally state to remote sender */
     if (is_set) {
-        oavx_tally_t set_tally = { .flags = set_flags };
+        oavx_tally_t set_tally = {.flags = set_flags};
         bool ok = oavx_stream_set_tally(stream, &set_tally);
         if (!ok) {
             fprintf(stderr, "Error: Failed to command tally to stream '%s'\n", target ? target : "");
@@ -523,15 +501,15 @@ static int execute_native_tally(
         }
 
         if (json_out) {
-            printf("{\"ok\":true,\"stream\":\"%s\",\"flags\":%u,\"status\":\"%s\"}\n",
-                   target ? target : "", set_flags, tally_to_text(set_flags));
+            printf("{\"ok\":true,\"stream\":\"%s\",\"flags\":%u,\"status\":\"%s\"}\n", target ? target : "", set_flags,
+                   tally_to_text(set_flags));
             fflush(stdout);
         } else if (text_out) {
             printf("%s\n", tally_to_text(set_flags));
             fflush(stdout);
         } else {
-            printf("\033[1;32m[OK]\033[0m Commanded tally %s to '%s'\n",
-                   tally_to_text(set_flags), target ? target : "");
+            printf("\033[1;32m[OK]\033[0m Commanded tally %s to '%s'\n", tally_to_text(set_flags),
+                   target ? target : "");
         }
 
         if (oneshot) {
@@ -606,12 +584,12 @@ static int execute_native_tally(
 /* MAIN CLI SUBCOMMAND ENTRY POINT                                           */
 /* ========================================================================= */
 
-int openavx_cmd_tally(int argc, char** argv) {
+int openavx_cmd_tally(int argc, char **argv) {
     optind = 1;
     signal(SIGINT, handle_sigint);
     signal(SIGTERM, handle_sigint);
 
-    const char* set_arg = NULL;
+    const char *set_arg = NULL;
     bool poll_once = false;
     bool json_out = false;
     bool text_out = false;
@@ -620,53 +598,46 @@ int openavx_cmd_tally(int argc, char** argv) {
     uint32_t wait_ms = 3000;
     uint32_t hold_sec = 0;
 
-    static struct option long_opts[] = {
-        {"set",      required_argument, 0, 's'},
-        {"poll",     no_argument,       0, 'p'},
-        {"json",     no_argument,       0, 'j'},
-        {"text",     no_argument,       0, 't'},
-        {"wait",     required_argument, 0, 'w'},
-        {"duration", required_argument, 0, 'd'},
-        {"oneshot",  no_argument,       0, '1'},
-        {"quiet",    no_argument,       0, 'q'},
-        {"help",     no_argument,       0, 'h'},
-        {0, 0, 0, 0}
-    };
+    static struct option long_opts[] = {{"set", required_argument, 0, 's'},  {"poll", no_argument, 0, 'p'},
+                                        {"json", no_argument, 0, 'j'},       {"text", no_argument, 0, 't'},
+                                        {"wait", required_argument, 0, 'w'}, {"duration", required_argument, 0, 'd'},
+                                        {"oneshot", no_argument, 0, '1'},    {"quiet", no_argument, 0, 'q'},
+                                        {"help", no_argument, 0, 'h'},       {0, 0, 0, 0}};
 
     int opt;
     while ((opt = getopt_long(argc, argv, "s:pjtw:d:1qh", long_opts, NULL)) != -1) {
         switch (opt) {
-            case 's':
-                set_arg = optarg;
-                break;
-            case 'p':
-                poll_once = true;
-                break;
-            case 'j':
-                json_out = true;
-                break;
-            case 't':
-                text_out = true;
-                break;
-            case 'w':
-                wait_ms = (uint32_t)atoi(optarg);
-                if (wait_ms == 0) wait_ms = 3000;
-                break;
-            case 'd':
-                hold_sec = (uint32_t)atoi(optarg);
-                break;
-            case '1':
-                oneshot = true;
-                break;
-            case 'q':
-                quiet = true;
-                break;
-            case 'h':
-                print_usage(argv[0]);
-                return 0;
-            default:
-                print_usage(argv[0]);
-                return 1;
+        case 's':
+            set_arg = optarg;
+            break;
+        case 'p':
+            poll_once = true;
+            break;
+        case 'j':
+            json_out = true;
+            break;
+        case 't':
+            text_out = true;
+            break;
+        case 'w':
+            wait_ms = (uint32_t)atoi(optarg);
+            if (wait_ms == 0) wait_ms = 3000;
+            break;
+        case 'd':
+            hold_sec = (uint32_t)atoi(optarg);
+            break;
+        case '1':
+            oneshot = true;
+            break;
+        case 'q':
+            quiet = true;
+            break;
+        case 'h':
+            print_usage(argv[0]);
+            return 0;
+        default:
+            print_usage(argv[0]);
+            return 1;
         }
     }
 
@@ -676,13 +647,14 @@ int openavx_cmd_tally(int argc, char** argv) {
         return 1;
     }
 
-    const char* target = argv[optind];
+    const char *target = argv[optind];
     bool is_set = (set_arg != NULL);
     uint8_t set_flags = is_set ? parse_tally_tokens(set_arg) : OAVX_TALLY_NONE;
 
     if (strncmp(target, "http://", 7) == 0 || strncmp(target, "https://", 8) == 0) {
         return execute_http_tally(target, is_set, set_flags, poll_once, json_out, text_out, wait_ms, quiet);
     } else {
-        return execute_native_tally(target, is_set, set_flags, poll_once, json_out, text_out, wait_ms, hold_sec, oneshot, quiet);
+        return execute_native_tally(target, is_set, set_flags, poll_once, json_out, text_out, wait_ms, hold_sec,
+                                    oneshot, quiet);
     }
 }

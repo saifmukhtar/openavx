@@ -203,12 +203,15 @@
         avx_tx_disable_rtsp_server;
         avx_tx_get_rtsp_port;
         avx_fmp4_generate_init_segment;
+        avx_fmp4_generate_init_segment_av;
         avx_fmp4_generate_media_fragment;
+        avx_fmp4_generate_audio_fragment;
         avx_web_server_create;
         avx_web_server_destroy;
         avx_web_server_get_client_count;
         avx_web_server_get_port;
         avx_web_server_feed_frame;
+        avx_web_server_feed_audio;
         avx_web_server_set_ingress_callback;
         avx_web_server_broadcast_tally;
         avx_sha1_hash;
