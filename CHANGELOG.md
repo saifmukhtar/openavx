@@ -5,16 +5,26 @@ All notable changes to **OpenAVX** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - 2026-11-30
 
 ### Added
 - **Public API/ABI Stability & Compile-Time Version Macros**:
   - Added `OPENAVX_VERSION_MAJOR`, `OPENAVX_VERSION_MINOR`, `OPENAVX_VERSION_PATCH`, `OPENAVX_VERSION_STRING`, `OPENAVX_VERSION_HEX`, and `OPENAVX_VERSION_CHECK(maj, min, pat)` to `include/openavx.h`, verified against CMake `PROJECT_VERSION` at configure time.
   - Added `struct_size` + `oavx_stream_config_init()` and trailing `reserved[32]` ABI padding across public `oavx_*` structs (`oavx_stream_config_t`, `oavx_video_frame_t`, `oavx_audio_frame_t`, `oavx_wire_profile_t`).
   - Added `passphrase` parameter parity for native E2EE (`X25519 + XChaCha20-Poly1305`) to the C++11 RAII `oavx::Stream` wrapper in `include/openavx.hpp`.
+  - Added concise docstrings across public APIs in `include/openavx.h`.
+- **End-to-End Encryption v2 (E2EE v2)**:
+  - Implemented `X25519 + XChaCha20-Poly1305` with optional PSK across TCP and RUDP transports (`#33`, `#34`).
+- **Audio & Video Codec / Transport Enhancements**:
+  - Added runtime `libavcodec` AAC-LC audio decoding with ADTS framing and Opus RTSP audio decode.
+  - Added `FLT_INTERLEAVED`, `S16_INTERLEAVED`, and `S32_INTERLEAVED` audio input support on send (`#10`).
+  - Enabled `AVX_AUDIO_RESAMPLE_SINC` in `avx_framesync` (`#19`).
 - **Web Preview & Camera Protocols**:
-  - Added Opus audio track support in the embedded HTTP fMP4 web preview server (`src/avx_web.c`).
-  - Hardened ONVIF Profile S/T (Media1 & Media2) discovery/PTZ and RTSP 1.0 + RTP engine.
+  - Added Opus audio track support in the embedded HTTP fMP4 web preview server (`src/avx_web.c`, `#37`).
+  - Hardened ONVIF Profile S/T (Media1 & Media2) CLI/discovery/PTZ and RTSP 1.0 + PCMU gateway/monitor/virtcam ingest (`#35`, `#36`).
+- **Regression Tests & Portable Benchmark Suite**:
+  - Added 12 portable regression, E2EE, HDR, framesync, adaptive-audio, and fuzz tests in `test/`.
+  - Added portable `benchmark/` suite (`test_audio_latency`, `test_video_latency_4k`, `test_rudp_fec_rate_control`, `test_netem_audio`, `tsan_audio_stress`, `tsan_video_stress`, `audio_bench_pipe`, `test_shq_min`) and refreshed `BENCHMARK.md` with Release and `tc netem` packet-loss results.
 
 ### Changed
 - **Strict Public / Private API Split**:
@@ -24,11 +34,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Fixed standalone `-std=c99` / `-std=c++11` header cleanliness across `include/avx_platform.h` and `include/openavx.hpp`.
 
 ### Fixed
+- **10-bit HDR & Separate-Plane `P216`/`PA16` Encoding**:
+  - Fixed out-of-bounds read in `src/avx_video_avcodec.c` 8-bit `YUV420P` fallback when `P216`/`PA16` `planes[0]` and `planes[1]` are separate allocations, and fixed `V210` partial blocks, 10-bit HEVC/AV01 encode, and dynamic RUDP fragments (`#25`).
+- **Interlaced Video & Row Strides**:
+  - Extended `AVXV` wire header to 40 bytes with flags to preserve `scan_type` (`#30`), fixed `avcodec` BGRA padded row stride (`#31`, `#32`), and fixed BT.709 color matrix (`#8`).
 - **SpeedHQ High-Frequency 1-px Desync & Attenuation (#26)**:
   - Fixed 4-bit `EOB` bitstream desync in `decode_single_block_c99` (`src/avx_speedhq.c`) when AC coefficient `63` is non-zero, and clamped `ESCAPE` levels to `[-2048, 2047]`.
   - Added orthonormal $\sqrt{2}$ basis normalization (`256, 355, 301, 201, 71`) to `k = 1..7` in both `FDCT` and `IDCT` across Scalar, AVX2, and NEON (`src/avx_simd.c`).
-- **Audio Jitter-Buffer Drift Slewing (#22)**:
-  - Replaced 2-tap linear interpolation in `avx_audio_jitter_pull` (`src/avx_audio.c`) with a 256-phase, 16-tap Kaiser-windowed sinc interpolator (`beta = 6.0`) plus a zero-overhead direct-copy fast path at integer phase, eliminating high-frequency roll-off on `44.1 -> 48 kHz` streams.
+- **Audio Jitter-Buffer, Bounds & Adaptive Compression**:
+  - Replaced 2-tap linear interpolation in `avx_audio_jitter_pull` (`src/avx_audio.c`) with a 256-phase, 16-tap Kaiser-windowed sinc interpolator (`beta = 6.0`) plus a zero-overhead direct-copy fast path at integer phase (`#22`).
+  - Enforced `AVXA` wire bounds and NaN/Inf clamping in converters (`#21`), refreshed client `congestion_level` in adaptive audio send (`#15`), and derived RUDP E2EE key from sender handshake name (`#17`).
+- **RUDP, Discovery & Concurrency**:
+  - Honored `timeout_ms == 0` in RUDP for non-blocking framesync drain (`#28`).
+  - Fixed 5 TSan data races in sender lifecycle, client teardown, and config init (`#13`), plus mDNS discovery race and macOS DAL plugin E2E cleanup.
 
 ## [0.2.2] - 2026-11-25
 
