@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/saifmukhtar/openavx/actions/workflows/ci.yml/badge.svg)](https://github.com/saifmukhtar/openavx/actions/workflows/ci.yml)
 [![Release](https://github.com/saifmukhtar/openavx/actions/workflows/release.yml/badge.svg)](https://github.com/saifmukhtar/openavx/actions/workflows/release.yml)
+[![Coverity Scan Build Status](https://img.shields.io/coverity/scan/33422.svg)](https://scan.coverity.com/projects/saifmukhtar-openavx)
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue.svg)](LICENSE)
 [![Standard: C99 / C++11](https://img.shields.io/badge/Standard-C99%20%7C%20C%2B%2B11-informational.svg)](CONTRIBUTING.md)
 [![Platforms: Linux | macOS | Windows](https://img.shields.io/badge/Platforms-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](.github/workflows/ci.yml)
