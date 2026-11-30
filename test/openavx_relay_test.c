@@ -388,6 +388,42 @@ static void test_tcp_wan_signaling(void)
     printf("    [PASS] Test 6: TCP WAN signaling passed.\n");
 }
 
+static void test_relay_bind_unacked_fails(void)
+{
+    printf("[*] Test 7: Relay client bind fails when all 3 BIND ACKs are dropped...\n");
+
+    avx_socket_t blackhole_sock = avx_udp_create_socket(0, false);
+    assert(blackhole_sock != AVX_INVALID_SOCKET);
+
+    struct sockaddr_in bh_addr;
+    avx_socklen_t bh_len = sizeof(bh_addr);
+    memset(&bh_addr, 0, sizeof(bh_addr));
+    assert(getsockname(blackhole_sock, (struct sockaddr *)&bh_addr, &bh_len) == 0);
+    uint16_t bh_port = ntohs(bh_addr.sin_port);
+    assert(bh_port != 0);
+
+    avx_socket_t client_sock = avx_udp_create_socket(0, false);
+    assert(client_sock != AVX_INVALID_SOCKET);
+
+    int ret = avx_relay_client_bind_session(client_sock, "127.0.0.1", bh_port, 404, true);
+    assert(ret == -1);
+
+    /* Confirm all 3 BIND packets actually reached the silent relay socket */
+    avx_socket_set_recv_timeout(blackhole_sock, 100);
+    int rx_binds = 0;
+    for (int i = 0; i < 4; ++i) {
+        char buf[64];
+        ssize_t n = recvfrom(blackhole_sock, buf, sizeof(buf), 0, NULL, NULL);
+        if (n <= 0) break;
+        rx_binds++;
+    }
+    assert(rx_binds == 3);
+
+    avx_socket_close(client_sock);
+    avx_socket_close(blackhole_sock);
+    printf("    [PASS] Test 7: Unacknowledged relay bind returned -1 after 3 attempts.\n");
+}
+
 int main(void)
 {
     avx_platform_sockets_init();
@@ -400,6 +436,7 @@ int main(void)
     test_transparent_relay();
     test_rudp_fec_stream_over_relay();
     test_tcp_wan_signaling();
+    test_relay_bind_unacked_fails();
 
     avx_platform_sockets_cleanup();
     printf("\n[PASS] All OpenAVX WAN Discovery & Relay Server tests passed successfully!\n\n");

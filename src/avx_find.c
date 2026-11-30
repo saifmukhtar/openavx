@@ -121,11 +121,10 @@ static void avx_find_drain_mdns(avx_find_ctx_t *slot) {
 
     uint8_t pkt[2048];
     struct sockaddr_in from;
-    socklen_t from_len = sizeof(from);
 
     while (1) {
         memset(&from, 0, sizeof(from));
-        from_len = sizeof(from);
+        socklen_t from_len = sizeof(from);
         ssize_t n = recvfrom(slot->mdns_sock, pkt, sizeof(pkt), 0,
                              (struct sockaddr*)&from, &from_len);
         if (n <= 12) break;

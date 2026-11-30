@@ -586,7 +586,6 @@ static int v4l2_dec_decode(void *backend_ctx,
     size_t src_p0_len = ctx->cap_bufs[idx].lens[0];
 
     if (ctx->v4l2_cap_fmt == V4L2_PIX_FMT_NV12 || ctx->v4l2_cap_fmt == V4L2_PIX_FMT_NV12M) {
-        uint32_t ch = (h + 1) / 2;
         for (uint32_t y = 0; y < h; ++y) {
             if ((size_t)y * y_stride + w <= src_p0_len) {
                 memcpy(ctx->frame_buf + (size_t)y * w, src_p0 + (size_t)y * y_stride, w);
@@ -617,8 +616,6 @@ static int v4l2_dec_decode(void *backend_ctx,
         out_frame->strides[3] = 0;
     } else {
         /* Fallback I420 (single-plane contiguous Y + U + V) */
-        uint32_t cw = (w + 1) / 2;
-        uint32_t ch = (h + 1) / 2;
         for (uint32_t y = 0; y < h; ++y) {
             if ((size_t)y * y_stride + w <= src_p0_len) {
                 memcpy(ctx->frame_buf + (size_t)y * w, src_p0 + (size_t)y * y_stride, w);

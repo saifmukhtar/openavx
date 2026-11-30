@@ -260,7 +260,6 @@ int openavx_cmd_gateway(int argc, char **argv) {
     char web_url[256] = "";
     if (enable_web) {
         if (oavx_stream_enable_web_preview(tx, web_port) == OAVX_SUCCESS) {
-            web_port = oavx_stream_get_web_preview_port(tx);
             oavx_stream_get_web_preview_url(tx, web_url, sizeof(web_url));
         } else {
             oavx_log_write(OAVX_LOG_ERROR, "gateway", "Failed to activate Web Preview server on port %u", web_port);

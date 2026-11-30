@@ -197,7 +197,6 @@ static void test_heavy_jitter_framesync(oavx_context_t *ctx) {
     }
 
     int captured = 0, silent_frames = 0;
-    double sum_sig = 0.0, sum_err = 0.0;
     /* Alternate: 55 ms stall (0 sends, 2-3 captures) then 3-frame burst */
     for (int round = 0; round < 12; ++round) {
         /* Burst 3 frames back-to-back (0 ms apart) */
@@ -233,9 +232,6 @@ static void test_heavy_jitter_framesync(oavx_context_t *ctx) {
                 }
                 if (sqrtf(rms_l / frames) < 0.05f || sqrtf(rms_r / frames) < 0.05f) {
                     silent_frames++;
-                } else {
-                    sum_sig += (double)rms_l;
-                    (void)sum_err;
                 }
                 captured++;
             }

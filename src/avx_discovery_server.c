@@ -1013,7 +1013,7 @@ int avx_relay_client_bind_session(avx_socket_t sock, const char *relay_ip, uint1
     }
 
     freeaddrinfo(res);
-    return 0; /* Successfully transmitted bind sequence */
+    return acked ? 0 : -1;
 }
 
 /* Prefixes 4-byte session header to UDP packet and dispatches via discovery server relay. */

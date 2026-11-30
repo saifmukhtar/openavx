@@ -1690,7 +1690,7 @@ static size_t rtsp_b64_decode(const char *src, size_t src_len, uint8_t *dst, siz
     size_t out = 0;
     for (size_t i = 0; i < src_len; ++i) {
         unsigned char c = (unsigned char)src[i];
-        int d = -1;
+        int d;
         if (c >= 'A' && c <= 'Z')
             d = c - 'A';
         else if (c >= 'a' && c <= 'z')

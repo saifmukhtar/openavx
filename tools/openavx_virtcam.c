@@ -130,7 +130,7 @@ static int virtcam_run_doctor(void) {
                 if (*val == '"') val++;
                 size_t l = strlen(val);
                 if (l > 0 && val[l - 1] == '\n') val[--l] = '\0';
-                if (l > 0 && val[l - 1] == '"') val[--l] = '\0';
+                if (l > 0 && val[l - 1] == '"') val[l - 1] = '\0';
                 snprintf(os_name, sizeof(os_name), "%s", val);
                 break;
             }
@@ -262,7 +262,7 @@ static int virtcam_run_install(void) {
                 if (*val == '"') val++;
                 size_t l = strlen(val);
                 if (l > 0 && val[l - 1] == '\n') val[--l] = '\0';
-                if (l > 0 && val[l - 1] == '"') val[--l] = '\0';
+                if (l > 0 && val[l - 1] == '"') val[l - 1] = '\0';
                 snprintf(distro_id, sizeof(distro_id), "%s", val);
                 break;
             }

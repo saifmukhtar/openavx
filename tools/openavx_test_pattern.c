@@ -492,7 +492,6 @@ int openavx_cmd_pattern(int argc, char** argv) {
     char web_url[256] = "";
     if (enable_web) {
         if (oavx_stream_enable_web_preview(p_send, web_port) == OAVX_SUCCESS) {
-            web_port = oavx_stream_get_web_preview_port(p_send);
             oavx_stream_get_web_preview_url(p_send, web_url, sizeof(web_url));
         } else {
             oavx_log_write(OAVX_LOG_ERROR, "pattern", "Failed to start HTTP Web Preview server on port %u", web_port);

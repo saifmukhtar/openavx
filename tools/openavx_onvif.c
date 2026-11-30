@@ -286,7 +286,7 @@ static int cmd_ptz(int argc, char **argv) {
 
     if (quiet) openavx_cli_set_quiet(true);
 
-    int rc = -1;
+    int rc;
     if (strcmp(action, "move") == 0) {
         rc = avx_onvif_ptz_continuous_move(ptz_xaddr, token, user, pass, pan, tilt, zoom, timeout_ms);
     } else if (strcmp(action, "abs") == 0) {
