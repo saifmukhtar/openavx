@@ -362,7 +362,7 @@ See [`BENCHMARK.md`](BENCHMARK.md) for full empirical benchmarks, glass-to-glass
 * [`CHANGELOG.md`](CHANGELOG.md) — Release notes and unreleased development updates.
 * [`SECURITY.md`](SECURITY.md) — Vulnerability disclosure policy.
 * [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) — Community standards and behavior expectations.
-* [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) — Attribution and notices for vendored and dynamically loaded components.
+* [`NOTICE`](NOTICE) — Attribution and notices for vendored and dynamically loaded components.
 
 ---
 
@@ -382,7 +382,7 @@ OpenAVX is licensed under the **GNU Affero General Public License v3 with the Li
 
 * **Application Linking**: You may freely link `libopenavx` with independent applications, plugins (including OBS Studio), and commercial software without your own code becoming subject to the AGPL.
 * **Core Engine**: Any modifications or improvements made directly to OpenAVX itself must remain open-source under the AGPLv3.
-* **Third-Party Notices**: For third-party libraries and compatibility headers included or dynamically referenced by OpenAVX, see [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+* **Third-Party Notices**: For third-party libraries and compatibility headers included or dynamically referenced by OpenAVX, see [`NOTICE`](NOTICE).
 * **Trademark**: The **OpenAVX** name, wordmark, and logo are trademarks of Saif Mukhtar and are **not** granted by the code license. Forks, modified builds, and third-party products may not use the **OpenAVX** name or logo to brand or imply endorsement without prior written permission (factual references such as *"built with OpenAVX"* or *"compatible with OpenAVX"* are permitted).
 
 ---

@@ -26,4 +26,4 @@ OpenAVX (`openavx`) is an independent C99 media transport library built from pub
 
 Independent codebase authored by **Saif Mukhtar**. Standards-based FourCC tags and format identifiers are used for native media identification; OpenAVX has no affiliation with any third-party SDK vendor.
 
-For notices and attribution covering vendored compatibility headers (PipeWire/SPA), third-party cryptographic routines (Monocypher), and optional runtime bindings (FFmpeg), see [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+For notices and attribution covering vendored compatibility headers (PipeWire/SPA), third-party cryptographic routines (Monocypher), and optional runtime bindings (FFmpeg), see [`NOTICE`](NOTICE).

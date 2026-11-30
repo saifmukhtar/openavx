@@ -27,7 +27,7 @@ ctest --test-dir build --output-on-failure
 4. **Public Symbols & Headers:**
    * Keep the public SDK surface strictly confined to [`include/openavx.h`](include/openavx.h) (`oavx_*` C99 API) and [`include/openavx.hpp`](include/openavx.hpp) (C++11 wrapper). Internal `avx_*.h` headers are private to `src/`, `tools/`, and `test/` and must not be installed.
    * Mark public `oavx_*` exports in `include/openavx.h` with `OPENAVX_API` and register them in [`openavx.map`](openavx.map) (do not export private `avx_*` symbols in `openavx.map`).
-   * Add the standard `SPDX-License-Identifier: AGPL-3.0-or-later WITH Classpath-exception-2.0` + copyright header across `include/`, `src/`, `tools/`, `test/`, and `fuzz/` (vendored code in `third-party/` and SpeedHQ in `src/avx_speedhq.c` retain their respective upstream licenses per [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)).
+   * Add the standard `SPDX-License-Identifier: AGPL-3.0-or-later WITH Classpath-exception-2.0` + copyright header across `include/`, `src/`, `tools/`, `test/`, and `fuzz/` (vendored code in `third-party/` and SpeedHQ in `src/avx_speedhq.c` retain their respective upstream licenses per [`NOTICE`](NOTICE)).
 5. **Code Formatting:** Format C and C++ source files using `clang-format -i <file>` with the root [`.clang-format`](.clang-format) configuration before opening a pull request.
 
 ## Pull Request & CLA Sign-Off

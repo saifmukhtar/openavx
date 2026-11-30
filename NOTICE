@@ -1,0 +1,55 @@
+OpenAVX
+Copyright (c) 2026 Saif Mukhtar
+
+This product includes or interfaces with third-party software components.
+Attribution and license notices for those components are listed below.
+
+------------------------------------------------------------------------
+1. SpeedHQ Codec Implementation
+------------------------------------------------------------------------
+Location:  src/avx_speedhq.c, include/avx_speedhq.h
+Upstream:  FFmpeg (libavcodec/speedhq.c, libavcodec/speedhqenc.c)
+Copyright: Copyright (c) 2017 Steinar H. Gunderson,
+           Copyright (c) FFmpeg contributors
+License:   LGPL-2.1-or-later (SPDX-License-Identifier: LGPL-2.1-or-later)
+
+The standalone SpeedHQ intra-frame DCT codec and VLC tables are derived
+from FFmpeg's implementation and distributed under the GNU Lesser
+General Public License version 2.1 or later.
+
+------------------------------------------------------------------------
+2. Monocypher
+------------------------------------------------------------------------
+Location:  third-party/monocypher/monocypher.c, third-party/monocypher/monocypher.h
+Upstream:  https://monocypher.org
+Copyright: Copyright (c) 2017-2020 Loup Vaillant
+License:   BSD-2-Clause OR CC0-1.0
+
+Used for authenticated encryption (ChaCha20-Poly1305 / XChaCha20). Source
+files retain their original copyright notices and disclaimers.
+
+------------------------------------------------------------------------
+3. PipeWire & Simple Plugin API (SPA) Headers
+------------------------------------------------------------------------
+Location:  third-party/pipewire/pipewire-0.3/, third-party/pipewire/spa-0.2/
+Upstream:  https://pipewire.org
+Copyright: Copyright (c) 2018 Wim Taymans, Red Hat, Inc., Collabora Ltd.,
+           and PipeWire contributors
+License:   MIT License (SPDX-License-Identifier: MIT)
+
+The headers are vendored for cross-platform compilation without requiring
+system PipeWire development headers. Each header keeps its original
+SPDX identifier and copyright notice under the MIT License.
+
+------------------------------------------------------------------------
+4. FFmpeg Runtime Bindings (Optional)
+------------------------------------------------------------------------
+Location:  src/avx_video_avcodec.c
+Upstream:  https://ffmpeg.org
+Copyright: FFmpeg developers (Fabrice Bellard, Michael Niedermayer, et al.)
+License:   LGPL-2.1-or-later / GPL-2.0-or-later (depending on host build)
+
+OpenAVX does not bundle or statically link FFmpeg binaries. It loads
+system-installed libavcodec and libavutil at runtime via dlopen /
+LoadLibrary for optional compressed video codecs. Those system libraries
+remain under their own LGPL or GPL licenses.
