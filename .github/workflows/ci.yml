@@ -150,3 +150,44 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: ctest --test-dir build-san -R "^(openavx_audio_test|openavx_audio_codec_test|openavx_loopback_test|openavx_compressed_loopback_test|openavx_simd_audit_test)$" --output-on-failure --timeout 90
+
+  # ============================================================================
+  # 5. MemorySanitizer (MSan) Core Verification
+  # ============================================================================
+  msan:
+    name: MemorySanitizer (MSan)
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Configure CMake (MSan)
+        run: >
+          cmake -B build-msan
+          -DCMAKE_C_COMPILER=clang
+          -DCMAKE_CXX_COMPILER=clang++
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DCMAKE_C_EXTENSIONS=OFF
+          -DBUILD_TESTING=ON
+          -DBUILD_BENCHMARKS=OFF
+          -DBUILD_TOOLS=OFF
+          -DCMAKE_C_FLAGS="-fsanitize=memory -fsanitize-memory-track-origins -fno-omit-frame-pointer -g -O1"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=memory"
+          -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=memory"
+
+      - name: Build Core MSan Tests
+        run: >
+          cmake --build build-msan --target
+          openavx_fec_test openavx_crypto_test openavx_rudp_test
+          openavx_speedhq_test openavx_speedhq_alpha_test openavx_alpha_color_test
+          openavx_rate_control_test openavx_hdr_test openavx_framesync_util_test
+          test_util_edge_cases test_malformed_avxa test_e2ee_v2_hammer
+          openavx_simd_audit_test openavx_socket_resilience_audit_test -j
+
+      - name: Run MSan CTest Suite
+        run: >
+          setarch x86_64 -R
+          ctest --test-dir build-msan
+          -R "^(openavx_fec_test|openavx_crypto_test|openavx_rudp_test|openavx_speedhq_test|openavx_speedhq_alpha_test|openavx_alpha_color_test|openavx_rate_control_test|openavx_hdr_test|openavx_framesync_util_test|test_util_edge_cases|test_malformed_avxa|test_e2ee_v2_hammer|openavx_simd_audit_test|openavx_socket_resilience_audit_test)$"
+          --output-on-failure --timeout 90

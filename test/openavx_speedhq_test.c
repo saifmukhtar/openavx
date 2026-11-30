@@ -22,6 +22,12 @@
 #endif
 #include <stdint.h>
 #include <stdbool.h>
+#if defined(__has_feature)
+#if __has_feature(memory_sanitizer)
+#include <sanitizer/msan_interface.h>
+#define OPENAVX_MSAN_ACTIVE 1
+#endif
+#endif
 
 #include "avx_platform.h"
 #include "avx_speedhq.h"
@@ -252,6 +258,13 @@ static int test_ffmpeg_encode_shq(int width, int height, const uint8_t *uyvy, ui
     if (pkt) {
         if (s_ffshq.send_frame(ctx, frame) >= 0 && s_ffshq.recv_pkt(ctx, pkt) >= 0) {
             TestPktStub *p = (TestPktStub *)pkt;
+#ifdef OPENAVX_MSAN_ACTIVE
+            /* pkt and its payload are populated by uninstrumented system libavcodec.so */
+            __msan_unpoison(pkt, sizeof(TestPktStub));
+            if (p->data && p->size > 0) {
+                __msan_unpoison(p->data, (size_t)p->size);
+            }
+#endif
             if ((size_t)p->size <= out_max) {
                 memcpy(out, p->data, (size_t)p->size);
                 *out_size = (size_t)p->size;

@@ -87,8 +87,8 @@ static void test_audit_proof_sigpipe_vulnerability(void) {
     int err_writev = errno;
     int sigs_writev = (int)g_sigpipe_delivered;
 
-    printf("  [*] Baseline writev(): ret=%zd, errno=%d (%s), SIGPIPE=%d\n",
-           ret_writev, err_writev, strerror(err_writev), sigs_writev);
+    printf("  [*] Baseline writev(): ret=%zd, errno=%d (%s), SIGPIPE=%d\n", ret_writev, err_writev,
+           strerror(err_writev), sigs_writev);
 
     /* Test: sendmsg() with MSG_NOSIGNAL on the same broken socket */
     struct msghdr msg;
@@ -101,8 +101,8 @@ static void test_audit_proof_sigpipe_vulnerability(void) {
     int err_sendmsg = errno;
     int sigs_sendmsg = (int)g_sigpipe_delivered;
 
-    printf("  [*] sendmsg(MSG_NOSIGNAL): ret=%zd, errno=%d (%s), SIGPIPE=%d\n",
-           ret_sendmsg, err_sendmsg, strerror(err_sendmsg), sigs_sendmsg);
+    printf("  [*] sendmsg(MSG_NOSIGNAL): ret=%zd, errno=%d (%s), SIGPIPE=%d\n", ret_sendmsg, err_sendmsg,
+           strerror(err_sendmsg), sigs_sendmsg);
 
     assert(sigs_sendmsg == 0 && ret_sendmsg < 0 && err_sendmsg == EPIPE);
     printf("  [+] PASS: sendmsg(..., MSG_NOSIGNAL) returns EPIPE with 0 SIGPIPE\n");
@@ -114,11 +114,7 @@ static void test_audit_proof_sigpipe_vulnerability(void) {
 #endif
 
     /* 2. Web Gateway Preview check */
-    avx_web_server_config_t wcfg = {
-        .port = 0,
-        .codec = AVX_RTSP_CODEC_H264,
-        .stream_name = "AuditTestStream"
-    };
+    avx_web_server_config_t wcfg = {.port = 0, .codec = AVX_RTSP_CODEC_H264, .stream_name = "AuditTestStream"};
     avx_web_server_t *srv = avx_web_server_create(&wcfg);
     assert(srv != NULL);
     uint16_t port = avx_web_server_get_port(srv);
@@ -176,12 +172,12 @@ static void test_audit_proof_reconnect_blocking_budget(void) {
 
 typedef struct {
     oavx_stream_t *stream;
-    volatile bool  ready;
-    double         contention_wait_ms;
+    volatile bool ready;
+    double contention_wait_ms;
 } contention_arg_t;
 
-static void* contention_worker_thread(void *arg) {
-    contention_arg_t *c = (contention_arg_t*)arg;
+static void *contention_worker_thread(void *arg) {
+    contention_arg_t *c = (contention_arg_t *)arg;
     c->ready = true;
 
     /* Sleep briefly so Thread 1 enters oavx_stream_receive first */
@@ -210,15 +206,12 @@ static void test_audit_proof_mutex_contention(void) {
     oavx_stream_t *rx = oavx_stream_open(ctx, &cfg);
     assert(rx != NULL);
 
-    contention_arg_t carg = {
-        .stream = rx,
-        .ready = false,
-        .contention_wait_ms = 0.0
-    };
+    contention_arg_t carg = {.stream = rx, .ready = false, .contention_wait_ms = 0.0};
 
     pthread_t th;
     pthread_create(&th, NULL, contention_worker_thread, &carg);
-    while (!carg.ready) avx_sleep_ms(5);
+    while (!carg.ready)
+        avx_sleep_ms(5);
 
     oavx_video_frame_t vframe = {0};
     oavx_audio_frame_t aframe = {0};
@@ -244,8 +237,8 @@ typedef struct {
     volatile bool running;
 } strtok_race_arg_t;
 
-static void* strtok_interferer_thread(void *arg) {
-    strtok_race_arg_t *r = (strtok_race_arg_t*)arg;
+static void *strtok_interferer_thread(void *arg) {
+    strtok_race_arg_t *r = (strtok_race_arg_t *)arg;
     char dummy[64];
     while (r->running) {
         snprintf(dummy, sizeof(dummy), "UNRELATED_ALPHA UNRELATED_BETA UNRELATED_GAMMA");
@@ -260,12 +253,19 @@ static void* strtok_interferer_thread(void *arg) {
 static void test_audit_proof_strtok_concurrency_race(void) {
     printf("\n[*] 4. Discovery line parsing: strtok() vs reentrant strtok_r()\n");
 
+    int test_iterations = 10000;
+#if defined(__has_feature)
+#if __has_feature(memory_sanitizer)
+#define OPENAVX_MSAN_SKIP_STRTOK_RACE 1
+#endif
+#endif
+
+#ifndef OPENAVX_MSAN_SKIP_STRTOK_RACE
     /* 4A: Baseline check showing global strtok() races across threads */
-    strtok_race_arg_t rarg = { .running = true };
+    strtok_race_arg_t rarg = {.running = true};
     pthread_t th;
     pthread_create(&th, NULL, strtok_interferer_thread, &rarg);
 
-    int test_iterations = 10000;
     int corrupted_strtok = 0;
 
     for (int iter = 0; iter < test_iterations; ++iter) {
@@ -288,6 +288,11 @@ static void test_audit_proof_strtok_concurrency_race(void) {
     pthread_join(th, NULL);
 
     printf("  [*] strtok() (%d iters): %d corruptions\n", test_iterations, corrupted_strtok);
+#else
+    strtok_race_arg_t rarg = {.running = false};
+    pthread_t th;
+    printf("  [*] strtok() race baseline skipped under MemorySanitizer\n");
+#endif
 
     /* 4B: Test reentrant strtok_r() under same concurrent background thread */
     rarg.running = true;
@@ -343,8 +348,7 @@ static void test_audit_proof_socket_teardown_semantics(void) {
     closesocket(sv[1]);
 #else
     assert(s < 0 && (errno == EPIPE || errno == ECONNRESET));
-    printf("  [+] PASS: send() after shutdown(SHUT_RDWR) failed with errno=%d (%s)\n",
-           errno, strerror(errno));
+    printf("  [+] PASS: send() after shutdown(SHUT_RDWR) failed with errno=%d (%s)\n", errno, strerror(errno));
 
     close(sv[0]);
     close(sv[1]);
