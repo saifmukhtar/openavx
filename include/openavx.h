@@ -136,6 +136,23 @@ typedef struct oavx_endpoint {
 } oavx_endpoint_t;
 
 /* Native Video Frame Descriptor (Planar-aware, modern media layout) */
+typedef enum oavx_color_transfer_e {
+    OAVX_COLOR_TRANSFER_SDR = 0,
+    OAVX_COLOR_TRANSFER_BT2100_HLG = 1,
+    OAVX_COLOR_TRANSFER_BT2100_PQ = 2
+} oavx_color_transfer_e;
+
+typedef enum oavx_color_matrix_e {
+    OAVX_COLOR_MATRIX_BT709 = 0,
+    OAVX_COLOR_MATRIX_BT2020 = 1
+} oavx_color_matrix_e;
+
+typedef enum oavx_color_primaries_e {
+    OAVX_COLOR_PRIMARIES_BT709 = 0,
+    OAVX_COLOR_PRIMARIES_BT2020 = 1,
+    OAVX_COLOR_PRIMARIES_DCI_P3 = 2
+} oavx_color_primaries_e;
+
 typedef struct oavx_video_frame {
     /* Dimensions & Pixel Format */
     uint32_t width;
@@ -160,7 +177,12 @@ typedef struct oavx_video_frame {
     /* User / Memory Context */
     void *user_ctx; /* For custom buffer release callbacks */
 
-    uint8_t reserved[32]; /* ABI forward-compatibility padding (must be 0) */
+    /* Color / HDR Metadata (0 = SDR / BT.709 default) */
+    uint8_t color_transfer;  /* 0 = SDR, 1 = BT.2100 HLG, 2 = BT.2100 PQ */
+    uint8_t color_matrix;    /* 0 = BT.709, 1 = BT.2020 */
+    uint8_t color_primaries; /* 0 = BT.709, 1 = BT.2020, 2 = DCI-P3 */
+
+    uint8_t reserved[29]; /* ABI forward-compatibility padding (must be 0) */
 } oavx_video_frame_t;
 
 /* Maximum supported audio channels across OpenAVX (Pro-Audio / Dante / SDI 16-ch / 32-ch standard) */
