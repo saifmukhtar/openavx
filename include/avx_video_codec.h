@@ -52,6 +52,7 @@ typedef struct avx_video_encoder_ops_t {
     bool is_hardware;
 
     bool (*supports_fourcc)(uint32_t target_fourcc);
+    bool (*supports_hardware_fourcc)(uint32_t target_fourcc);
     int (*create)(const avx_video_enc_cfg_t *cfg, void **backend_ctx);
     int (*encode)(void *backend_ctx, const oavx_video_frame_t *in_frame, uint8_t *out_buf, size_t out_cap,
                   size_t *out_size, bool *out_is_keyframe);
@@ -123,6 +124,11 @@ OPENAVX_API bool avx_video_decoder_register(const avx_video_decoder_ops_t *ops);
  * Returns true if at least one registered encoder backend accepts `target_fourcc`.
  */
 OPENAVX_API bool avx_video_encoder_has_backend(uint32_t target_fourcc);
+
+/**
+ * Returns true if at least one registered hardware encoder backend accepts `target_fourcc`.
+ */
+OPENAVX_API bool avx_video_encoder_has_hardware_backend(uint32_t target_fourcc);
 
 /**
  * Returns true if at least one registered decoder backend accepts `src_fourcc`.

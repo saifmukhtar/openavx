@@ -794,6 +794,28 @@ static bool avcodec_enc_supports_fourcc(uint32_t target_fourcc) {
     return (fallback_id != 0 && g_avcodec.avcodec_find_encoder && g_avcodec.avcodec_find_encoder(fallback_id) != NULL);
 }
 
+static bool avcodec_enc_supports_hardware_fourcc(uint32_t target_fourcc) {
+    if (target_fourcc != OAVX_FOURCC_VIDEO_TYPE_H264 && target_fourcc != OAVX_FOURCC_VIDEO_TYPE_HEVC &&
+        target_fourcc != OAVX_FOURCC_VIDEO_TYPE_AV01) {
+        return false;
+    }
+    if (!probe_avcodec_library() || !avcodec_enc_has_support_locked() || !g_avcodec.avcodec_find_encoder_by_name) {
+        return false;
+    }
+    static const char *k_h264_hw[] = {"h264_nvenc", "h264_qsv", "h264_amf", NULL};
+    static const char *k_hevc_hw[] = {"hevc_nvenc", "hevc_qsv", "hevc_amf", NULL};
+    static const char *k_av1_hw[] = {"av1_nvenc", "av1_qsv", "av1_amf", NULL};
+    const char **cands = (target_fourcc == OAVX_FOURCC_VIDEO_TYPE_H264)
+                             ? k_h264_hw
+                             : ((target_fourcc == OAVX_FOURCC_VIDEO_TYPE_HEVC) ? k_hevc_hw : k_av1_hw);
+    for (int i = 0; cands[i]; ++i) {
+        if (g_avcodec.avcodec_find_encoder_by_name(cands[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void avcodec_enc_destroy(void *backend_ctx) {
     avx_avcodec_enc_ctx_t *ctx = (avx_avcodec_enc_ctx_t *)backend_ctx;
     if (!ctx) return;
@@ -1227,6 +1249,8 @@ static const avx_video_encoder_ops_t s_avcodec_encoder_ops = {.name = "libavcode
                                                               .priority = 85,
                                                               .is_hardware = true,
                                                               .supports_fourcc = avcodec_enc_supports_fourcc,
+                                                              .supports_hardware_fourcc =
+                                                                  avcodec_enc_supports_hardware_fourcc,
                                                               .create = avcodec_enc_create,
                                                               .encode = avcodec_enc_encode,
                                                               .set_quality = avcodec_enc_set_quality,

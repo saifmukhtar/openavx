@@ -21,13 +21,8 @@
 #endif
 
 /* Computes client transport congestion level and frame drop cadence from socket queue and RTT metrics. */
-uint32_t avx_send_evaluate_client_congestion(
-    avx_client_slot_t *client,
-    int64_t now_ns,
-    size_t wire_bytes,
-    float target_fps,
-    uint32_t *out_cadence
-) {
+uint32_t avx_send_evaluate_client_congestion(avx_client_slot_t *client, int64_t now_ns, size_t wire_bytes,
+                                             float target_fps, uint32_t *out_cadence) {
     if (!client) {
         if (out_cadence) *out_cadence = 1;
         return 0;
@@ -44,16 +39,14 @@ uint32_t avx_send_evaluate_client_congestion(
             unsent_bytes = 0;
         }
 #endif
-        if (client->last_rtt_sample_ns == 0 ||
-            (now_ns - client->last_rtt_sample_ns) >= 100000000LL) {
+        if (client->last_rtt_sample_ns == 0 || (now_ns - client->last_rtt_sample_ns) >= 100000000LL) {
             float rtt_sample = 0.0f;
             avx_socket_get_diagnostics(client->fd, &rtt_sample, NULL, NULL, NULL);
             client->last_rtt_ms = rtt_sample;
             client->last_rtt_sample_ns = now_ns;
         }
-        level = avx_send_eval_tcp_congestion(
-            client, now_ns, wire_bytes, target_fps,
-            unsent_bytes, v_queued, client->last_rtt_ms, &cadence);
+        level = avx_send_eval_tcp_congestion(client, now_ns, wire_bytes, target_fps, unsent_bytes, v_queued,
+                                             client->last_rtt_ms, &cadence);
     } else if (client->transport == OAVX_TRANSPORT_RUDP && client->parent_ctx && client->parent_ctx->rate_ctl) {
         avx_rate_controller_t *rc = client->parent_ctx->rate_ctl;
         avx_wan_congestion_state_t st = avx_rate_controller_get_congestion_state(rc);
@@ -131,12 +124,10 @@ static inline bool avx_is_private_ipv6(const struct in6_addr *addr) {
     if (IN6_IS_ADDR_LOOPBACK(addr)) return true;
     if (IN6_IS_ADDR_LINKLOCAL(addr)) return true;
     if (IN6_IS_ADDR_SITELOCAL(addr)) return true;
-    if ((addr->s6_addr[0] & 0xFE) == 0xFC) return true;   /* RFC 4193 ULA fc00::/7 */
+    if ((addr->s6_addr[0] & 0xFE) == 0xFC) return true; /* RFC 4193 ULA fc00::/7 */
     if (IN6_IS_ADDR_V4MAPPED(addr)) {
-        uint32_t v4 = ((uint32_t)addr->s6_addr[12] << 24) |
-                      ((uint32_t)addr->s6_addr[13] << 16) |
-                      ((uint32_t)addr->s6_addr[14] << 8)  |
-                      ((uint32_t)addr->s6_addr[15]);
+        uint32_t v4 = ((uint32_t)addr->s6_addr[12] << 24) | ((uint32_t)addr->s6_addr[13] << 16) |
+                      ((uint32_t)addr->s6_addr[14] << 8) | ((uint32_t)addr->s6_addr[15]);
         return avx_is_private_ipv4(v4);
     }
     return false;
@@ -146,45 +137,56 @@ static inline bool avx_is_private_ipv6(const struct in6_addr *addr) {
 OPENAVX_API bool avx_is_lan_sockaddr(const struct sockaddr_storage *addr) {
     if (!addr) return true;
     if (addr->ss_family == AF_INET) {
-        const struct sockaddr_in *sin = (const struct sockaddr_in*)addr;
+        const struct sockaddr_in *sin = (const struct sockaddr_in *)addr;
         return avx_is_private_ipv4(ntohl(sin->sin_addr.s_addr));
     } else if (addr->ss_family == AF_INET6) {
-        const struct sockaddr_in6 *sin6 = (const struct sockaddr_in6*)addr;
+        const struct sockaddr_in6 *sin6 = (const struct sockaddr_in6 *)addr;
         return avx_is_private_ipv6(&sin6->sin6_addr);
     }
     return true;
 }
 
-/* Negotiates highest priority shared video compression codec (AV1 > HEVC > H.264) with receiver. */
+/* Negotiates shared video compression codec: hardware (AV1 > HEVC > H.264) first, then fast software (H.264 > HEVC >
+ * AV1). */
 OPENAVX_API uint32_t avx_negotiate_best_codec(const char *codecs_str) {
     if (!codecs_str || codecs_str[0] == '\0') {
-        if (avx_video_encoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_AV01)) return OAVX_FOURCC_VIDEO_TYPE_AV01;
-        if (avx_video_encoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_HEVC)) return OAVX_FOURCC_VIDEO_TYPE_HEVC;
+        if (avx_video_encoder_has_hardware_backend(OAVX_FOURCC_VIDEO_TYPE_AV01)) return OAVX_FOURCC_VIDEO_TYPE_AV01;
+        if (avx_video_encoder_has_hardware_backend(OAVX_FOURCC_VIDEO_TYPE_HEVC)) return OAVX_FOURCC_VIDEO_TYPE_HEVC;
+        if (avx_video_encoder_has_hardware_backend(OAVX_FOURCC_VIDEO_TYPE_H264)) return OAVX_FOURCC_VIDEO_TYPE_H264;
         if (avx_video_encoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_H264)) return OAVX_FOURCC_VIDEO_TYPE_H264;
+        if (avx_video_encoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_HEVC)) return OAVX_FOURCC_VIDEO_TYPE_HEVC;
+        if (avx_video_encoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_AV01)) return OAVX_FOURCC_VIDEO_TYPE_AV01;
         return OAVX_FOURCC_VIDEO_TYPE_H264;
     }
 
+    bool want_av1 = false, want_hevc = false, want_h264 = false;
     char buf[128];
     snprintf(buf, sizeof(buf), "%s", codecs_str);
     char *saveptr = NULL;
     char *tok = strtok_r(buf, ",; \t", &saveptr);
     while (tok) {
         if (strcasecmp(tok, "av1") == 0 || strcasecmp(tok, "av01") == 0) {
-            if (avx_video_encoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_AV01)) {
+            want_av1 = true;
+            if (avx_video_encoder_has_hardware_backend(OAVX_FOURCC_VIDEO_TYPE_AV01)) {
                 return OAVX_FOURCC_VIDEO_TYPE_AV01;
             }
         } else if (strcasecmp(tok, "hevc") == 0 || strcasecmp(tok, "h265") == 0) {
-            if (avx_video_encoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_HEVC)) {
+            want_hevc = true;
+            if (avx_video_encoder_has_hardware_backend(OAVX_FOURCC_VIDEO_TYPE_HEVC)) {
                 return OAVX_FOURCC_VIDEO_TYPE_HEVC;
             }
         } else if (strcasecmp(tok, "h264") == 0 || strcasecmp(tok, "avc") == 0) {
-            if (avx_video_encoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_H264)) {
+            want_h264 = true;
+            if (avx_video_encoder_has_hardware_backend(OAVX_FOURCC_VIDEO_TYPE_H264)) {
                 return OAVX_FOURCC_VIDEO_TYPE_H264;
             }
         }
         tok = strtok_r(NULL, ",; \t", &saveptr);
     }
 
-    if (avx_video_encoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_H264)) return OAVX_FOURCC_VIDEO_TYPE_H264;
+    /* No hardware encoder matched; fall back to lowest-CPU software codec */
+    if (want_h264 && avx_video_encoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_H264)) return OAVX_FOURCC_VIDEO_TYPE_H264;
+    if (want_hevc && avx_video_encoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_HEVC)) return OAVX_FOURCC_VIDEO_TYPE_HEVC;
+    if (want_av1 && avx_video_encoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_AV01)) return OAVX_FOURCC_VIDEO_TYPE_AV01;
     return OAVX_FOURCC_VIDEO_TYPE_H264;
 }
