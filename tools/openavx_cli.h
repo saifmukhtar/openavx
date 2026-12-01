@@ -37,6 +37,7 @@ int openavx_cmd_gateway(int argc, char **argv);
 int openavx_cmd_virtcam(int argc, char **argv);
 int openavx_cmd_tally(int argc, char **argv);
 int openavx_cmd_onvif(int argc, char **argv);
+int openavx_cmd_capture(int argc, char **argv);
 
 int openavx_cli_decode_rtsp_audio(const avx_rtsp_audio_frame_t *src, avx_audio_decoder_t **opus_dec, float *pcm_buf,
                                   size_t max_samples, oavx_audio_frame_t *out_af);
