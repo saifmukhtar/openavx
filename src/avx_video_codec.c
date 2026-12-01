@@ -21,26 +21,26 @@
 
 struct avx_video_encoder_t {
     const avx_video_encoder_ops_t *ops;
-    void                          *backend_ctx;
-    avx_video_enc_cfg_t            cfg;
+    void *backend_ctx;
+    avx_video_enc_cfg_t cfg;
 };
 
 struct avx_video_decoder_t {
     const avx_video_decoder_ops_t *ops;
-    void                          *backend_ctx;
-    avx_video_dec_cfg_t            cfg;
-    uint8_t                       *annexb_buf;
-    size_t                         annexb_cap;
+    void *backend_ctx;
+    avx_video_dec_cfg_t cfg;
+    uint8_t *annexb_buf;
+    size_t annexb_cap;
 };
 
 static avx_mutex_t s_vcodec_lock = AVX_MUTEX_INITIALIZER;
-static bool        s_vcodec_initialized = false;
+static bool s_vcodec_initialized = false;
 
 static const avx_video_encoder_ops_t *s_enc_backends[AVX_MAX_VIDEO_BACKENDS];
-static int                            s_enc_count = 0;
+static int s_enc_count = 0;
 
 static const avx_video_decoder_ops_t *s_dec_backends[AVX_MAX_VIDEO_BACKENDS];
-static int                            s_dec_count = 0;
+static int s_dec_count = 0;
 
 /* ========================================================================= */
 /* Built-In SpeedHQ Encoder Backend                                          */
@@ -50,11 +50,11 @@ typedef struct {
     uint32_t fourcc;
     uint32_t width;
     uint32_t height;
-    uint8_t  quality;
+    uint8_t quality;
     uint8_t *uyvy_tmp;
-    size_t   uyvy_tmp_cap;
+    size_t uyvy_tmp_cap;
     uint8_t *alpha_tmp;
-    size_t   alpha_tmp_cap;
+    size_t alpha_tmp_cap;
 } avx_shq_enc_ctx_t;
 
 static bool shq_enc_supports_fourcc(uint32_t target_fourcc) {
@@ -62,10 +62,8 @@ static bool shq_enc_supports_fourcc(uint32_t target_fourcc) {
 }
 
 static bool shq_fourcc_has_alpha(uint32_t fourcc) {
-    return (fourcc == OAVX_FOURCC_VIDEO_TYPE_SHQ1 ||
-            fourcc == OAVX_FOURCC_VIDEO_TYPE_SHQ3 ||
-            fourcc == OAVX_FOURCC_VIDEO_TYPE_SHQ5 ||
-            fourcc == OAVX_FOURCC_VIDEO_TYPE_SHQ7 ||
+    return (fourcc == OAVX_FOURCC_VIDEO_TYPE_SHQ1 || fourcc == OAVX_FOURCC_VIDEO_TYPE_SHQ3 ||
+            fourcc == OAVX_FOURCC_VIDEO_TYPE_SHQ5 || fourcc == OAVX_FOURCC_VIDEO_TYPE_SHQ7 ||
             fourcc == OAVX_FOURCC_VIDEO_TYPE_SHQ9);
 }
 
@@ -89,17 +87,13 @@ static int shq_ensure_tmp(uint8_t **buf, size_t *cap, size_t needed) {
  * Adapts source frame format (RGBA/BGRA/planar) to 4:2:2 UYVY and extracts
  * an optional alpha plane as required by the destination SpeedHQ subtype.
  */
-static int shq_prepare_uyvy_input(avx_shq_enc_ctx_t *ctx,
-                                  const oavx_video_frame_t *in_frame,
-                                  uint32_t w, uint32_t h,
-                                  const uint8_t **out_uyvy, size_t *out_uyvy_stride,
-                                  const uint8_t **out_alpha, size_t *out_alpha_stride)
-{
+static int shq_prepare_uyvy_input(avx_shq_enc_ctx_t *ctx, const oavx_video_frame_t *in_frame, uint32_t w, uint32_t h,
+                                  const uint8_t **out_uyvy, size_t *out_uyvy_stride, const uint8_t **out_alpha,
+                                  size_t *out_alpha_stride) {
     uint32_t src_fourcc = (uint32_t)in_frame->fourcc;
     bool want_alpha = shq_fourcc_has_alpha(ctx->fourcc);
 
-    if (src_fourcc == 0 || avx_is_speedhq_fourcc(src_fourcc) ||
-        src_fourcc == OAVX_FOURCC_VIDEO_TYPE_UYVY ||
+    if (src_fourcc == 0 || avx_is_speedhq_fourcc(src_fourcc) || src_fourcc == OAVX_FOURCC_VIDEO_TYPE_UYVY ||
         src_fourcc == OAVX_FOURCC_VIDEO_TYPE_UYVA) {
         size_t s0 = in_frame->strides[0] ? in_frame->strides[0] : (size_t)w * 2;
         const uint8_t *alpha = in_frame->planes[1];
@@ -129,19 +123,22 @@ static int shq_prepare_uyvy_input(avx_shq_enc_ctx_t *ctx,
         if (s0 < (size_t)w * 4) return -1;
 
         if (s0 == (size_t)w * 4) {
-            if (is_rgba) avx_color_rgba_to_uyvy(in_frame->planes[0], ctx->uyvy_tmp, (int)w, (int)h);
-            else         avx_color_bgra_to_uyvy(in_frame->planes[0], ctx->uyvy_tmp, (int)w, (int)h);
+            if (is_rgba)
+                avx_color_rgba_to_uyvy(in_frame->planes[0], ctx->uyvy_tmp, (int)w, (int)h);
+            else
+                avx_color_bgra_to_uyvy(in_frame->planes[0], ctx->uyvy_tmp, (int)w, (int)h);
         } else {
             for (uint32_t y = 0; y < h; ++y) {
                 const uint8_t *src_row = in_frame->planes[0] + (size_t)y * s0;
                 uint8_t *dst_row = ctx->uyvy_tmp + (size_t)y * (size_t)w * 2;
-                if (is_rgba) avx_color_rgba_to_uyvy(src_row, dst_row, (int)w, 1);
-                else         avx_color_bgra_to_uyvy(src_row, dst_row, (int)w, 1);
+                if (is_rgba)
+                    avx_color_rgba_to_uyvy(src_row, dst_row, (int)w, 1);
+                else
+                    avx_color_bgra_to_uyvy(src_row, dst_row, (int)w, 1);
             }
         }
 
-        if (want_alpha && (src_fourcc == OAVX_FOURCC_VIDEO_TYPE_RGBA ||
-                           src_fourcc == OAVX_FOURCC_VIDEO_TYPE_BGRA)) {
+        if (want_alpha && (src_fourcc == OAVX_FOURCC_VIDEO_TYPE_RGBA || src_fourcc == OAVX_FOURCC_VIDEO_TYPE_BGRA)) {
             size_t alpha_bytes = (size_t)w * (size_t)h;
             if (shq_ensure_tmp(&ctx->alpha_tmp, &ctx->alpha_tmp_cap, alpha_bytes) != 0) {
                 return -1;
@@ -163,8 +160,7 @@ static int shq_prepare_uyvy_input(avx_shq_enc_ctx_t *ctx,
         size_t s0 = in_frame->strides[0] ? in_frame->strides[0] : (size_t)w;
         size_t s1 = in_frame->strides[1] ? in_frame->strides[1] : (size_t)w;
         const uint8_t *uv = in_frame->planes[1] ? in_frame->planes[1] : (in_frame->planes[0] + s0 * (size_t)h);
-        avx_color_nv12_to_uyvy(in_frame->planes[0], s0, uv, s1,
-                               ctx->uyvy_tmp, (size_t)w * 2, (int)w, (int)h);
+        avx_color_nv12_to_uyvy(in_frame->planes[0], s0, uv, s1, ctx->uyvy_tmp, (size_t)w * 2, (int)w, (int)h);
         return 0;
     }
 
@@ -177,11 +173,11 @@ static int shq_prepare_uyvy_input(avx_shq_enc_ctx_t *ctx,
         const uint8_t *p1 = in_frame->planes[1] ? in_frame->planes[1] : (in_frame->planes[0] + s0 * (size_t)h);
         const uint8_t *p2 = in_frame->planes[2] ? in_frame->planes[2] : (p1 + s1 * ch);
         if (src_fourcc == OAVX_FOURCC_VIDEO_TYPE_I420) {
-            avx_color_i420_to_uyvy(in_frame->planes[0], s0, p1, s1, p2, s2,
-                                   ctx->uyvy_tmp, (size_t)w * 2, (int)w, (int)h);
+            avx_color_i420_to_uyvy(in_frame->planes[0], s0, p1, s1, p2, s2, ctx->uyvy_tmp, (size_t)w * 2, (int)w,
+                                   (int)h);
         } else {
-            avx_color_yv12_to_uyvy(in_frame->planes[0], s0, p1, s1, p2, s2,
-                                   ctx->uyvy_tmp, (size_t)w * 2, (int)w, (int)h);
+            avx_color_yv12_to_uyvy(in_frame->planes[0], s0, p1, s1, p2, s2, ctx->uyvy_tmp, (size_t)w * 2, (int)w,
+                                   (int)h);
         }
         return 0;
     }
@@ -196,8 +192,7 @@ static int shq_prepare_uyvy_input(avx_shq_enc_ctx_t *ctx,
 
 static int shq_enc_create(const avx_video_enc_cfg_t *cfg, void **backend_ctx) {
     if (!cfg || !backend_ctx || !avx_is_speedhq_fourcc(cfg->fourcc)) return -1;
-    if (cfg->width == 0 || cfg->height == 0 ||
-        cfg->width > AVX_MAX_VIDEO_WIDTH || cfg->height > AVX_MAX_VIDEO_HEIGHT) {
+    if (cfg->width == 0 || cfg->height == 0 || cfg->width > AVX_MAX_VIDEO_WIDTH || cfg->height > AVX_MAX_VIDEO_HEIGHT) {
         return -1;
     }
 
@@ -215,9 +210,7 @@ static int shq_enc_create(const avx_video_enc_cfg_t *cfg, void **backend_ctx) {
 }
 
 /* Compresses raw UYVY/alpha frame into SpeedHQ bitstream slices with quality quantization. */
-static int shq_enc_encode(void *backend_ctx,
-                          const oavx_video_frame_t *in_frame,
-                          uint8_t *out_buf, size_t out_cap,
+static int shq_enc_encode(void *backend_ctx, const oavx_video_frame_t *in_frame, uint8_t *out_buf, size_t out_cap,
                           size_t *out_size, bool *out_is_keyframe) {
     avx_shq_enc_ctx_t *ctx = (avx_shq_enc_ctx_t *)backend_ctx;
     if (!ctx || !in_frame || !in_frame->planes[0] || !out_buf || !out_size) return -1;
@@ -230,17 +223,12 @@ static int shq_enc_encode(void *backend_ctx,
     const uint8_t *alpha_ptr = NULL;
     size_t uyvy_stride = 0;
     size_t alpha_stride = 0;
-    if (shq_prepare_uyvy_input(ctx, in_frame, w, h,
-                               &uyvy_ptr, &uyvy_stride,
-                               &alpha_ptr, &alpha_stride) != 0) {
+    if (shq_prepare_uyvy_input(ctx, in_frame, w, h, &uyvy_ptr, &uyvy_stride, &alpha_ptr, &alpha_stride) != 0) {
         return -1;
     }
 
-    int rc = avx_speedhq_encode_strided_ex(ctx->fourcc, (int)w, (int)h,
-                                           uyvy_ptr, uyvy_stride,
-                                           alpha_ptr, alpha_stride,
-                                           ctx->quality,
-                                           out_buf, out_cap, out_size);
+    int rc = avx_speedhq_encode_strided_ex(ctx->fourcc, (int)w, (int)h, uyvy_ptr, uyvy_stride, alpha_ptr, alpha_stride,
+                                           ctx->quality, out_buf, out_cap, out_size);
     if (rc == 0 && out_is_keyframe) {
         *out_is_keyframe = true; /* SpeedHQ is intra-frame only */
     }
@@ -266,17 +254,15 @@ static void shq_enc_destroy(void *backend_ctx) {
     free(ctx);
 }
 
-static const avx_video_encoder_ops_t s_shq_encoder_ops = {
-    .name = "speedhq-cpu",
-    .priority = 50,
-    .is_hardware = false,
-    .supports_fourcc = shq_enc_supports_fourcc,
-    .create = shq_enc_create,
-    .encode = shq_enc_encode,
-    .set_quality = shq_enc_set_quality,
-    .request_keyframe = shq_enc_request_keyframe,
-    .destroy = shq_enc_destroy
-};
+static const avx_video_encoder_ops_t s_shq_encoder_ops = {.name = "speedhq-cpu",
+                                                          .priority = 50,
+                                                          .is_hardware = false,
+                                                          .supports_fourcc = shq_enc_supports_fourcc,
+                                                          .create = shq_enc_create,
+                                                          .encode = shq_enc_encode,
+                                                          .set_quality = shq_enc_set_quality,
+                                                          .request_keyframe = shq_enc_request_keyframe,
+                                                          .destroy = shq_enc_destroy};
 
 /* ========================================================================= */
 /* Built-In SpeedHQ Decoder Backend                                          */
@@ -287,7 +273,7 @@ typedef struct {
     uint32_t width;
     uint32_t height;
     uint8_t *buf;
-    size_t   buf_size;
+    size_t buf_size;
 } avx_shq_dec_ctx_t;
 
 static bool shq_dec_supports_fourcc(uint32_t src_fourcc) {
@@ -296,8 +282,7 @@ static bool shq_dec_supports_fourcc(uint32_t src_fourcc) {
 
 static int shq_dec_create(const avx_video_dec_cfg_t *cfg, void **backend_ctx) {
     if (!cfg || !backend_ctx || !avx_is_speedhq_fourcc(cfg->fourcc)) return -1;
-    if (cfg->width == 0 || cfg->height == 0 ||
-        cfg->width > AVX_MAX_VIDEO_WIDTH || cfg->height > AVX_MAX_VIDEO_HEIGHT) {
+    if (cfg->width == 0 || cfg->height == 0 || cfg->width > AVX_MAX_VIDEO_WIDTH || cfg->height > AVX_MAX_VIDEO_HEIGHT) {
         return -1;
     }
 
@@ -314,15 +299,12 @@ static int shq_dec_create(const avx_video_dec_cfg_t *cfg, void **backend_ctx) {
 }
 
 /* Decompresses SpeedHQ bitstream slices into raw UYVY/alpha output frame. */
-static int shq_dec_decode(void *backend_ctx,
-                          const uint8_t *pkt_data, size_t pkt_size,
-                          oavx_video_frame_t *out_frame) {
+static int shq_dec_decode(void *backend_ctx, const uint8_t *pkt_data, size_t pkt_size, oavx_video_frame_t *out_frame) {
     avx_shq_dec_ctx_t *ctx = (avx_shq_dec_ctx_t *)backend_ctx;
     if (!ctx || !pkt_data || pkt_size == 0 || !out_frame) return -1;
 
     uint64_t needed_u64 = (uint64_t)ctx->width * (uint64_t)ctx->height * 3ULL;
-    if (ctx->width == 0 || ctx->height == 0 ||
-        ctx->width > AVX_MAX_VIDEO_WIDTH || ctx->height > AVX_MAX_VIDEO_HEIGHT ||
+    if (ctx->width == 0 || ctx->height == 0 || ctx->width > AVX_MAX_VIDEO_WIDTH || ctx->height > AVX_MAX_VIDEO_HEIGHT ||
         needed_u64 > AVX_MAX_DECOMPRESSED_FRAME_SIZE) {
         return -1;
     }
@@ -337,9 +319,8 @@ static int shq_dec_decode(void *backend_ctx,
 
     bool has_alpha = false;
     uint8_t *alpha_plane = ctx->buf + (size_t)ctx->width * (size_t)ctx->height * 2;
-    if (avx_speedhq_decode_ex(ctx->fourcc, (int)ctx->width, (int)ctx->height,
-                              pkt_data, pkt_size,
-                              ctx->buf, alpha_plane, &has_alpha) != 0) {
+    if (avx_speedhq_decode_ex(ctx->fourcc, (int)ctx->width, (int)ctx->height, pkt_data, pkt_size, ctx->buf, alpha_plane,
+                              &has_alpha) != 0) {
         return -1;
     }
 
@@ -373,16 +354,14 @@ static void shq_dec_destroy(void *backend_ctx) {
     free(ctx);
 }
 
-static const avx_video_decoder_ops_t s_shq_decoder_ops = {
-    .name = "speedhq-cpu",
-    .priority = 50,
-    .is_hardware = false,
-    .supports_fourcc = shq_dec_supports_fourcc,
-    .create = shq_dec_create,
-    .decode = shq_dec_decode,
-    .reset = shq_dec_reset,
-    .destroy = shq_dec_destroy
-};
+static const avx_video_decoder_ops_t s_shq_decoder_ops = {.name = "speedhq-cpu",
+                                                          .priority = 50,
+                                                          .is_hardware = false,
+                                                          .supports_fourcc = shq_dec_supports_fourcc,
+                                                          .create = shq_dec_create,
+                                                          .decode = shq_dec_decode,
+                                                          .reset = shq_dec_reset,
+                                                          .destroy = shq_dec_destroy};
 
 /* ========================================================================= */
 /* Registry & Selection Helpers                                              */
@@ -520,6 +499,27 @@ bool avx_video_encoder_has_backend(uint32_t target_fourcc) {
     return ok;
 }
 
+bool avx_video_encoder_has_hardware_backend(uint32_t target_fourcc) {
+    avx_mutex_lock(&s_vcodec_lock);
+    avx_video_codec_register_builtins_locked();
+    bool ok = false;
+    for (size_t i = 0; i < AVX_MAX_VIDEO_BACKENDS; ++i) {
+        const avx_video_encoder_ops_t *ops = s_enc_backends[i];
+        if (!ops) continue;
+        if (ops->supports_hardware_fourcc) {
+            if (ops->supports_hardware_fourcc(target_fourcc)) {
+                ok = true;
+                break;
+            }
+        } else if (ops->is_hardware && ops->supports_fourcc && ops->supports_fourcc(target_fourcc)) {
+            ok = true;
+            break;
+        }
+    }
+    avx_mutex_unlock(&s_vcodec_lock);
+    return ok;
+}
+
 bool avx_video_decoder_has_backend(uint32_t src_fourcc) {
     avx_mutex_lock(&s_vcodec_lock);
     avx_video_codec_register_builtins_locked();
@@ -584,10 +584,8 @@ void avx_video_encoder_destroy(avx_video_encoder_t *enc) {
     free(enc);
 }
 
-int avx_video_encoder_encode(avx_video_encoder_t *enc,
-                             const oavx_video_frame_t *in_frame,
-                             uint8_t *out_buf, size_t out_cap,
-                             size_t *out_size, bool *out_is_keyframe) {
+int avx_video_encoder_encode(avx_video_encoder_t *enc, const oavx_video_frame_t *in_frame, uint8_t *out_buf,
+                             size_t out_cap, size_t *out_size, bool *out_is_keyframe) {
     if (!enc || !enc->ops || !enc->ops->encode) return -1;
     return enc->ops->encode(enc->backend_ctx, in_frame, out_buf, out_cap, out_size, out_is_keyframe);
 }
@@ -677,17 +675,14 @@ void avx_video_decoder_destroy(avx_video_decoder_t *dec) {
 static bool is_avcc_bitstream(const uint8_t *data, size_t size, bool is_hevc) {
     if (!data || size < 5) return false;
     /* If already Annex-B with 3-byte or 4-byte start code, not AVCC */
-    if (data[0] == 0 && data[1] == 0 &&
-        (data[2] == 1 || (data[2] == 0 && size >= 4 && data[3] == 1))) {
+    if (data[0] == 0 && data[1] == 0 && (data[2] == 1 || (data[2] == 0 && size >= 4 && data[3] == 1))) {
         return false;
     }
 
     size_t pos = 0;
     int nal_count = 0;
     while (pos + 4 <= size) {
-        uint32_t nlen = ((uint32_t)data[pos] << 24) |
-                        ((uint32_t)data[pos + 1] << 16) |
-                        ((uint32_t)data[pos + 2] << 8) |
+        uint32_t nlen = ((uint32_t)data[pos] << 24) | ((uint32_t)data[pos + 1] << 16) | ((uint32_t)data[pos + 2] << 8) |
                         (uint32_t)data[pos + 3];
         if (nlen == 0 || pos + 4 + nlen > size) {
             return false;
@@ -710,8 +705,7 @@ static bool is_avcc_bitstream(const uint8_t *data, size_t size, bool is_hevc) {
 }
 
 /* Decodes compressed video packet, converting Annex-B start codes to AVCC/HVCC if required by backend. */
-int avx_video_decoder_decode(avx_video_decoder_t *dec,
-                             const uint8_t *pkt_data, size_t pkt_size,
+int avx_video_decoder_decode(avx_video_decoder_t *dec, const uint8_t *pkt_data, size_t pkt_size,
                              oavx_video_frame_t *out_frame) {
     if (!dec || !dec->ops || !dec->ops->decode) return -1;
     if (!pkt_data || pkt_size == 0 || !out_frame) return -1;
@@ -734,10 +728,8 @@ int avx_video_decoder_decode(avx_video_decoder_t *dec,
             memcpy(dec->annexb_buf, pkt_data, pkt_size);
             size_t pos = 0;
             while (pos + 4 <= pkt_size) {
-                uint32_t nlen = ((uint32_t)dec->annexb_buf[pos] << 24) |
-                                ((uint32_t)dec->annexb_buf[pos + 1] << 16) |
-                                ((uint32_t)dec->annexb_buf[pos + 2] << 8) |
-                                (uint32_t)dec->annexb_buf[pos + 3];
+                uint32_t nlen = ((uint32_t)dec->annexb_buf[pos] << 24) | ((uint32_t)dec->annexb_buf[pos + 1] << 16) |
+                                ((uint32_t)dec->annexb_buf[pos + 2] << 8) | (uint32_t)dec->annexb_buf[pos + 3];
                 dec->annexb_buf[pos + 0] = 0x00;
                 dec->annexb_buf[pos + 1] = 0x00;
                 dec->annexb_buf[pos + 2] = 0x00;

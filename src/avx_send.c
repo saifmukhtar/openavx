@@ -675,6 +675,9 @@ OPENAVX_API void avx_tx_send_video(avx_tx_instance_t p_instance, const oavx_vide
                 if (wan_br_kbps < 500) wan_br_kbps = 500;
                 if (wan_br_kbps > 50000) wan_br_kbps = 50000;
             }
+            if (slot->video_bitrate_kbps > 0 && wan_br_kbps > slot->video_bitrate_kbps) {
+                wan_br_kbps = slot->video_bitrate_kbps;
+            }
             if (!slot->wan_encoder || slot->wan_enc_fourcc != wan_fourcc || slot->wan_enc_width != req_w ||
                 slot->wan_enc_height != req_h) {
                 if (slot->wan_encoder) {
@@ -2014,9 +2017,15 @@ OPENAVX_API bool avx_tx_set_client_profile(avx_tx_instance_t p_instance, int cli
         slot->clients[client_idx].is_wan_registered = true;
         slot->wan_client_count++;
         if (slot->wan_codec_fourcc == 0) {
-            slot->wan_codec_fourcc = slot->clients[client_idx].negotiated_codec_fourcc
-                                         ? slot->clients[client_idx].negotiated_codec_fourcc
-                                         : OAVX_FOURCC_VIDEO_TYPE_H264;
+            uint32_t expl = slot->video_codec_fourcc;
+            if (expl == OAVX_FOURCC_VIDEO_TYPE_H264 || expl == OAVX_FOURCC_VIDEO_TYPE_HEVC ||
+                expl == OAVX_FOURCC_VIDEO_TYPE_AV01) {
+                slot->wan_codec_fourcc = expl;
+            } else {
+                slot->wan_codec_fourcc = slot->clients[client_idx].negotiated_codec_fourcc
+                                             ? slot->clients[client_idx].negotiated_codec_fourcc
+                                             : OAVX_FOURCC_VIDEO_TYPE_H264;
+            }
         }
         if (slot->wan_encoder) {
             avx_video_encoder_request_keyframe(slot->wan_encoder);

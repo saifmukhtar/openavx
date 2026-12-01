@@ -250,8 +250,8 @@ void *avx_send_client_tx_worker(void *arg) {
                             send_ok = false;
                         }
                     } else {
-                        if (!avx_crypto_tcp_sendv(&client->e2ee_tcp, fd, item.shared_pkt->data,
-                                                  item.shared_pkt->size, NULL, 0)) {
+                        if (!avx_crypto_tcp_sendv(&client->e2ee_tcp, fd, item.shared_pkt->data, item.shared_pkt->size,
+                                                  NULL, 0)) {
                             send_ok = false;
                         } else {
                             tcp_sent_bytes += (uint64_t)item.shared_pkt->size;
@@ -324,8 +324,8 @@ void *avx_send_client_tx_worker(void *arg) {
                             send_ok = false;
                         }
                     } else {
-                        if (!avx_crypto_tcp_sendv(&client->e2ee_tcp, fd, item.shared_pkt->data,
-                                                  item.shared_pkt->size, NULL, 0)) {
+                        if (!avx_crypto_tcp_sendv(&client->e2ee_tcp, fd, item.shared_pkt->data, item.shared_pkt->size,
+                                                  NULL, 0)) {
                             send_ok = false;
                         } else {
                             tcp_sent_bytes += (uint64_t)item.shared_pkt->size;
@@ -557,7 +557,20 @@ void *avx_send_client_rx_worker(void *arg) {
                                         if (q_len >= sizeof(c_val)) q_len = sizeof(c_val) - 1;
                                         memcpy(c_val, c_attr + 8, q_len);
                                         c_val[q_len] = '\0';
-                                        slot->clients[c_idx].negotiated_codec_fourcc = avx_negotiate_best_codec(c_val);
+                                        uint32_t expl = slot->video_codec_fourcc;
+                                        if (expl == OAVX_FOURCC_VIDEO_TYPE_H264 &&
+                                            (strstr(c_val, "h264") || strstr(c_val, "avc"))) {
+                                            slot->clients[c_idx].negotiated_codec_fourcc = expl;
+                                        } else if (expl == OAVX_FOURCC_VIDEO_TYPE_HEVC &&
+                                                   (strstr(c_val, "hevc") || strstr(c_val, "h265"))) {
+                                            slot->clients[c_idx].negotiated_codec_fourcc = expl;
+                                        } else if (expl == OAVX_FOURCC_VIDEO_TYPE_AV01 &&
+                                                   (strstr(c_val, "av1") || strstr(c_val, "av01"))) {
+                                            slot->clients[c_idx].negotiated_codec_fourcc = expl;
+                                        } else {
+                                            slot->clients[c_idx].negotiated_codec_fourcc =
+                                                avx_negotiate_best_codec(c_val);
+                                        }
                                     }
                                 }
 
