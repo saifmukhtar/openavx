@@ -31,6 +31,9 @@ endif()
 if(NOT CMAKE_CROSSCOMPILING OR DEFINED CMAKE_CXX_COMPILER)
     enable_language(CXX OPTIONAL)
 endif()
+if(APPLE)
+    enable_language(OBJC)
+endif()
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -272,9 +275,12 @@ if(BUILD_TOOLS)
         )
         target_link_libraries(openavx_cli PRIVATE Threads::Threads ${SYSTEM_LIBS})
         if(APPLE)
+            target_sources(openavx_cli PRIVATE tools/openavx_capture_macos.m)
             target_link_libraries(openavx_cli PRIVATE
                 "-framework VideoToolbox" "-framework CoreMedia"
                 "-framework CoreVideo" "-framework CoreFoundation"
+                "-framework CoreGraphics" "-framework AppKit"
+                "-weak_framework ScreenCaptureKit"
             )
         endif()
     endif()

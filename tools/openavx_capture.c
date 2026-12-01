@@ -103,8 +103,8 @@ static void print_capture_usage(const char *prog) {
     printf("  --no-audio            Disable system audio capture\n");
     printf("  --passphrase <key>    Optional E2EE passphrase\n");
     printf("  --fps <30|60>         Target capture framerate (default: 60)\n");
-#if defined(_WIN32)
-    printf("  --tray                Run with Windows system tray icon\n");
+#if defined(_WIN32) || defined(__APPLE__)
+    printf("  --tray                Run with system tray / menu bar icon\n");
 #endif
     printf("  --quiet               Suppress info logs\n");
     printf("  -h, --help            Show this help\n");
@@ -1034,6 +1034,13 @@ static int run_win32_tray(const openavx_capture_cfg_t *cfg) {
 
 #endif /* _WIN32 */
 
+#if defined(__APPLE__)
+extern int openavx_capture_macos_run(const char *stream_name, int display_index, bool audio_enabled, bool cloud_mode,
+                                     const char *passphrase, int fps, volatile int *external_running);
+extern int openavx_capture_macos_tray(const char *stream_name, int display_index, bool audio_enabled, bool cloud_mode,
+                                      const char *passphrase, int fps);
+#endif
+
 int openavx_cmd_capture(int argc, char **argv) {
     openavx_capture_cfg_t cfg;
     memset(&cfg, 0, sizeof(cfg));
@@ -1086,10 +1093,18 @@ int openavx_cmd_capture(int argc, char **argv) {
         return run_win32_tray(&cfg);
     }
     return run_win32_capture(&cfg);
+#elif defined(__APPLE__)
+    if (cfg.tray) {
+        return openavx_capture_macos_tray(cfg.stream_name, cfg.display_index, cfg.audio_enabled,
+                                          cfg.mode == OAVX_CAP_MODE_CLOUD, cfg.passphrase, cfg.fps);
+    }
+    return openavx_capture_macos_run(cfg.stream_name, cfg.display_index, cfg.audio_enabled,
+                                     cfg.mode == OAVX_CAP_MODE_CLOUD, cfg.passphrase, cfg.fps,
+                                     (volatile int *)&g_cap_running);
 #elif defined(__linux__)
     return run_linux_capture(&cfg);
 #else
-    oavx_log_write(OAVX_LOG_ERROR, "capture", "Capture backend for this OS is not yet implemented (Step 3)");
+    oavx_log_write(OAVX_LOG_ERROR, "capture", "Capture backend for this OS is not supported");
     return 1;
 #endif
 }
