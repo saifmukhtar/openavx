@@ -21,7 +21,16 @@
 #include "openavx.h"
 #include "openavx_cli.h"
 
-#if defined(__linux__)
+#if defined(_WIN32)
+#ifndef COBJMACROS
+#define COBJMACROS
+#endif
+#include <audioclient.h>
+#include <d3d11.h>
+#include <dxgi1_2.h>
+#include <mmdeviceapi.h>
+#include <shellapi.h>
+#elif defined(__linux__)
 #include <pthread.h>
 #include <sys/ipc.h>
 #include <sys/shm.h>
@@ -41,6 +50,7 @@ typedef struct openavx_capture_cfg {
     char passphrase[128];
     int fps;
     bool quiet;
+    bool tray;
 } openavx_capture_cfg_t;
 
 static volatile sig_atomic_t g_cap_running = 1;
@@ -74,8 +84,8 @@ static void cap_sleep_us(uint64_t us) {
 
 static void default_stream_name(char *out, size_t out_sz) {
     char host[96] = {0};
-#if defined(__linux__) || defined(__APPLE__)
-    if (gethostname(host, sizeof(host) - 1) == 0 && host[0] != '\0') {
+#if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
+    if (gethostname(host, (int)(sizeof(host) - 1)) == 0 && host[0] != '\0') {
         snprintf(out, out_sz, "%s (Screen)", host);
         return;
     }
@@ -93,6 +103,9 @@ static void print_capture_usage(const char *prog) {
     printf("  --no-audio            Disable system audio capture\n");
     printf("  --passphrase <key>    Optional E2EE passphrase\n");
     printf("  --fps <30|60>         Target capture framerate (default: 60)\n");
+#if defined(_WIN32)
+    printf("  --tray                Run with Windows system tray icon\n");
+#endif
     printf("  --quiet               Suppress info logs\n");
     printf("  -h, --help            Show this help\n");
 }
@@ -502,6 +515,525 @@ static int run_linux_capture(const openavx_capture_cfg_t *cfg) {
 
 #endif /* __linux__ */
 
+#if defined(_WIN32)
+
+static const GUID OAVX_CLSID_MMDeviceEnumerator = {
+    0xbcde0395, 0xe52f, 0x467c, {0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e}};
+static const GUID OAVX_IID_IMMDeviceEnumerator = {
+    0xa95664d2, 0x9614, 0x4f35, {0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6}};
+static const GUID OAVX_IID_IAudioClient = {
+    0x1cb9ad4c, 0xdbfa, 0x4c32, {0xb1, 0x78, 0xc2, 0xf5, 0x68, 0xa7, 0x03, 0xb2}};
+static const GUID OAVX_IID_IAudioCaptureClient = {
+    0xc8adbd64, 0xe71e, 0x48a0, {0xa4, 0xde, 0x18, 0x5c, 0x39, 0x5c, 0xd3, 0x17}};
+static const GUID OAVX_IID_IDXGIDevice = {0x54ec77fa, 0x1377, 0x44e6, {0x8c, 0x32, 0x88, 0xfd, 0x5f, 0x44, 0xc8, 0x4c}};
+static const GUID OAVX_IID_IDXGIAdapter = {
+    0x2411e7e1, 0x12ac, 0x4ccf, {0xbd, 0x14, 0x97, 0x98, 0xe8, 0x53, 0x4d, 0xc0}};
+static const GUID OAVX_IID_IDXGIOutput1 = {
+    0x00cddea8, 0x939b, 0x4b83, {0xa3, 0x40, 0xa6, 0x85, 0x22, 0x66, 0x66, 0xcc}};
+static const GUID OAVX_IID_ID3D11Texture2D = {
+    0x6f15aaf2, 0xd208, 0x4e89, {0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c}};
+static const GUID OAVX_IID_ID3D11VideoDevice = {
+    0x10ec4d5b, 0x975a, 0x4689, {0xb9, 0xe4, 0xd0, 0xaa, 0xc3, 0x0f, 0xe3, 0x33}};
+static const GUID OAVX_IID_ID3D11VideoContext = {
+    0x61f21c45, 0x3c0e, 0x4a74, {0x9c, 0xea, 0x67, 0x10, 0x0d, 0x9a, 0xd5, 0xe4}};
+
+typedef HRESULT(WINAPI *fn_D3D11CreateDevice)(IDXGIAdapter *, D3D_DRIVER_TYPE, HMODULE, UINT, const D3D_FEATURE_LEVEL *,
+                                              UINT, UINT, ID3D11Device **, D3D_FEATURE_LEVEL *, ID3D11DeviceContext **);
+
+typedef struct win32_audio_ctx {
+    oavx_stream_t *stream;
+    HANDLE thread;
+} win32_audio_ctx_t;
+
+static DWORD WINAPI win32_wasapi_audio_thread(LPVOID arg) {
+    win32_audio_ctx_t *actx = (win32_audio_ctx_t *)arg;
+    CoInitializeEx(NULL, COINIT_MULTITHREADED);
+
+    IMMDeviceEnumerator *enumerator = NULL;
+    IMMDevice *device = NULL;
+    IAudioClient *client = NULL;
+    IAudioCaptureClient *cap = NULL;
+    WAVEFORMATEX *pwfx = NULL;
+
+    if (FAILED(CoCreateInstance(&OAVX_CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &OAVX_IID_IMMDeviceEnumerator,
+                                (void **)&enumerator)) ||
+        !enumerator) {
+        goto done;
+    }
+    if (FAILED(IMMDeviceEnumerator_GetDefaultAudioEndpoint(enumerator, eRender, eConsole, &device)) || !device) {
+        goto done;
+    }
+    if (FAILED(IMMDevice_Activate(device, &OAVX_IID_IAudioClient, CLSCTX_ALL, NULL, (void **)&client)) || !client) {
+        goto done;
+    }
+    if (FAILED(IAudioClient_GetMixFormat(client, &pwfx)) || !pwfx) {
+        goto done;
+    }
+    if (FAILED(IAudioClient_Initialize(client, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, 200000, 0, pwfx,
+                                       NULL))) {
+        goto done;
+    }
+    if (FAILED(IAudioClient_GetService(client, &OAVX_IID_IAudioCaptureClient, (void **)&cap)) || !cap) {
+        goto done;
+    }
+    if (FAILED(IAudioClient_Start(client))) {
+        goto done;
+    }
+
+    uint32_t sample_rate = pwfx->nSamplesPerSec ? pwfx->nSamplesPerSec : 48000;
+    uint16_t src_ch = pwfx->nChannels ? pwfx->nChannels : 2;
+    bool is_float = (pwfx->wFormatTag == WAVE_FORMAT_IEEE_FLOAT) ||
+                    (pwfx->wFormatTag == WAVE_FORMAT_EXTENSIBLE && pwfx->wBitsPerSample == 32);
+    float left[4096];
+    float right[4096];
+    uint64_t pts_ns = 0;
+
+    while (g_cap_running) {
+        UINT32 pkt_frames = 0;
+        if (FAILED(IAudioCaptureClient_GetNextPacketSize(cap, &pkt_frames))) break;
+        if (pkt_frames == 0) {
+            Sleep(5);
+            continue;
+        }
+        BYTE *data = NULL;
+        UINT32 num_frames = 0;
+        DWORD flags = 0;
+        if (FAILED(IAudioCaptureClient_GetBuffer(cap, &data, &num_frames, &flags, NULL, NULL))) break;
+
+        UINT32 off = 0;
+        while (off < num_frames) {
+            UINT32 chunk = num_frames - off;
+            if (chunk > 4096) chunk = 4096;
+            if ((flags & AUDCLNT_BUFFERFLAGS_SILENT) || !data) {
+                memset(left, 0, chunk * sizeof(float));
+                memset(right, 0, chunk * sizeof(float));
+            } else if (is_float) {
+                const float *f = (const float *)data + (size_t)off * src_ch;
+                for (UINT32 i = 0; i < chunk; ++i) {
+                    left[i] = f[i * src_ch];
+                    right[i] = (src_ch > 1) ? f[i * src_ch + 1] : left[i];
+                }
+            } else {
+                const int16_t *s = (const int16_t *)data + (size_t)off * src_ch;
+                for (UINT32 i = 0; i < chunk; ++i) {
+                    left[i] = (float)s[i * src_ch] / 32768.0f;
+                    right[i] = (src_ch > 1) ? ((float)s[i * src_ch + 1] / 32768.0f) : left[i];
+                }
+            }
+
+            oavx_audio_frame_t af;
+            memset(&af, 0, sizeof(af));
+            af.sample_rate = sample_rate;
+            af.channels = 2;
+            af.frames = chunk;
+            af.format = OAVX_AUDIO_FMT_FLT_PLANAR;
+            af.planes[0] = left;
+            af.planes[1] = right;
+            af.stride_bytes = chunk * sizeof(float);
+            af.pts_ns = (int64_t)pts_ns;
+            oavx_stream_send_audio(actx->stream, &af);
+
+            pts_ns += ((uint64_t)chunk * 1000000000ULL) / sample_rate;
+            off += chunk;
+        }
+        IAudioCaptureClient_ReleaseBuffer(cap, num_frames);
+    }
+
+    IAudioClient_Stop(client);
+done:
+    if (pwfx) CoTaskMemFree(pwfx);
+    if (cap) IAudioCaptureClient_Release(cap);
+    if (client) IAudioClient_Release(client);
+    if (device) IMMDevice_Release(device);
+    if (enumerator) IMMDeviceEnumerator_Release(enumerator);
+    CoUninitialize();
+    return 0;
+}
+
+static int run_win32_capture(const openavx_capture_cfg_t *cfg) {
+    HMODULE d3d11_dll = LoadLibraryA("d3d11.dll");
+    if (!d3d11_dll) {
+        oavx_log_write(OAVX_LOG_ERROR, "capture", "Failed to load d3d11.dll");
+        return 1;
+    }
+    fn_D3D11CreateDevice p_D3D11CreateDevice =
+        (fn_D3D11CreateDevice)(void *)GetProcAddress(d3d11_dll, "D3D11CreateDevice");
+    if (!p_D3D11CreateDevice) {
+        FreeLibrary(d3d11_dll);
+        return 1;
+    }
+
+    ID3D11Device *dev = NULL;
+    ID3D11DeviceContext *ctx = NULL;
+    D3D_FEATURE_LEVEL fl;
+    if (FAILED(p_D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, D3D11_CREATE_DEVICE_BGRA_SUPPORT, NULL, 0,
+                                   D3D11_SDK_VERSION, &dev, &fl, &ctx)) ||
+        !dev || !ctx) {
+        oavx_log_write(OAVX_LOG_ERROR, "capture", "D3D11CreateDevice failed");
+        FreeLibrary(d3d11_dll);
+        return 1;
+    }
+
+    IDXGIDevice *dxgi_dev = NULL;
+    IDXGIAdapter *adapter = NULL;
+    IDXGIOutput *output = NULL;
+    IDXGIOutput1 *output1 = NULL;
+    IDXGIOutputDuplication *dupl = NULL;
+    if (FAILED(ID3D11Device_QueryInterface(dev, &OAVX_IID_IDXGIDevice, (void **)&dxgi_dev)) ||
+        FAILED(IDXGIDevice_GetParent(dxgi_dev, &OAVX_IID_IDXGIAdapter, (void **)&adapter)) ||
+        FAILED(IDXGIAdapter_EnumOutputs(adapter, (UINT)cfg->display_index, &output)) ||
+        FAILED(IDXGIOutput_QueryInterface(output, &OAVX_IID_IDXGIOutput1, (void **)&output1)) ||
+        FAILED(IDXGIOutput1_DuplicateOutput(output1, (IUnknown *)dev, &dupl))) {
+        oavx_log_write(OAVX_LOG_ERROR, "capture", "DXGI DuplicateOutput failed for display %d", cfg->display_index);
+        if (dupl) IDXGIOutputDuplication_Release(dupl);
+        if (output1) IDXGIOutput1_Release(output1);
+        if (output) IDXGIOutput_Release(output);
+        if (adapter) IDXGIAdapter_Release(adapter);
+        if (dxgi_dev) IDXGIDevice_Release(dxgi_dev);
+        ID3D11DeviceContext_Release(ctx);
+        ID3D11Device_Release(dev);
+        FreeLibrary(d3d11_dll);
+        return 1;
+    }
+
+    DXGI_OUTDUPL_DESC ddesc;
+    IDXGIOutputDuplication_GetDesc(dupl, &ddesc);
+    uint32_t width = ddesc.ModeDesc.Width;
+    uint32_t height = ddesc.ModeDesc.Height;
+
+    /* Set up GPU BGRA -> NV12 VideoProcessor when available (falls back to BGRA staging if unavailable) */
+    ID3D11VideoDevice *vdev = NULL;
+    ID3D11VideoContext *vctx = NULL;
+    ID3D11VideoProcessorEnumerator *vp_enum = NULL;
+    ID3D11VideoProcessor *vp = NULL;
+    ID3D11Texture2D *nv12_gpu = NULL;
+    ID3D11Texture2D *staging_tex = NULL;
+    ID3D11VideoProcessorOutputView *vp_out = NULL;
+    bool use_nv12_gpu = false;
+
+    if (SUCCEEDED(ID3D11Device_QueryInterface(dev, &OAVX_IID_ID3D11VideoDevice, (void **)&vdev)) &&
+        SUCCEEDED(ID3D11DeviceContext_QueryInterface(ctx, &OAVX_IID_ID3D11VideoContext, (void **)&vctx))) {
+        D3D11_VIDEO_PROCESSOR_CONTENT_DESC cdesc;
+        memset(&cdesc, 0, sizeof(cdesc));
+        cdesc.InputFrameFormat = D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE;
+        cdesc.InputWidth = width;
+        cdesc.InputHeight = height;
+        cdesc.OutputWidth = width;
+        cdesc.OutputHeight = height;
+        cdesc.Usage = D3D11_VIDEO_USAGE_OPTIMAL_SPEED;
+        if (SUCCEEDED(ID3D11VideoDevice_CreateVideoProcessorEnumerator(vdev, &cdesc, &vp_enum)) &&
+            SUCCEEDED(ID3D11VideoDevice_CreateVideoProcessor(vdev, vp_enum, 0, &vp))) {
+            D3D11_TEXTURE2D_DESC td;
+            memset(&td, 0, sizeof(td));
+            td.Width = width;
+            td.Height = height;
+            td.MipLevels = 1;
+            td.ArraySize = 1;
+            td.Format = DXGI_FORMAT_NV12;
+            td.SampleDesc.Count = 1;
+            td.Usage = D3D11_USAGE_DEFAULT;
+            td.BindFlags = D3D11_BIND_RENDER_TARGET;
+            if (SUCCEEDED(ID3D11Device_CreateTexture2D(dev, &td, NULL, &nv12_gpu))) {
+                D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC ovd;
+                memset(&ovd, 0, sizeof(ovd));
+                ovd.ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D;
+                if (SUCCEEDED(ID3D11VideoDevice_CreateVideoProcessorOutputView(vdev, (ID3D11Resource *)nv12_gpu,
+                                                                               vp_enum, &ovd, &vp_out))) {
+                    td.Usage = D3D11_USAGE_STAGING;
+                    td.BindFlags = 0;
+                    td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                    if (SUCCEEDED(ID3D11Device_CreateTexture2D(dev, &td, NULL, &staging_tex))) {
+                        use_nv12_gpu = true;
+                    }
+                }
+            }
+        }
+    }
+
+    if (!use_nv12_gpu) {
+        if (staging_tex) {
+            ID3D11Texture2D_Release(staging_tex);
+            staging_tex = NULL;
+        }
+        D3D11_TEXTURE2D_DESC td;
+        memset(&td, 0, sizeof(td));
+        td.Width = width;
+        td.Height = height;
+        td.MipLevels = 1;
+        td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_STAGING;
+        td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        ID3D11Device_CreateTexture2D(dev, &td, NULL, &staging_tex);
+    }
+
+    oavx_context_t *octx = oavx_context_create();
+    oavx_stream_config_t scfg;
+    oavx_stream_config_init(&scfg);
+    scfg.name = cfg->stream_name;
+    scfg.direction = OAVX_DIR_TRANSMIT;
+    scfg.clock_sync = true;
+    scfg.passphrase = cfg->passphrase[0] ? cfg->passphrase : NULL;
+    if (cfg->mode == OAVX_CAP_MODE_CLOUD) {
+        scfg.transport = OAVX_TRANSPORT_RUDP;
+        scfg.video_codec_fourcc = OAVX_FOURCC_VIDEO_TYPE_H264;
+        scfg.video_bitrate_kbps = 6000;
+        scfg.keyframe_interval = (uint32_t)(cfg->fps * 2);
+    } else {
+        scfg.transport = OAVX_TRANSPORT_TCP;
+        scfg.video_codec_fourcc = OAVX_FOURCC_VIDEO_TYPE_SHQ2;
+    }
+
+    oavx_stream_t *stream = octx ? oavx_stream_open(octx, &scfg) : NULL;
+    if (!stream) {
+        oavx_log_write(OAVX_LOG_ERROR, "capture", "oavx_stream_open failed for '%s'", cfg->stream_name);
+        if (octx) oavx_context_destroy(octx);
+        goto cleanup;
+    }
+
+    if (cfg->mode == OAVX_CAP_MODE_LAN) {
+        oavx_stream_set_video_quality(stream, 90);
+        oavx_stream_set_audio_compression(stream, OAVX_AUDIO_COMPRESSION_OFF, 0);
+    } else {
+        oavx_stream_set_audio_compression(stream, OAVX_AUDIO_COMPRESSION_ADAPTIVE, 128);
+    }
+
+    openavx_cli_header("capture");
+    openavx_cli_kv("Stream", "%s", cfg->stream_name);
+    openavx_cli_kv("Display", "Monitor %d (%ux%u @ %dfps, %s)", cfg->display_index, (unsigned)width, (unsigned)height,
+                   cfg->fps, use_nv12_gpu ? "GPU NV12" : "BGRA");
+    openavx_cli_kv("Mode", "%s", cfg->mode == OAVX_CAP_MODE_CLOUD ? "Cloud (H.264 + RUDP)" : "LAN (SpeedHQ + TCP)");
+    openavx_cli_kv("Audio", "%s", cfg->audio_enabled ? "WASAPI Loopback" : "Disabled");
+
+    win32_audio_ctx_t actx;
+    memset(&actx, 0, sizeof(actx));
+    actx.stream = stream;
+    if (cfg->audio_enabled) {
+        actx.thread = CreateThread(NULL, 0, win32_wasapi_audio_thread, &actx, 0, NULL);
+    }
+
+    uint64_t frame_interval_ns = 1000000000ULL / (uint64_t)cfg->fps;
+    uint64_t start_ns = cap_now_ns();
+    uint64_t frame_idx = 0;
+
+    while (g_cap_running) {
+        uint64_t target_ns = start_ns + frame_idx * frame_interval_ns;
+        uint64_t now_ns = cap_now_ns();
+        if (target_ns > now_ns) {
+            cap_sleep_us((target_ns - now_ns) / 1000ULL);
+        }
+
+        DXGI_OUTDUPL_FRAME_INFO finfo;
+        IDXGIResource *res = NULL;
+        HRESULT hr = IDXGIOutputDuplication_AcquireNextFrame(dupl, 16, &finfo, &res);
+        if (hr == DXGI_ERROR_WAIT_TIMEOUT) {
+            frame_idx++;
+            continue;
+        }
+        if (hr == DXGI_ERROR_ACCESS_LOST) {
+            IDXGIOutputDuplication_Release(dupl);
+            dupl = NULL;
+            Sleep(50);
+            IDXGIOutput1_DuplicateOutput(output1, (IUnknown *)dev, &dupl);
+            if (!dupl) break;
+            continue;
+        }
+        if (FAILED(hr) || !res) continue;
+
+        ID3D11Texture2D *desktop_tex = NULL;
+        if (SUCCEEDED(IDXGIResource_QueryInterface(res, &OAVX_IID_ID3D11Texture2D, (void **)&desktop_tex)) &&
+            desktop_tex && staging_tex) {
+            if (use_nv12_gpu) {
+                D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC ivd;
+                memset(&ivd, 0, sizeof(ivd));
+                ivd.ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D;
+                ID3D11VideoProcessorInputView *vp_in = NULL;
+                if (SUCCEEDED(ID3D11VideoDevice_CreateVideoProcessorInputView(vdev, (ID3D11Resource *)desktop_tex,
+                                                                              vp_enum, &ivd, &vp_in))) {
+                    D3D11_VIDEO_PROCESSOR_STREAM st;
+                    memset(&st, 0, sizeof(st));
+                    st.Enable = TRUE;
+                    st.pInputSurface = vp_in;
+                    ID3D11VideoContext_VideoProcessorBlt(vctx, vp, vp_out, 0, 1, &st);
+                    ID3D11VideoProcessorInputView_Release(vp_in);
+                    ID3D11DeviceContext_CopyResource(ctx, (ID3D11Resource *)staging_tex, (ID3D11Resource *)nv12_gpu);
+                }
+            } else {
+                ID3D11DeviceContext_CopyResource(ctx, (ID3D11Resource *)staging_tex, (ID3D11Resource *)desktop_tex);
+            }
+
+            D3D11_MAPPED_SUBRESOURCE mapped;
+            if (SUCCEEDED(ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)staging_tex, 0, D3D11_MAP_READ, 0, &mapped))) {
+                oavx_video_frame_t vf;
+                memset(&vf, 0, sizeof(vf));
+                vf.width = width;
+                vf.height = height;
+                vf.scan_type = OAVX_SCAN_PROGRESSIVE;
+                vf.framerate.num = (uint32_t)cfg->fps;
+                vf.framerate.den = 1;
+                vf.pts_ns = (int64_t)(frame_idx * frame_interval_ns);
+                if (use_nv12_gpu) {
+                    vf.fourcc = OAVX_FOURCC_VIDEO_TYPE_NV12;
+                    vf.planes[0] = (uint8_t *)mapped.pData;
+                    vf.planes[1] = (uint8_t *)mapped.pData + (size_t)mapped.RowPitch * height;
+                    vf.strides[0] = mapped.RowPitch;
+                    vf.strides[1] = mapped.RowPitch;
+                } else {
+                    vf.fourcc = OAVX_FOURCC_VIDEO_TYPE_BGRA;
+                    vf.planes[0] = (uint8_t *)mapped.pData;
+                    vf.strides[0] = mapped.RowPitch;
+                }
+                oavx_stream_send_video(stream, &vf);
+                ID3D11DeviceContext_Unmap(ctx, (ID3D11Resource *)staging_tex, 0);
+            }
+            ID3D11Texture2D_Release(desktop_tex);
+        }
+        IDXGIResource_Release(res);
+        IDXGIOutputDuplication_ReleaseFrame(dupl);
+        frame_idx++;
+    }
+
+    if (actx.thread) {
+        WaitForSingleObject(actx.thread, 3000);
+        CloseHandle(actx.thread);
+    }
+    oavx_stream_close(stream);
+    oavx_context_destroy(octx);
+
+cleanup:
+    if (staging_tex) ID3D11Texture2D_Release(staging_tex);
+    if (vp_out) ID3D11VideoProcessorOutputView_Release(vp_out);
+    if (nv12_gpu) ID3D11Texture2D_Release(nv12_gpu);
+    if (vp) ID3D11VideoProcessor_Release(vp);
+    if (vp_enum) ID3D11VideoProcessorEnumerator_Release(vp_enum);
+    if (vctx) ID3D11VideoContext_Release(vctx);
+    if (vdev) ID3D11VideoDevice_Release(vdev);
+    if (dupl) IDXGIOutputDuplication_Release(dupl);
+    if (output1) IDXGIOutput1_Release(output1);
+    if (output) IDXGIOutput_Release(output);
+    if (adapter) IDXGIAdapter_Release(adapter);
+    if (dxgi_dev) IDXGIDevice_Release(dxgi_dev);
+    ID3D11DeviceContext_Release(ctx);
+    ID3D11Device_Release(dev);
+    FreeLibrary(d3d11_dll);
+    return 0;
+}
+
+#define OAVX_TRAY_MSG (WM_APP + 1)
+#define IDM_TRAY_TOGGLE 1001
+#define IDM_TRAY_MODE_LAN 1002
+#define IDM_TRAY_MODE_CLOUD 1003
+#define IDM_TRAY_AUDIO 1004
+#define IDM_TRAY_DISP_0 1010
+#define IDM_TRAY_DISP_1 1011
+#define IDM_TRAY_DISP_2 1012
+#define IDM_TRAY_EXIT 1099
+
+static openavx_capture_cfg_t g_tray_cfg;
+static HANDLE g_tray_worker = NULL;
+
+static DWORD WINAPI win32_tray_worker(LPVOID arg) {
+    (void)arg;
+    run_win32_capture(&g_tray_cfg);
+    return 0;
+}
+
+static void win32_tray_stop_worker(void) {
+    g_cap_running = 0;
+    if (g_tray_worker) {
+        WaitForSingleObject(g_tray_worker, 4000);
+        CloseHandle(g_tray_worker);
+        g_tray_worker = NULL;
+    }
+}
+
+static LRESULT CALLBACK win32_tray_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == OAVX_TRAY_MSG && (lp == WM_RBUTTONUP || lp == WM_LBUTTONUP)) {
+        POINT pt;
+        GetCursorPos(&pt);
+        HMENU menu = CreatePopupMenu();
+        AppendMenuA(menu, MF_STRING, IDM_TRAY_TOGGLE, g_tray_worker ? "Stop Capture" : "Start Capture");
+        AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+        AppendMenuA(menu, MF_STRING | (g_tray_cfg.mode == OAVX_CAP_MODE_LAN ? MF_CHECKED : 0), IDM_TRAY_MODE_LAN,
+                    "Mode: LAN (SpeedHQ + TCP)");
+        AppendMenuA(menu, MF_STRING | (g_tray_cfg.mode == OAVX_CAP_MODE_CLOUD ? MF_CHECKED : 0), IDM_TRAY_MODE_CLOUD,
+                    "Mode: Cloud (H.264 + RUDP)");
+        AppendMenuA(menu, MF_STRING | (g_tray_cfg.audio_enabled ? MF_CHECKED : 0), IDM_TRAY_AUDIO, "System Audio");
+        AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+        AppendMenuA(menu, MF_STRING | (g_tray_cfg.display_index == 0 ? MF_CHECKED : 0), IDM_TRAY_DISP_0, "Monitor 0");
+        AppendMenuA(menu, MF_STRING | (g_tray_cfg.display_index == 1 ? MF_CHECKED : 0), IDM_TRAY_DISP_1, "Monitor 1");
+        AppendMenuA(menu, MF_STRING | (g_tray_cfg.display_index == 2 ? MF_CHECKED : 0), IDM_TRAY_DISP_2, "Monitor 2");
+        AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+        AppendMenuA(menu, MF_STRING, IDM_TRAY_EXIT, "Exit");
+        SetForegroundWindow(hwnd);
+        TrackPopupMenu(menu, TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, NULL);
+        DestroyMenu(menu);
+        return 0;
+    }
+    if (msg == WM_COMMAND) {
+        UINT id = LOWORD(wp);
+        if (id == IDM_TRAY_TOGGLE) {
+            if (g_tray_worker) {
+                win32_tray_stop_worker();
+            } else {
+                g_cap_running = 1;
+                g_tray_worker = CreateThread(NULL, 0, win32_tray_worker, NULL, 0, NULL);
+            }
+        } else if (id == IDM_TRAY_MODE_LAN) {
+            g_tray_cfg.mode = OAVX_CAP_MODE_LAN;
+        } else if (id == IDM_TRAY_MODE_CLOUD) {
+            g_tray_cfg.mode = OAVX_CAP_MODE_CLOUD;
+        } else if (id == IDM_TRAY_AUDIO) {
+            g_tray_cfg.audio_enabled = !g_tray_cfg.audio_enabled;
+        } else if (id >= IDM_TRAY_DISP_0 && id <= IDM_TRAY_DISP_2) {
+            g_tray_cfg.display_index = (int)(id - IDM_TRAY_DISP_0);
+        } else if (id == IDM_TRAY_EXIT) {
+            win32_tray_stop_worker();
+            PostQuitMessage(0);
+        }
+        return 0;
+    }
+    if (msg == WM_DESTROY) {
+        win32_tray_stop_worker();
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcA(hwnd, msg, wp, lp);
+}
+
+static int run_win32_tray(const openavx_capture_cfg_t *cfg) {
+    g_tray_cfg = *cfg;
+    WNDCLASSA wc;
+    memset(&wc, 0, sizeof(wc));
+    wc.lpfnWndProc = win32_tray_wndproc;
+    wc.hInstance = GetModuleHandleA(NULL);
+    wc.lpszClassName = "OpenAVXCaptureTray";
+    RegisterClassA(&wc);
+
+    HWND hwnd = CreateWindowExA(0, wc.lpszClassName, "OpenAVX Capture", 0, 0, 0, 0, 0, NULL, NULL, wc.hInstance, NULL);
+    NOTIFYICONDATAA nid;
+    memset(&nid, 0, sizeof(nid));
+    nid.cbSize = sizeof(nid);
+    nid.hWnd = hwnd;
+    nid.uID = 1;
+    nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    nid.uCallbackMessage = OAVX_TRAY_MSG;
+    nid.hIcon = LoadIconA(NULL, IDI_APPLICATION);
+    snprintf(nid.szTip, sizeof(nid.szTip), "OpenAVX Capture - %.100s", g_tray_cfg.stream_name);
+    Shell_NotifyIconA(NIM_ADD, &nid);
+
+    MSG m;
+    while (GetMessageA(&m, NULL, 0, 0) > 0) {
+        TranslateMessage(&m);
+        DispatchMessageA(&m);
+    }
+    Shell_NotifyIconA(NIM_DELETE, &nid);
+    return 0;
+}
+
+#endif /* _WIN32 */
+
 int openavx_cmd_capture(int argc, char **argv) {
     openavx_capture_cfg_t cfg;
     memset(&cfg, 0, sizeof(cfg));
@@ -533,6 +1065,8 @@ int openavx_cmd_capture(int argc, char **argv) {
         } else if (strcmp(argv[i], "--fps") == 0 && i + 1 < argc) {
             cfg.fps = atoi(argv[++i]);
             if (cfg.fps <= 0 || cfg.fps > 240) cfg.fps = 60;
+        } else if (strcmp(argv[i], "--tray") == 0) {
+            cfg.tray = true;
         } else if (strcmp(argv[i], "--quiet") == 0) {
             cfg.quiet = true;
             openavx_cli_set_quiet(true);
@@ -547,10 +1081,15 @@ int openavx_cmd_capture(int argc, char **argv) {
     signal(SIGINT, on_cap_signal);
     signal(SIGTERM, on_cap_signal);
 
-#if defined(__linux__)
+#if defined(_WIN32)
+    if (cfg.tray) {
+        return run_win32_tray(&cfg);
+    }
+    return run_win32_capture(&cfg);
+#elif defined(__linux__)
     return run_linux_capture(&cfg);
 #else
-    oavx_log_write(OAVX_LOG_ERROR, "capture", "Capture backend for this OS is not yet implemented (Step 2/3)");
+    oavx_log_write(OAVX_LOG_ERROR, "capture", "Capture backend for this OS is not yet implemented (Step 3)");
     return 1;
 #endif
 }
