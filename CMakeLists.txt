@@ -251,6 +251,7 @@ if(BUILD_TOOLS)
             tools/openavx_virtcam.c
             tools/openavx_tally.c
             tools/openavx_onvif.c
+            tools/openavx_capture.c
         )
         target_link_libraries(openavx_cli PRIVATE openavx Threads::Threads ${SYSTEM_LIBS})
     else()
@@ -266,6 +267,7 @@ if(BUILD_TOOLS)
             tools/openavx_virtcam.c
             tools/openavx_tally.c
             tools/openavx_onvif.c
+            tools/openavx_capture.c
             $<TARGET_OBJECTS:openavx_core>
         )
         target_link_libraries(openavx_cli PRIVATE Threads::Threads ${SYSTEM_LIBS})
@@ -309,6 +311,8 @@ if(BUILD_TOOLS)
             COMMAND ${CMAKE_COMMAND} -E create_symlink openavx "${CMAKE_CURRENT_BINARY_DIR}/bin/openavx_tally"
             COMMAND ${CMAKE_COMMAND} -E create_symlink openavx "${CMAKE_CURRENT_BINARY_DIR}/bin/openavx-onvif"
             COMMAND ${CMAKE_COMMAND} -E create_symlink openavx "${CMAKE_CURRENT_BINARY_DIR}/bin/openavx_onvif"
+            COMMAND ${CMAKE_COMMAND} -E create_symlink openavx "${CMAKE_CURRENT_BINARY_DIR}/bin/openavx-capture"
+            COMMAND ${CMAKE_COMMAND} -E create_symlink openavx "${CMAKE_CURRENT_BINARY_DIR}/bin/openavx_capture"
             DEPENDS openavx_cli
         )
     endif()
@@ -703,6 +707,8 @@ if(UNIX)
             create_bin_symlink(openavx openavx_virtcam)
             create_bin_symlink(openavx openavx-tally)
             create_bin_symlink(openavx openavx_tally)
+            create_bin_symlink(openavx openavx-capture)
+            create_bin_symlink(openavx openavx_capture)
         ")
     endif()
 endif()

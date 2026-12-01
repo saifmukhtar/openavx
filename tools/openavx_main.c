@@ -122,16 +122,17 @@ static void print_main_usage(const char *prog) {
     printf("  server      Centralized OpenAVX discovery registry daemon\n");
     printf("  virtcam     Virtual camera sink & phone capture (alias 'cam', Zoom / Meet)\n");
     printf("  tally       Inspect, monitor, and command broadcast tally lights (PGM/PVW/REC)\n");
-    printf("  onvif       Discover ONVIF IP cameras, resolve RTSP URIs, and control PTZ\n\n");
+    printf("  onvif       Discover ONVIF IP cameras, resolve RTSP URIs, and control PTZ\n");
+    printf("  capture     Lightweight screen & system audio sender (no OBS required)\n\n");
     printf("Global Flags:\n");
     printf("  -v, --version   Display version, runtime codecs, SIMD, and build information\n");
     printf("  -h, --help      Display this help message\n\n");
     printf("Subcommand Help:\n");
-    printf("  %s <find|monitor|route|pattern|gateway|server|virtcam|tally|onvif> --help\n\n", prog);
+    printf("  %s <find|monitor|route|pattern|gateway|server|virtcam|tally|onvif|capture> --help\n\n", prog);
     printf("Compatibility Symlinks:\n");
     printf("  openavx-find, openavx-monitor, openavx-router, openavx-test-pattern,\n");
     printf("  openavx-gateway, openavx-web-gateway, openavx-discovery-server, openavx-virtcam,\n");
-    printf("  openavx-tally, openavx-onvif\n");
+    printf("  openavx-tally, openavx-onvif, openavx-capture\n");
 }
 
 static const char *get_libc_name(char *buf, size_t len) {
@@ -220,6 +221,9 @@ int main(int argc, char *argv[]) {
     if (prog_matches(base, "openavx-onvif") || prog_matches(base, "openavx_onvif")) {
         return openavx_cmd_onvif(argc, argv);
     }
+    if (prog_matches(base, "openavx-capture") || prog_matches(base, "openavx_capture")) {
+        return openavx_cmd_capture(argc, argv);
+    }
 
     /* 2. Top-level 'openavx' command invocation */
     if (argc < 2) {
@@ -270,6 +274,9 @@ int main(int argc, char *argv[]) {
     }
     if (strcmp(cmd, "onvif") == 0) {
         return openavx_cmd_onvif(sub_argc, sub_argv);
+    }
+    if (strcmp(cmd, "capture") == 0 || strcmp(cmd, "screen") == 0) {
+        return openavx_cmd_capture(sub_argc, sub_argv);
     }
 
     oavx_log_write(OAVX_LOG_ERROR, "cli", "Unknown command '%s'", cmd);
