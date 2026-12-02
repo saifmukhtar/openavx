@@ -31,10 +31,15 @@
 #include <mmdeviceapi.h>
 #include <shellapi.h>
 #elif defined(__linux__)
+#include <poll.h>
 #include <pthread.h>
 #include <sys/ipc.h>
 #include <sys/shm.h>
 #include <unistd.h>
+#include <pipewire/pipewire.h>
+#include <spa/param/video/raw.h>
+#include <spa/param/video/raw-utils.h>
+#include <spa/pod/builder.h>
 #endif
 
 typedef enum openavx_capture_mode {
@@ -250,7 +255,715 @@ static void linux_audio_stop(linux_audio_ctx_t *actx) {
     }
 }
 
+static int run_linux_wayland_capture(const openavx_capture_cfg_t *cfg);
+
+/* ========================================================================= */
+/* Linux Wayland ScreenCast (xdg-desktop-portal over D-Bus + PipeWire)       */
+/* ========================================================================= */
+
+#define OAVX_DBUS_BUS_SESSION 0
+#define OAVX_DBUS_TYPE_INVALID 0
+#define OAVX_DBUS_TYPE_BOOLEAN 'b'
+#define OAVX_DBUS_TYPE_UINT32 'u'
+#define OAVX_DBUS_TYPE_STRING 's'
+#define OAVX_DBUS_TYPE_OBJECT_PATH 'o'
+#define OAVX_DBUS_TYPE_UNIX_FD 'h'
+#define OAVX_DBUS_TYPE_ARRAY 'a'
+#define OAVX_DBUS_TYPE_VARIANT 'v'
+#define OAVX_DBUS_TYPE_STRUCT 'r'
+#define OAVX_DBUS_TYPE_DICT_ENTRY 'e'
+
+typedef struct oavx_dbus_error {
+    const char *name;
+    const char *message;
+    unsigned char pad[48];
+} oavx_dbus_error_t;
+
+typedef struct oavx_dbus_iter {
+    unsigned char raw[128];
+} oavx_dbus_iter_t;
+
+typedef struct oavx_dbus_api {
+    void *lib;
+    void (*error_init)(oavx_dbus_error_t *err);
+    void (*error_free)(oavx_dbus_error_t *err);
+    int (*error_is_set)(const oavx_dbus_error_t *err);
+    void *(*bus_get)(int type, oavx_dbus_error_t *err);
+    const char *(*bus_get_unique_name)(void *conn);
+    void (*bus_add_match)(void *conn, const char *rule, oavx_dbus_error_t *err);
+    void (*connection_unref)(void *conn);
+    int (*connection_read_write_dispatch)(void *conn, int timeout_ms);
+    void *(*connection_pop_message)(void *conn);
+    void *(*connection_send_with_reply_and_block)(void *conn, void *msg, int timeout_ms, oavx_dbus_error_t *err);
+    void (*connection_flush)(void *conn);
+    void *(*message_new_method_call)(const char *dest, const char *path, const char *iface, const char *method);
+    void (*message_unref)(void *msg);
+    int (*message_is_signal)(void *msg, const char *iface, const char *signal_name);
+    const char *(*message_get_path)(void *msg);
+    int (*message_iter_init)(void *msg, oavx_dbus_iter_t *iter);
+    void (*message_iter_init_append)(void *msg, oavx_dbus_iter_t *iter);
+    int (*message_iter_next)(oavx_dbus_iter_t *iter);
+    int (*message_iter_get_arg_type)(oavx_dbus_iter_t *iter);
+    void (*message_iter_get_basic)(oavx_dbus_iter_t *iter, void *val);
+    void (*message_iter_recurse)(oavx_dbus_iter_t *iter, oavx_dbus_iter_t *sub);
+    int (*message_iter_append_basic)(oavx_dbus_iter_t *iter, int type, const void *val);
+    int (*message_iter_open_container)(oavx_dbus_iter_t *iter, int type, const char *sig, oavx_dbus_iter_t *sub);
+    int (*message_iter_close_container)(oavx_dbus_iter_t *iter, oavx_dbus_iter_t *sub);
+} oavx_dbus_api_t;
+
+typedef struct oavx_pw_cap_api {
+    void *lib;
+    void (*pw_init)(int *argc, char **argv[]);
+    void (*pw_deinit)(void);
+    struct pw_thread_loop *(*pw_thread_loop_new)(const char *name, const struct spa_dict *props);
+    void (*pw_thread_loop_destroy)(struct pw_thread_loop *loop);
+    struct pw_loop *(*pw_thread_loop_get_loop)(struct pw_thread_loop *loop);
+    int (*pw_thread_loop_start)(struct pw_thread_loop *loop);
+    void (*pw_thread_loop_stop)(struct pw_thread_loop *loop);
+    struct pw_context *(*pw_context_new)(struct pw_loop *main_loop, struct pw_properties *props, size_t user_data_size);
+    void (*pw_context_destroy)(struct pw_context *context);
+    struct pw_core *(*pw_context_connect_fd)(struct pw_context *context, int fd, struct pw_properties *props,
+                                             size_t user_data_size);
+    int (*pw_core_disconnect)(struct pw_core *core);
+    struct pw_properties *(*pw_properties_new)(const char *key, ...);
+    struct pw_stream *(*pw_stream_new)(struct pw_core *core, const char *name, struct pw_properties *props);
+    void (*pw_stream_add_listener)(struct pw_stream *stream, struct spa_hook *listener,
+                                   const struct pw_stream_events *events, void *data);
+    void (*pw_stream_destroy)(struct pw_stream *stream);
+    int (*pw_stream_connect)(struct pw_stream *stream, enum pw_direction direction, uint32_t target_id,
+                             enum pw_stream_flags flags, const struct spa_pod **params, uint32_t n_params);
+    struct pw_buffer *(*pw_stream_dequeue_buffer)(struct pw_stream *stream);
+    int (*pw_stream_queue_buffer)(struct pw_stream *stream, struct pw_buffer *buffer);
+} oavx_pw_cap_api_t;
+
+static bool load_dbus_api(oavx_dbus_api_t *d) {
+    memset(d, 0, sizeof(*d));
+    d->lib = avx_dlopen("libdbus-1.so.3");
+    if (!d->lib) d->lib = avx_dlopen("libdbus-1.so");
+    if (!d->lib) return false;
+
+#define DBUS_SYM(field, sym)                                                                                           \
+    do {                                                                                                               \
+        d->field = avx_dlsym(d->lib, #sym);                                                                            \
+        if (!d->field) {                                                                                               \
+            avx_dlclose(d->lib);                                                                                       \
+            d->lib = NULL;                                                                                             \
+            return false;                                                                                              \
+        }                                                                                                              \
+    } while (0)
+
+    DBUS_SYM(error_init, dbus_error_init);
+    DBUS_SYM(error_free, dbus_error_free);
+    DBUS_SYM(error_is_set, dbus_error_is_set);
+    DBUS_SYM(bus_get, dbus_bus_get);
+    DBUS_SYM(bus_get_unique_name, dbus_bus_get_unique_name);
+    DBUS_SYM(bus_add_match, dbus_bus_add_match);
+    DBUS_SYM(connection_unref, dbus_connection_unref);
+    DBUS_SYM(connection_read_write_dispatch, dbus_connection_read_write_dispatch);
+    DBUS_SYM(connection_pop_message, dbus_connection_pop_message);
+    DBUS_SYM(connection_send_with_reply_and_block, dbus_connection_send_with_reply_and_block);
+    DBUS_SYM(connection_flush, dbus_connection_flush);
+    DBUS_SYM(message_new_method_call, dbus_message_new_method_call);
+    DBUS_SYM(message_unref, dbus_message_unref);
+    DBUS_SYM(message_is_signal, dbus_message_is_signal);
+    DBUS_SYM(message_get_path, dbus_message_get_path);
+    DBUS_SYM(message_iter_init, dbus_message_iter_init);
+    DBUS_SYM(message_iter_init_append, dbus_message_iter_init_append);
+    DBUS_SYM(message_iter_next, dbus_message_iter_next);
+    DBUS_SYM(message_iter_get_arg_type, dbus_message_iter_get_arg_type);
+    DBUS_SYM(message_iter_get_basic, dbus_message_iter_get_basic);
+    DBUS_SYM(message_iter_recurse, dbus_message_iter_recurse);
+    DBUS_SYM(message_iter_append_basic, dbus_message_iter_append_basic);
+    DBUS_SYM(message_iter_open_container, dbus_message_iter_open_container);
+    DBUS_SYM(message_iter_close_container, dbus_message_iter_close_container);
+#undef DBUS_SYM
+    return true;
+}
+
+static bool load_pw_cap_api(oavx_pw_cap_api_t *p) {
+    memset(p, 0, sizeof(*p));
+    p->lib = avx_dlopen("libpipewire-0.3.so.0");
+    if (!p->lib) p->lib = avx_dlopen("libpipewire-0.3.so");
+    if (!p->lib) return false;
+
+#define PW_SYM(sym)                                                                                                    \
+    do {                                                                                                               \
+        p->sym = avx_dlsym(p->lib, #sym);                                                                              \
+        if (!p->sym) {                                                                                                 \
+            avx_dlclose(p->lib);                                                                                       \
+            p->lib = NULL;                                                                                             \
+            return false;                                                                                              \
+        }                                                                                                              \
+    } while (0)
+
+    PW_SYM(pw_init);
+    PW_SYM(pw_deinit);
+    PW_SYM(pw_thread_loop_new);
+    PW_SYM(pw_thread_loop_destroy);
+    PW_SYM(pw_thread_loop_get_loop);
+    PW_SYM(pw_thread_loop_start);
+    PW_SYM(pw_thread_loop_stop);
+    PW_SYM(pw_context_new);
+    PW_SYM(pw_context_destroy);
+    PW_SYM(pw_context_connect_fd);
+    PW_SYM(pw_core_disconnect);
+    PW_SYM(pw_properties_new);
+    PW_SYM(pw_stream_new);
+    PW_SYM(pw_stream_add_listener);
+    PW_SYM(pw_stream_destroy);
+    PW_SYM(pw_stream_connect);
+    PW_SYM(pw_stream_dequeue_buffer);
+    PW_SYM(pw_stream_queue_buffer);
+#undef PW_SYM
+    return true;
+}
+
+static void dbus_dict_add_sv(const oavx_dbus_api_t *d, oavx_dbus_iter_t *dict, const char *key, int val_type,
+                             const char *sig, const void *val_ptr) {
+    oavx_dbus_iter_t entry, var;
+    d->message_iter_open_container(dict, OAVX_DBUS_TYPE_DICT_ENTRY, NULL, &entry);
+    d->message_iter_append_basic(&entry, OAVX_DBUS_TYPE_STRING, &key);
+    d->message_iter_open_container(&entry, OAVX_DBUS_TYPE_VARIANT, sig, &var);
+    d->message_iter_append_basic(&var, val_type, val_ptr);
+    d->message_iter_close_container(&entry, &var);
+    d->message_iter_close_container(dict, &entry);
+}
+
+static bool portal_wait_response(const oavx_dbus_api_t *d, void *conn, const char *req_path, uint32_t *out_code,
+                                 char *out_session, size_t session_sz, uint32_t *out_node_id) {
+    int64_t deadline = (int64_t)cap_now_ns() + 30000000000LL; /* 30s for user permission prompt */
+    while (g_cap_running && (int64_t)cap_now_ns() < deadline) {
+        d->connection_read_write_dispatch(conn, 100);
+        void *msg = NULL;
+        while ((msg = d->connection_pop_message(conn)) != NULL) {
+            if (d->message_is_signal(msg, "org.freedesktop.portal.Request", "Response")) {
+                const char *p = d->message_get_path(msg);
+                if (p && strcmp(p, req_path) == 0) {
+                    oavx_dbus_iter_t it;
+                    if (d->message_iter_init(msg, &it) &&
+                        d->message_iter_get_arg_type(&it) == OAVX_DBUS_TYPE_UINT32) {
+                        uint32_t code = 1;
+                        d->message_iter_get_basic(&it, &code);
+                        if (out_code) *out_code = code;
+                        if (code == 0 && d->message_iter_next(&it) &&
+                            d->message_iter_get_arg_type(&it) == OAVX_DBUS_TYPE_ARRAY) {
+                            oavx_dbus_iter_t arr;
+                            d->message_iter_recurse(&it, &arr);
+                            while (d->message_iter_get_arg_type(&arr) == OAVX_DBUS_TYPE_DICT_ENTRY) {
+                                oavx_dbus_iter_t entry, var;
+                                const char *k = NULL;
+                                d->message_iter_recurse(&arr, &entry);
+                                if (d->message_iter_get_arg_type(&entry) == OAVX_DBUS_TYPE_STRING) {
+                                    d->message_iter_get_basic(&entry, &k);
+                                    if (k && d->message_iter_next(&entry) &&
+                                        d->message_iter_get_arg_type(&entry) == OAVX_DBUS_TYPE_VARIANT) {
+                                        d->message_iter_recurse(&entry, &var);
+                                        if (out_session && strcmp(k, "session_handle") == 0 &&
+                                            d->message_iter_get_arg_type(&var) == OAVX_DBUS_TYPE_STRING) {
+                                            const char *sh = NULL;
+                                            d->message_iter_get_basic(&var, &sh);
+                                            if (sh) snprintf(out_session, session_sz, "%s", sh);
+                                        } else if (out_node_id && strcmp(k, "streams") == 0 &&
+                                                   d->message_iter_get_arg_type(&var) == OAVX_DBUS_TYPE_ARRAY) {
+                                            oavx_dbus_iter_t streams, st;
+                                            d->message_iter_recurse(&var, &streams);
+                                            if (d->message_iter_get_arg_type(&streams) == OAVX_DBUS_TYPE_STRUCT) {
+                                                d->message_iter_recurse(&streams, &st);
+                                                if (d->message_iter_get_arg_type(&st) == OAVX_DBUS_TYPE_UINT32) {
+                                                    d->message_iter_get_basic(&st, out_node_id);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                d->message_iter_next(&arr);
+                            }
+                        }
+                        d->message_unref(msg);
+                        return true;
+                    }
+                }
+            }
+            d->message_unref(msg);
+        }
+    }
+    return false;
+}
+
+typedef struct wayland_pw_state {
+    const oavx_pw_cap_api_t *pw;
+    const openavx_capture_cfg_t *cfg;
+    oavx_stream_t *stream;
+    struct pw_stream *pw_stream;
+    struct spa_hook listener;
+    struct spa_video_info_raw raw_info;
+    bool has_format;
+    uint8_t *uyvy_buf;
+    size_t uyvy_cap;
+    uint64_t frame_idx;
+    bool banner_printed;
+} wayland_pw_state_t;
+
+static void on_pw_cap_param_changed(void *userdata, uint32_t id, const struct spa_pod *param) {
+    wayland_pw_state_t *st = (wayland_pw_state_t *)userdata;
+    if (!param || id != SPA_PARAM_Format) return;
+    if (spa_format_video_raw_parse(param, &st->raw_info) < 0) return;
+    st->has_format = true;
+    if (!st->banner_printed && st->raw_info.size.width > 0 && st->raw_info.size.height > 0) {
+        int fps_num = st->raw_info.framerate.num > 0 ? (int)st->raw_info.framerate.num : st->cfg->fps;
+        int fps_den = st->raw_info.framerate.denom > 0 ? (int)st->raw_info.framerate.denom : 1;
+        openavx_cli_kv("Display", "Wayland PipeWire (%ux%u @ %d/%d fps)", st->raw_info.size.width,
+                       st->raw_info.size.height, fps_num, fps_den);
+        st->banner_printed = true;
+    }
+}
+
+static void on_pw_cap_process(void *userdata) {
+    wayland_pw_state_t *st = (wayland_pw_state_t *)userdata;
+    if (!st || !st->pw_stream || !st->has_format || !g_cap_running) return;
+
+    struct pw_buffer *b = st->pw->pw_stream_dequeue_buffer(st->pw_stream);
+    if (!b) return;
+
+    struct spa_buffer *buf = b->buffer;
+    if (!buf || buf->n_datas < 1 || !buf->datas[0].data) {
+        st->pw->pw_stream_queue_buffer(st->pw_stream, b);
+        return;
+    }
+
+    uint32_t w = st->raw_info.size.width;
+    uint32_t h = st->raw_info.size.height;
+    uint32_t fmt = st->raw_info.format;
+    int32_t stride = buf->datas[0].chunk ? buf->datas[0].chunk->stride : 0;
+    uint32_t offset = buf->datas[0].chunk ? buf->datas[0].chunk->offset : 0;
+    uint32_t size = buf->datas[0].chunk ? buf->datas[0].chunk->size : 0;
+    const uint8_t *src = (const uint8_t *)buf->datas[0].data + offset;
+
+    if (w > 0 && h > 0 && size > 0 && stride > 0) {
+        oavx_video_frame_t vf;
+        memset(&vf, 0, sizeof(vf));
+        vf.width = w;
+        vf.height = h;
+        vf.scan_type = OAVX_SCAN_PROGRESSIVE;
+        vf.framerate.num = st->raw_info.framerate.num > 0 ? st->raw_info.framerate.num : (uint32_t)st->cfg->fps;
+        vf.framerate.den = st->raw_info.framerate.denom > 0 ? st->raw_info.framerate.denom : 1U;
+        vf.pts_ns = (int64_t)cap_now_ns();
+
+        bool is_bgra = (fmt == SPA_VIDEO_FORMAT_BGRx || fmt == SPA_VIDEO_FORMAT_BGRA);
+        bool is_rgba = (fmt == SPA_VIDEO_FORMAT_RGBx || fmt == SPA_VIDEO_FORMAT_RGBA);
+
+        if (st->cfg->mode == OAVX_CAP_MODE_LAN && is_bgra && (size_t)stride == (size_t)w * 4U) {
+            size_t need = (size_t)w * (size_t)h * 2U;
+            if (st->uyvy_cap < need) {
+                uint8_t *nb = (uint8_t *)realloc(st->uyvy_buf, need);
+                if (nb) {
+                    st->uyvy_buf = nb;
+                    st->uyvy_cap = need;
+                }
+            }
+            if (st->uyvy_buf && st->uyvy_cap >= need) {
+                avx_simd_bgra_to_uyvy(src, st->uyvy_buf, (int)w, (int)h);
+                vf.fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY;
+                vf.planes[0] = st->uyvy_buf;
+                vf.strides[0] = (size_t)w * 2U;
+                oavx_stream_send_video(st->stream, &vf);
+                st->frame_idx++;
+            }
+        } else if (is_bgra || is_rgba) {
+            vf.fourcc = is_bgra ? OAVX_FOURCC_VIDEO_TYPE_BGRA : OAVX_FOURCC_VIDEO_TYPE_RGBA;
+            vf.planes[0] = (uint8_t *)src;
+            vf.strides[0] = (size_t)stride;
+            oavx_stream_send_video(st->stream, &vf);
+            st->frame_idx++;
+        } else if (fmt == SPA_VIDEO_FORMAT_NV12) {
+            vf.fourcc = OAVX_FOURCC_VIDEO_TYPE_NV12;
+            vf.planes[0] = (uint8_t *)src;
+            vf.strides[0] = (size_t)stride;
+            vf.planes[1] = (uint8_t *)(src + (size_t)stride * h);
+            vf.strides[1] = (size_t)stride;
+            oavx_stream_send_video(st->stream, &vf);
+            st->frame_idx++;
+        }
+    }
+
+    st->pw->pw_stream_queue_buffer(st->pw_stream, b);
+}
+
+static int run_linux_wayland_capture(const openavx_capture_cfg_t *cfg) {
+    oavx_dbus_api_t d;
+    oavx_pw_cap_api_t pw;
+    if (!load_dbus_api(&d)) return -1;
+    if (!load_pw_cap_api(&pw)) {
+        avx_dlclose(d.lib);
+        return -1;
+    }
+
+    oavx_dbus_error_t err;
+    d.error_init(&err);
+    void *conn = d.bus_get(OAVX_DBUS_BUS_SESSION, &err);
+    if (!conn || d.error_is_set(&err)) {
+        if (d.error_is_set(&err)) d.error_free(&err);
+        if (conn) d.connection_unref(conn);
+        avx_dlclose(pw.lib);
+        avx_dlclose(d.lib);
+        return -1;
+    }
+
+    const char *uniq = d.bus_get_unique_name(conn);
+    char sender_tok[128] = {0};
+    if (uniq) {
+        size_t j = 0;
+        for (size_t i = 0; uniq[i] && j + 1 < sizeof(sender_tok); ++i) {
+            if (uniq[i] == ':') continue;
+            sender_tok[j++] = (uniq[i] == '.') ? '_' : uniq[i];
+        }
+    }
+
+    d.bus_add_match(conn, "type='signal',interface='org.freedesktop.portal.Request',member='Response'", &err);
+    if (d.error_is_set(&err)) d.error_free(&err);
+
+    char session_handle[256] = {0};
+    uint32_t node_id = 0;
+    int pw_fd = -1;
+    unsigned int pid_val = (unsigned int)getpid();
+
+    /* 1. CreateSession */
+    {
+        char htok[64], stok[64], req_path[320];
+        snprintf(htok, sizeof(htok), "oavx_cs_%u", pid_val);
+        snprintf(stok, sizeof(stok), "oavx_sess_%u", pid_val);
+        snprintf(req_path, sizeof(req_path), "/org/freedesktop/portal/desktop/request/%s/%s", sender_tok, htok);
+
+        void *msg = d.message_new_method_call("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+                                              "org.freedesktop.portal.ScreenCast", "CreateSession");
+        if (!msg) goto portal_fail;
+        oavx_dbus_iter_t it, dict;
+        d.message_iter_init_append(msg, &it);
+        d.message_iter_open_container(&it, OAVX_DBUS_TYPE_ARRAY, "{sv}", &dict);
+        const char *ht_p = htok, *st_p = stok;
+        dbus_dict_add_sv(&d, &dict, "handle_token", OAVX_DBUS_TYPE_STRING, "s", &ht_p);
+        dbus_dict_add_sv(&d, &dict, "session_handle_token", OAVX_DBUS_TYPE_STRING, "s", &st_p);
+        d.message_iter_close_container(&it, &dict);
+
+        void *rep = d.connection_send_with_reply_and_block(conn, msg, 10000, &err);
+        d.message_unref(msg);
+        if (!rep || d.error_is_set(&err)) {
+            if (d.error_is_set(&err)) d.error_free(&err);
+            if (rep) d.message_unref(rep);
+            goto portal_fail;
+        }
+        oavx_dbus_iter_t rit;
+        if (d.message_iter_init(rep, &rit) && d.message_iter_get_arg_type(&rit) == OAVX_DBUS_TYPE_OBJECT_PATH) {
+            const char *rp = NULL;
+            d.message_iter_get_basic(&rit, &rp);
+            if (rp) snprintf(req_path, sizeof(req_path), "%s", rp);
+        }
+        d.message_unref(rep);
+
+        uint32_t code = 1;
+        if (!portal_wait_response(&d, conn, req_path, &code, session_handle, sizeof(session_handle), NULL) ||
+            code != 0 || !session_handle[0]) {
+            goto portal_fail;
+        }
+    }
+
+    /* 2. SelectSources (Monitor = 1, Embedded Cursor = 2) */
+    {
+        char htok[64], req_path[320];
+        snprintf(htok, sizeof(htok), "oavx_ss_%u", pid_val);
+        snprintf(req_path, sizeof(req_path), "/org/freedesktop/portal/desktop/request/%s/%s", sender_tok, htok);
+
+        void *msg = d.message_new_method_call("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+                                              "org.freedesktop.portal.ScreenCast", "SelectSources");
+        if (!msg) goto portal_fail;
+        oavx_dbus_iter_t it, dict;
+        d.message_iter_init_append(msg, &it);
+        const char *sh_p = session_handle, *ht_p = htok;
+        uint32_t src_types = 1;
+        uint32_t cursor_mode = 2;
+        uint32_t multiple = 0;
+        d.message_iter_append_basic(&it, OAVX_DBUS_TYPE_OBJECT_PATH, &sh_p);
+        d.message_iter_open_container(&it, OAVX_DBUS_TYPE_ARRAY, "{sv}", &dict);
+        dbus_dict_add_sv(&d, &dict, "handle_token", OAVX_DBUS_TYPE_STRING, "s", &ht_p);
+        dbus_dict_add_sv(&d, &dict, "types", OAVX_DBUS_TYPE_UINT32, "u", &src_types);
+        dbus_dict_add_sv(&d, &dict, "multiple", OAVX_DBUS_TYPE_BOOLEAN, "b", &multiple);
+        dbus_dict_add_sv(&d, &dict, "cursor_mode", OAVX_DBUS_TYPE_UINT32, "u", &cursor_mode);
+        d.message_iter_close_container(&it, &dict);
+
+        void *rep = d.connection_send_with_reply_and_block(conn, msg, 10000, &err);
+        d.message_unref(msg);
+        if (!rep || d.error_is_set(&err)) {
+            if (d.error_is_set(&err)) d.error_free(&err);
+            if (rep) d.message_unref(rep);
+            goto portal_fail;
+        }
+        oavx_dbus_iter_t rit;
+        if (d.message_iter_init(rep, &rit) && d.message_iter_get_arg_type(&rit) == OAVX_DBUS_TYPE_OBJECT_PATH) {
+            const char *rp = NULL;
+            d.message_iter_get_basic(&rit, &rp);
+            if (rp) snprintf(req_path, sizeof(req_path), "%s", rp);
+        }
+        d.message_unref(rep);
+
+        uint32_t code = 1;
+        if (!portal_wait_response(&d, conn, req_path, &code, NULL, 0, NULL) || code != 0) {
+            goto portal_fail;
+        }
+    }
+
+    /* 3. Start (prompts user to pick monitor/window) */
+    {
+        char htok[64], req_path[320];
+        snprintf(htok, sizeof(htok), "oavx_st_%u", pid_val);
+        snprintf(req_path, sizeof(req_path), "/org/freedesktop/portal/desktop/request/%s/%s", sender_tok, htok);
+
+        void *msg = d.message_new_method_call("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+                                              "org.freedesktop.portal.ScreenCast", "Start");
+        if (!msg) goto portal_fail;
+        oavx_dbus_iter_t it, dict;
+        d.message_iter_init_append(msg, &it);
+        const char *sh_p = session_handle, *parent_win = "", *ht_p = htok;
+        d.message_iter_append_basic(&it, OAVX_DBUS_TYPE_OBJECT_PATH, &sh_p);
+        d.message_iter_append_basic(&it, OAVX_DBUS_TYPE_STRING, &parent_win);
+        d.message_iter_open_container(&it, OAVX_DBUS_TYPE_ARRAY, "{sv}", &dict);
+        dbus_dict_add_sv(&d, &dict, "handle_token", OAVX_DBUS_TYPE_STRING, "s", &ht_p);
+        d.message_iter_close_container(&it, &dict);
+
+        void *rep = d.connection_send_with_reply_and_block(conn, msg, 10000, &err);
+        d.message_unref(msg);
+        if (!rep || d.error_is_set(&err)) {
+            if (d.error_is_set(&err)) d.error_free(&err);
+            if (rep) d.message_unref(rep);
+            goto portal_fail;
+        }
+        oavx_dbus_iter_t rit;
+        if (d.message_iter_init(rep, &rit) && d.message_iter_get_arg_type(&rit) == OAVX_DBUS_TYPE_OBJECT_PATH) {
+            const char *rp = NULL;
+            d.message_iter_get_basic(&rit, &rp);
+            if (rp) snprintf(req_path, sizeof(req_path), "%s", rp);
+        }
+        d.message_unref(rep);
+
+        uint32_t code = 1;
+        if (!portal_wait_response(&d, conn, req_path, &code, NULL, 0, &node_id) || code != 0 || node_id == 0) {
+            oavx_log_write(OAVX_LOG_ERROR, "capture", "Wayland ScreenCast permission cancelled or no stream selected");
+            d.connection_unref(conn);
+            avx_dlclose(pw.lib);
+            avx_dlclose(d.lib);
+            return 1;
+        }
+    }
+
+    /* 4. OpenPipeWireRemote */
+    {
+        void *msg = d.message_new_method_call("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+                                              "org.freedesktop.portal.ScreenCast", "OpenPipeWireRemote");
+        if (!msg) goto portal_fail;
+        oavx_dbus_iter_t it, dict;
+        d.message_iter_init_append(msg, &it);
+        const char *sh_p = session_handle;
+        d.message_iter_append_basic(&it, OAVX_DBUS_TYPE_OBJECT_PATH, &sh_p);
+        d.message_iter_open_container(&it, OAVX_DBUS_TYPE_ARRAY, "{sv}", &dict);
+        d.message_iter_close_container(&it, &dict);
+
+        void *rep = d.connection_send_with_reply_and_block(conn, msg, 10000, &err);
+        d.message_unref(msg);
+        if (!rep || d.error_is_set(&err)) {
+            if (d.error_is_set(&err)) d.error_free(&err);
+            if (rep) d.message_unref(rep);
+            goto portal_fail;
+        }
+        oavx_dbus_iter_t rit;
+        if (d.message_iter_init(rep, &rit) && d.message_iter_get_arg_type(&rit) == OAVX_DBUS_TYPE_UNIX_FD) {
+            d.message_iter_get_basic(&rit, &pw_fd);
+        }
+        d.message_unref(rep);
+    }
+
+    if (pw_fd < 0) goto portal_fail;
+
+    oavx_context_t *ctx = oavx_context_create();
+    if (!ctx) {
+        close(pw_fd);
+        d.connection_unref(conn);
+        avx_dlclose(pw.lib);
+        avx_dlclose(d.lib);
+        return 1;
+    }
+
+    oavx_stream_config_t scfg;
+    oavx_stream_config_init(&scfg);
+    scfg.name = cfg->stream_name;
+    scfg.direction = OAVX_DIR_TRANSMIT;
+    scfg.clock_sync = true;
+    scfg.passphrase = cfg->passphrase[0] ? cfg->passphrase : NULL;
+    if (cfg->mode == OAVX_CAP_MODE_CLOUD) {
+        scfg.transport = OAVX_TRANSPORT_RUDP;
+        scfg.video_codec_fourcc = OAVX_FOURCC_VIDEO_TYPE_H264;
+        scfg.video_bitrate_kbps = 6000;
+        scfg.keyframe_interval = (uint32_t)(cfg->fps * 2);
+        scfg.color_format = OAVX_COLOR_FORMAT_BGRX_BGRA;
+    } else {
+        scfg.transport = OAVX_TRANSPORT_TCP;
+        scfg.video_codec_fourcc = OAVX_FOURCC_VIDEO_TYPE_SHQ2;
+        scfg.color_format = OAVX_COLOR_FORMAT_UYVY_BGRA;
+    }
+
+    oavx_stream_t *stream = oavx_stream_open(ctx, &scfg);
+    if (!stream) {
+        oavx_context_destroy(ctx);
+        close(pw_fd);
+        d.connection_unref(conn);
+        avx_dlclose(pw.lib);
+        avx_dlclose(d.lib);
+        return 1;
+    }
+
+    if (cfg->mode == OAVX_CAP_MODE_LAN) {
+        oavx_stream_set_video_quality(stream, 90);
+        oavx_stream_set_audio_compression(stream, OAVX_AUDIO_COMPRESSION_OFF, 0);
+    } else {
+        oavx_stream_set_audio_compression(stream, OAVX_AUDIO_COMPRESSION_ADAPTIVE, 128);
+    }
+
+    pw.pw_init(NULL, NULL);
+    struct pw_thread_loop *pw_loop = pw.pw_thread_loop_new("openavx-cap-pw", NULL);
+    struct pw_context *pw_ctx = pw_loop ? pw.pw_context_new(pw.pw_thread_loop_get_loop(pw_loop), NULL, 0) : NULL;
+    struct pw_core *pw_core = pw_ctx ? pw.pw_context_connect_fd(pw_ctx, pw_fd, NULL, 0) : NULL;
+    if (!pw_core) {
+        if (pw_ctx) pw.pw_context_destroy(pw_ctx);
+        if (pw_loop) pw.pw_thread_loop_destroy(pw_loop);
+        pw.pw_deinit();
+        oavx_stream_close(stream);
+        oavx_context_destroy(ctx);
+        close(pw_fd);
+        d.connection_unref(conn);
+        avx_dlclose(pw.lib);
+        avx_dlclose(d.lib);
+        return 1;
+    }
+
+    struct pw_properties *props = pw.pw_properties_new(
+        PW_KEY_MEDIA_TYPE, "Video",
+        PW_KEY_MEDIA_CATEGORY, "Capture",
+        PW_KEY_MEDIA_ROLE, "Screen",
+        NULL);
+    struct pw_stream *pw_st = pw.pw_stream_new(pw_core, "openavx-capture", props);
+    if (!pw_st) {
+        pw.pw_core_disconnect(pw_core);
+        pw.pw_context_destroy(pw_ctx);
+        pw.pw_thread_loop_destroy(pw_loop);
+        pw.pw_deinit();
+        oavx_stream_close(stream);
+        oavx_context_destroy(ctx);
+        d.connection_unref(conn);
+        avx_dlclose(pw.lib);
+        avx_dlclose(d.lib);
+        return 1;
+    }
+
+    wayland_pw_state_t st;
+    memset(&st, 0, sizeof(st));
+    st.pw = &pw;
+    st.cfg = cfg;
+    st.stream = stream;
+    st.pw_stream = pw_st;
+
+    static const struct pw_stream_events pw_events = {
+        PW_VERSION_STREAM_EVENTS,
+        .param_changed = on_pw_cap_param_changed,
+        .process = on_pw_cap_process,
+    };
+    pw.pw_stream_add_listener(pw_st, &st.listener, &pw_events, &st);
+
+    uint8_t pod_buf[1024];
+    struct spa_pod_builder b = SPA_POD_BUILDER_INIT(pod_buf, sizeof(pod_buf));
+    const struct spa_pod *params[1];
+    params[0] = spa_pod_builder_add_object(
+        &b, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat,
+        SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
+        SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw),
+        SPA_FORMAT_VIDEO_format, SPA_POD_CHOICE_ENUM_Id(6,
+            SPA_VIDEO_FORMAT_BGRx,
+            SPA_VIDEO_FORMAT_BGRx,
+            SPA_VIDEO_FORMAT_BGRA,
+            SPA_VIDEO_FORMAT_RGBx,
+            SPA_VIDEO_FORMAT_RGBA,
+            SPA_VIDEO_FORMAT_NV12),
+        SPA_FORMAT_VIDEO_size, SPA_POD_CHOICE_RANGE_Rectangle(
+            &SPA_RECTANGLE(1920, 1080), &SPA_RECTANGLE(1, 1), &SPA_RECTANGLE(8192, 8192)),
+        SPA_FORMAT_VIDEO_framerate, SPA_POD_CHOICE_RANGE_Fraction(
+            &SPA_FRACTION(cfg->fps, 1), &SPA_FRACTION(0, 1), &SPA_FRACTION(240, 1)));
+
+    if (pw.pw_stream_connect(pw_st, PW_DIRECTION_INPUT, node_id,
+                             PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS, params, 1) < 0) {
+        pw.pw_stream_destroy(pw_st);
+        pw.pw_core_disconnect(pw_core);
+        pw.pw_context_destroy(pw_ctx);
+        pw.pw_thread_loop_destroy(pw_loop);
+        pw.pw_deinit();
+        oavx_stream_close(stream);
+        oavx_context_destroy(ctx);
+        d.connection_unref(conn);
+        avx_dlclose(pw.lib);
+        avx_dlclose(d.lib);
+        return 1;
+    }
+
+    openavx_cli_header("capture");
+    openavx_cli_kv("Stream", "%s", cfg->stream_name);
+    openavx_cli_kv("Mode", "%s", cfg->mode == OAVX_CAP_MODE_CLOUD ? "Cloud (H.264 + RUDP)" : "LAN (SpeedHQ + TCP)");
+    openavx_cli_kv("Audio", "%s", cfg->audio_enabled ? "System Monitor (48kHz stereo)" : "Disabled");
+    openavx_cli_kv("E2EE", "%s", cfg->passphrase[0] ? "Enabled" : "Disabled");
+
+    linux_audio_ctx_t actx;
+    memset(&actx, 0, sizeof(actx));
+    if (cfg->audio_enabled) {
+        linux_audio_start(&actx, stream);
+    }
+
+    pw.pw_thread_loop_start(pw_loop);
+    while (g_cap_running) {
+        cap_sleep_us(50000);
+    }
+    pw.pw_thread_loop_stop(pw_loop);
+
+    if (cfg->audio_enabled) {
+        linux_audio_stop(&actx);
+    }
+    free(st.uyvy_buf);
+    pw.pw_stream_destroy(pw_st);
+    pw.pw_core_disconnect(pw_core);
+    pw.pw_context_destroy(pw_ctx);
+    pw.pw_thread_loop_destroy(pw_loop);
+    pw.pw_deinit();
+    oavx_stream_close(stream);
+    oavx_context_destroy(ctx);
+    d.connection_unref(conn);
+    avx_dlclose(pw.lib);
+    avx_dlclose(d.lib);
+    return 0;
+
+portal_fail:
+    if (pw_fd >= 0) close(pw_fd);
+    d.connection_unref(conn);
+    avx_dlclose(pw.lib);
+    avx_dlclose(d.lib);
+    return -1;
+}
+
 static int run_linux_capture(const openavx_capture_cfg_t *cfg) {
+    const char *xdg_sess = getenv("XDG_SESSION_TYPE");
+    const char *wl_disp = getenv("WAYLAND_DISPLAY");
+    if ((wl_disp && wl_disp[0]) || (xdg_sess && strcmp(xdg_sess, "wayland") == 0)) {
+        int wl_rc = run_linux_wayland_capture(cfg);
+        if (wl_rc >= 0) {
+            return wl_rc;
+        }
+        oavx_log_write(OAVX_LOG_WARN, "capture",
+                       "Wayland PipeWire/Portal capture unavailable, falling back to X11 XShm");
+    }
+
     void *x11 = avx_dlopen("libX11.so.6");
     void *xext = avx_dlopen("libXext.so.6");
     if (!x11 || !xext) {

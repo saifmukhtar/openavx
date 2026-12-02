@@ -5,6 +5,12 @@ All notable changes to **OpenAVX** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-03
+
+### Added
+- **Wayland ScreenCast Support (`openavx capture`):**
+  - Added `xdg-desktop-portal` (D-Bus) + PipeWire screen capture backend for Linux Wayland sessions in `tools/openavx_capture.c` via runtime `dlopen` (`libdbus-1.so.3` + `libpipewire-0.3.so.0`), with automatic fallback to X11 `XShm`.
+
 ## [0.4.0] - 2026-12-02
 
 ### Added
