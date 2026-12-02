@@ -1,0 +1,77 @@
+name: Coverity Scan
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  coverity:
+    name: Coverity Scan (Linux x64)
+    runs-on: ubuntu-22.04
+    if: github.repository == 'saifmukhtar/openavx'
+
+    env:
+      COVERITY_PROJECT: ${{ vars.COVERITY_SCAN_PROJECT || github.repository }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Validate Coverity Secrets
+        env:
+          COVERITY_TOKEN: ${{ secrets.COVERITY_SCAN_TOKEN }}
+          COVERITY_EMAIL: ${{ secrets.COVERITY_SCAN_EMAIL }}
+        run: |
+          if [ -z "$COVERITY_TOKEN" ] || [ -z "$COVERITY_EMAIL" ]; then
+            echo "::error::Missing COVERITY_SCAN_TOKEN or COVERITY_SCAN_EMAIL repository secret."
+            exit 1
+          fi
+
+      - name: Download Coverity Scan Analysis Tool
+        env:
+          COVERITY_TOKEN: ${{ secrets.COVERITY_SCAN_TOKEN }}
+        run: |
+          curl -fsSL -X POST \
+            -d "token=${COVERITY_TOKEN}&project=${COVERITY_PROJECT}" \
+            https://scan.coverity.com/download/cxx/linux64 \
+            -o coverity_tool.tgz
+          mkdir -p cov-analysis
+          tar xzf coverity_tool.tgz --strip-components=1 -C cov-analysis
+          rm -f coverity_tool.tgz
+
+      - name: Configure CMake (Strict C99)
+        run: |
+          cmake -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_EXTENSIONS=OFF \
+            -DBUILD_TESTING=OFF
+
+      - name: Build with Coverity (cov-build)
+        run: |
+          export PATH="$PWD/cov-analysis/bin:$PATH"
+          cov-build --dir cov-int cmake --build build -j
+
+      - name: Submit Build to Coverity Scan
+        env:
+          COVERITY_TOKEN: ${{ secrets.COVERITY_SCAN_TOKEN }}
+          COVERITY_EMAIL: ${{ secrets.COVERITY_SCAN_EMAIL }}
+        run: |
+          tar czf openavx-coverity.tgz cov-int
+          RESPONSE=$(curl -sS -w "\nHTTP_STATUS:%{http_code}" \
+            --form "token=${COVERITY_TOKEN}" \
+            --form "email=${COVERITY_EMAIL}" \
+            --form "file=@openavx-coverity.tgz" \
+            --form "version=${GITHUB_SHA::8}" \
+            --form "description=GitHub Actions (${GITHUB_REF_NAME}@${GITHUB_SHA::8})" \
+            "https://scan.coverity.com/builds?project=${COVERITY_PROJECT}")
+          echo "$RESPONSE"
+          HTTP_CODE=$(echo "$RESPONSE" | sed -n 's/^HTTP_STATUS://p')
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "::error::Coverity Scan upload failed with HTTP $HTTP_CODE"
+            exit 1
+          fi
+          if echo "$RESPONSE" | grep -qiE '"error"|already|quota|exceeded|invalid'; then
+            echo "::warning::Coverity Scan returned a non-fatal notice; check output above."
+          fi
