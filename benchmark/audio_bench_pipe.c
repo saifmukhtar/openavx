@@ -35,10 +35,18 @@ int main(int argc, char **argv) {
     }
     fseek(fin, 0, SEEK_END);
     long fsz = ftell(fin);
+    if (fsz <= 0) {
+        fclose(fin);
+        return 1;
+    }
     fseek(fin, 0, SEEK_SET);
     uint32_t total_in = (uint32_t)((size_t)fsz / sizeof(float));
     float *mono_in = (float *)malloc((size_t)fsz);
-    if (fread(mono_in, sizeof(float), total_in, fin) != total_in) return 1;
+    if (!mono_in || fread(mono_in, sizeof(float), total_in, fin) != total_in) {
+        free(mono_in);
+        fclose(fin);
+        return 1;
+    }
     fclose(fin);
 
     bool use_fs = (strcmp(mode, "fs_44_48") == 0 || strcmp(mode, "fs_96_48") == 0);

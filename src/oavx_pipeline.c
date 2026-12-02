@@ -264,7 +264,7 @@ OPENAVX_API oavx_status_t oavx_stream_send_video(oavx_stream_t *stream, const oa
     if (stream->direction != OAVX_DIR_TRANSMIT || !stream->sender) return OAVX_ERR_NOT_CONNECTED;
     if (!frame->metadata && (frame->color_transfer != 0 || frame->color_matrix != 0 || frame->color_primaries != 0)) {
         char hdr_xml[256];
-        avx_color_info_t cinfo;
+        avx_color_info_t cinfo = {0};
         cinfo.transfer = (avx_color_transfer_e)frame->color_transfer;
         cinfo.matrix = (avx_color_matrix_e)frame->color_matrix;
         cinfo.primaries = (avx_color_primaries_e)frame->color_primaries;
@@ -404,7 +404,7 @@ OPENAVX_API oavx_frame_type_t oavx_stream_receive(oavx_stream_t *stream, oavx_vi
     }
     oavx_frame_type_t ft = avx_rx_receive(stream->receiver, v, a, m, timeout_ms);
     if (ft == OAVX_FRAME_TYPE_VIDEO && v && v->metadata) {
-        avx_color_info_t cinfo;
+        avx_color_info_t cinfo = {0};
         if (avx_hdr_frame_get_color_info(v, &cinfo)) {
             v->color_transfer = (uint8_t)cinfo.transfer;
             v->color_matrix = (uint8_t)cinfo.matrix;
@@ -850,7 +850,7 @@ OPENAVX_API void oavx_framesync_capture_video(oavx_framesync_t *fs, oavx_video_f
     if (!fs || !fs->instance || !frame) return;
     avx_sync_capture_video(fs->instance, frame, field_type);
     if (frame->planes[0] && frame->metadata) {
-        avx_color_info_t cinfo;
+        avx_color_info_t cinfo = {0};
         if (avx_hdr_frame_get_color_info(frame, &cinfo)) {
             frame->color_transfer = (uint8_t)cinfo.transfer;
             frame->color_matrix = (uint8_t)cinfo.matrix;
