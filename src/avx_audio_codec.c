@@ -73,7 +73,6 @@ static void probe_opus_library(void) {
         avx_mutex_unlock(&g_opus.lock);
         return;
     }
-    g_opus.probed = true;
 
     const char *lib_names[] = {
 #if defined(_WIN32)
@@ -97,6 +96,7 @@ static void probe_opus_library(void) {
     }
 
     if (!h) {
+        g_opus.probed = true;
         avx_mutex_unlock(&g_opus.lock);
         return;
     }
@@ -130,14 +130,16 @@ static void probe_opus_library(void) {
 #endif
     }
 
+    g_opus.probed = true;
     avx_mutex_unlock(&g_opus.lock);
 }
 
 bool avx_audio_codec_has_opus(void) {
-    if (!g_opus.probed) {
-        probe_opus_library();
-    }
-    return g_opus.available;
+    probe_opus_library();
+    avx_mutex_lock(&g_opus.lock);
+    bool avail = g_opus.available;
+    avx_mutex_unlock(&g_opus.lock);
+    return avail;
 }
 
 /* ========================================================================= */
