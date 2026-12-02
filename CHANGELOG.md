@@ -5,6 +5,24 @@ All notable changes to **OpenAVX** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-02
+
+### Added
+- **Cross-Platform Screen & Audio Capture CLI (`openavx capture`)**:
+  - Added lightweight screen and system/mic audio capture sender with Linux, Windows, and macOS backends (`#42`).
+- **HDR Color Metadata**:
+  - Exposed `color_transfer`, `color_matrix`, and `color_primaries` fields on `oavx_video_frame_t`.
+- **CI & Static Analysis**:
+  - Added MemorySanitizer (MSan) CI verification and manual Coverity Scan GitHub Actions workflow (`coverity.yml`).
+
+### Fixed
+- **Hardware Codec Negotiation**:
+  - Preferred hardware encoders first (`AV1 > HEVC > H.264`) and respected explicit codec/bitrate caps (`#43`).
+- **Coverity Scan Hardening (0 Outstanding Defects)**:
+  - Fixed HTTP 431 mutex deadlock (`CID 1690860`) and WebSocket 64-bit `payload_len` wraparound heap-buffer-overflow (`CID 1690848`) in `avx_web_server_worker` (`#44`).
+  - Fixed `avx_audio_codec_has_opus()` premature `probed = true` race (`CID 1690923`, `CID 1690892`) and `openavx_tally` 32-bit `hold_sec * 1000` overflow (`CID 1690803`) (`#44`).
+  - Zero-initialized `avx_color_info_t` in `oavx_pipeline.c` (`CID 1691180`), added `ftell <= 0` guard in `audio_bench_pipe.c` (`CID 1691179`), and moved `openavx_virtcam` sink/server checks inside `ctx->lock` (`CID 1691178`).
+
 ## [0.3.0] - 2026-11-30
 
 ### Added
