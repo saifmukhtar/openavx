@@ -2025,6 +2025,11 @@ static void *avx_web_server_worker(void *arg) {
                                     header_len += 4;
                                 }
 
+                                if (payload_len > (16ULL * 1024 * 1024) - header_len) {
+                                    close_client_locked(c);
+                                    break;
+                                }
+
                                 if (c->ws_len < header_len + payload_len) {
                                     /* If complete frame exceeds current buffer capacity, expand buffer */
                                     if (header_len + payload_len > c->ws_cap) {
@@ -2133,17 +2138,17 @@ static void *avx_web_server_worker(void *arg) {
                                 "HTTP/1.1 431 Request Header Fields Too Large\r\nConnection: close\r\n\r\n";
                             send(c->fd, resp, strlen(resp), MSG_NOSIGNAL);
                             close_client_locked(c);
-                            continue;
-                        }
-                        ssize_t n = recv(c->fd, c->req_buf + c->req_len, sizeof(c->req_buf) - 1 - c->req_len, 0);
-                        if (n > 0) {
-                            c->req_len += (size_t)n;
-                            c->req_buf[c->req_len] = '\0';
-                            if (strstr(c->req_buf, "\r\n\r\n") || strstr(c->req_buf, "\n\n")) {
-                                handle_client_http_request(srv, c);
+                        } else {
+                            ssize_t n = recv(c->fd, c->req_buf + c->req_len, sizeof(c->req_buf) - 1 - c->req_len, 0);
+                            if (n > 0) {
+                                c->req_len += (size_t)n;
+                                c->req_buf[c->req_len] = '\0';
+                                if (strstr(c->req_buf, "\r\n\r\n") || strstr(c->req_buf, "\n\n")) {
+                                    handle_client_http_request(srv, c);
+                                }
+                            } else if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
+                                close_client_locked(c);
                             }
-                        } else if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
-                            close_client_locked(c);
                         }
                     }
                 }
