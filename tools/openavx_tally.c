@@ -533,7 +533,7 @@ static int execute_native_tally(const char *target, bool is_set, uint8_t set_fla
             avx_sleep_ms(100);
             if (hold_sec > 0) {
                 int64_t elapsed_ms = (avx_time_ns() / 1000000LL) - start_ms;
-                if (elapsed_ms >= (int64_t)(hold_sec * 1000)) break;
+                if (elapsed_ms >= (int64_t)hold_sec * 1000LL) break;
             }
         }
 
