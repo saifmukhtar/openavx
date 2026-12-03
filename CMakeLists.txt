@@ -398,6 +398,11 @@ if(BUILD_TESTING)
     # 4. Metadata, tally, routing, and color
     add_openavx_test(openavx_metadata_tally_test test/openavx_metadata_tally_test.c)
     add_openavx_test(openavx_alpha_color_test test/openavx_alpha_color_test.c)
+    add_openavx_test(test_capture_color test/test_capture_color.c)
+    target_include_directories(test_capture_color PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/tools
+        ${CMAKE_CURRENT_SOURCE_DIR}/third-party/pipewire/spa-0.2
+    )
     add_openavx_test(openavx_routing_test test/openavx_routing_test.c)
 
     # 5. CLI tools verification
@@ -519,6 +524,7 @@ if(BUILD_TESTING)
         test_mdns_srv_port
         openavx_metadata_tally_test
         openavx_alpha_color_test
+        test_capture_color
         openavx_monitor_test
         openavx_find_test
         openavx_test_pattern_test
