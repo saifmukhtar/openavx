@@ -115,6 +115,25 @@ static void avx_mdns_send_query(avx_socket_t sock, const char* service_str) {
     sendto(sock, qpkt, idx, 0, (struct sockaddr*)&mcast_addr, sizeof(mcast_addr));
 }
 
+/* Advances past an uncompressed or pointer-compressed DNS domain name. */
+static bool avx_dns_skip_name(const uint8_t *pkt, size_t n, size_t off, size_t *out_end) {
+    while (off < n) {
+        uint8_t len = pkt[off];
+        if (len == 0) {
+            *out_end = off + 1;
+            return true;
+        }
+        if ((len & 0xC0u) == 0xC0u) {
+            if (off + 2 > n) return false;
+            *out_end = off + 2;
+            return true;
+        }
+        if (len > 63) return false;
+        off += 1 + (size_t)len;
+    }
+    return false;
+}
+
 /* Parses incoming mDNS response packets, extracting PTR, SRV, TXT metadata and updating source cache. */
 static void avx_find_drain_mdns(avx_find_ctx_t *slot) {
     if (!slot || slot->mdns_sock < 0) return;
@@ -145,42 +164,57 @@ static void avx_find_drain_mdns(avx_find_ctx_t *slot) {
         char found_name[256] = {0};
         uint16_t found_port = 0;
 
-        for (ssize_t i = 12; i + (ssize_t)s_target_len + 10 < n; ++i) {
-            if (s_target_len > 0 && memcmp(&pkt[i], s_target_service, s_target_len) == 0) {
-                ssize_t cur = i + (ssize_t)s_target_len;
-                if (pkt[cur] == 0) cur++;
-                if (cur + 10 > n) break;
+        uint16_t qdcount = (uint16_t)((pkt[4] << 8) | pkt[5]);
+        uint16_t ancount = (uint16_t)((pkt[6] << 8) | pkt[7]);
+        uint16_t nscount = (uint16_t)((pkt[8] << 8) | pkt[9]);
+        uint16_t arcount = (uint16_t)((pkt[10] << 8) | pkt[11]);
 
-                uint16_t rtype = (uint16_t)((pkt[cur] << 8) | pkt[cur + 1]);
-                cur += 2;
-                cur += 2; /* skip rclass */
-                cur += 4; /* skip ttl */
-                if (cur + 2 > n) break;
-                uint16_t rdlen = (uint16_t)((pkt[cur] << 8) | pkt[cur + 1]);
-                cur += 2;
-
-                if (rtype == 0x000c && cur + rdlen <= n && rdlen > 1) {
-                    uint8_t nlen = pkt[cur];
-                    if (nlen > 0 && nlen < 64 && (ssize_t)(cur + 1 + nlen) <= n) {
-                        memcpy(found_name, &pkt[cur + 1], nlen);
-                        found_name[nlen] = '\0';
-                    }
-                }
+        size_t off = 12;
+        bool parse_ok = true;
+        for (uint16_t q = 0; q < qdcount; ++q) {
+            if (!avx_dns_skip_name(pkt, (size_t)n, off, &off) || off + 4 > (size_t)n) {
+                parse_ok = false;
+                break;
             }
+            off += 4; /* QTYPE + QCLASS */
         }
 
-        /* Scan for SRV record (Type 0x0021 = 33) */
-        for (ssize_t i = 12; i + 10 < n; ++i) {
-            if (pkt[i] == 0x00 && pkt[i + 1] == 0x21) {
-                ssize_t srv_rdata = i + 2 + 2 + 4 + 2;
-                if (srv_rdata + 6 <= n) {
-                    uint16_t p = (uint16_t)((pkt[srv_rdata + 4] << 8) | pkt[srv_rdata + 5]);
-                    if (p >= 1024) {
-                        found_port = p;
-                        break;
+        uint32_t total_rr = (uint32_t)ancount + (uint32_t)nscount + (uint32_t)arcount;
+        for (uint32_t rr = 0; parse_ok && rr < total_rr && off < (size_t)n; ++rr) {
+            size_t rr_name_off = off;
+            if (!avx_dns_skip_name(pkt, (size_t)n, off, &off) || off + 10 > (size_t)n) {
+                break;
+            }
+            size_t rr_name_len = off - rr_name_off;
+            uint16_t rtype = (uint16_t)((pkt[off] << 8) | pkt[off + 1]);
+            uint16_t rdlen = (uint16_t)((pkt[off + 8] << 8) | pkt[off + 9]);
+            size_t rdata = off + 10;
+            if (rdata + rdlen > (size_t)n) break;
+
+            if (rtype == 0x000c && rdlen > 1 && s_target_len > 0 && rr_name_len >= s_target_len &&
+                memcmp(&pkt[rr_name_off], s_target_service, s_target_len) == 0) {
+                uint8_t nlen = pkt[rdata];
+                if (nlen > 0 && nlen < 64 && (size_t)nlen + 1 <= rdlen) {
+                    memcpy(found_name, &pkt[rdata + 1], nlen);
+                    found_name[nlen] = '\0';
+                }
+            } else if (rtype == 0x0021 && rdlen >= 6 && found_port == 0) {
+                bool svc_match = (s_target_len == 0);
+                if (!svc_match && rr_name_len >= s_target_len) {
+                    for (size_t k = 0; k + s_target_len <= rr_name_len; ++k) {
+                        if (memcmp(&pkt[rr_name_off + k], s_target_service, s_target_len) == 0) {
+                            svc_match = true;
+                            break;
+                        }
                     }
                 }
+                if (svc_match) {
+                    uint16_t p = (uint16_t)((pkt[rdata + 4] << 8) | pkt[rdata + 5]);
+                    if (p > 0) found_port = p;
+                }
             }
+
+            off = rdata + rdlen;
         }
 
         if (found_name[0] != '\0') {
