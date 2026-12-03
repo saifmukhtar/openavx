@@ -687,6 +687,7 @@ OPENAVX_API void avx_tx_send_video(avx_tx_instance_t p_instance, const oavx_vide
                 avx_video_enc_cfg_t wcfg;
                 memset(&wcfg, 0, sizeof(wcfg));
                 wcfg.fourcc = wan_fourcc;
+                wcfg.src_fourcc = (uint32_t)p_video_data->fourcc;
                 wcfg.width = req_w;
                 wcfg.height = req_h;
                 wcfg.quality = 0;

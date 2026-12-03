@@ -56,9 +56,17 @@ static void oavx_macos_read_cv_colorimetry(CVImageBufferRef imgBuf, uint8_t *out
 @property(nonatomic, assign) int fps;
 @property(nonatomic, assign) uint64_t videoPtsNs;
 @property(nonatomic, assign) uint64_t audioPtsNs;
+@property(nonatomic, assign) uint8_t *p216Buf;
+@property(nonatomic, assign) size_t p216Cap;
 @end
 
 @implementation OAVXCaptureOutput
+
+- (void)dealloc {
+    free(_p216Buf);
+    _p216Buf = NULL;
+    [super dealloc];
+}
 
 - (void)stream:(SCStream *)stream
     didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer
@@ -87,8 +95,30 @@ static void oavx_macos_read_cv_colorimetry(CVImageBufferRef imgBuf, uint8_t *out
         vf.pts_ns = (int64_t)self.videoPtsNs;
         oavx_macos_read_cv_colorimetry(imgBuf, &vf.color_transfer, &vf.color_matrix, &vf.color_primaries);
 
-        if (fmt == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
-            fmt == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange) {
+        if (fmt == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange ||
+            fmt == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange) {
+            size_t need = width * height * 4U;
+            if (self.p216Cap < need) {
+                uint8_t *nb = (uint8_t *)realloc(self.p216Buf, need);
+                if (nb) {
+                    self.p216Buf = nb;
+                    self.p216Cap = need;
+                }
+            }
+            if (self.p216Buf && self.p216Cap >= need) {
+                const uint8_t *srcY = (const uint8_t *)CVPixelBufferGetBaseAddressOfPlane(imgBuf, 0);
+                const uint8_t *srcUV = (const uint8_t *)CVPixelBufferGetBaseAddressOfPlane(imgBuf, 1);
+                size_t sY = CVPixelBufferGetBytesPerRowOfPlane(imgBuf, 0);
+                size_t sUV = CVPixelBufferGetBytesPerRowOfPlane(imgBuf, 1);
+                oavx_capture_p010_to_p216(srcY, sY, srcUV, sUV, self.p216Buf, (uint32_t)width, (uint32_t)height);
+                vf.fourcc = OAVX_FOURCC_VIDEO_TYPE_P216;
+                vf.planes[0] = self.p216Buf;
+                vf.planes[1] = self.p216Buf + width * height * 2U;
+                vf.strides[0] = width * 2U;
+                vf.strides[1] = width * 2U;
+            }
+        } else if (fmt == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
+                   fmt == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange) {
             vf.fourcc = OAVX_FOURCC_VIDEO_TYPE_NV12;
             vf.planes[0] = (uint8_t *)CVPixelBufferGetBaseAddressOfPlane(imgBuf, 0);
             vf.planes[1] = (uint8_t *)CVPixelBufferGetBaseAddressOfPlane(imgBuf, 1);
@@ -198,6 +228,12 @@ int openavx_capture_macos_run(const char *stream_name, int display_index, bool a
                                  ? (NSUInteger)display_index
                                  : 0;
             SCDisplay *disp = content.displays[idx];
+            BOOL isHdrDisplay = NO;
+            CGColorSpaceRef dispCs = CGDisplayCopyColorSpace(disp.displayID);
+            if (dispCs) {
+                isHdrDisplay = CGColorSpaceUsesITUR_2100TF(dispCs) ? YES : NO;
+                CGColorSpaceRelease(dispCs);
+            }
 
             oavx_context_t *ctx = oavx_context_create();
             if (!ctx) {
@@ -211,7 +247,12 @@ int openavx_capture_macos_run(const char *stream_name, int display_index, bool a
             scfg.direction = OAVX_DIR_TRANSMIT;
             scfg.clock_sync = true;
             scfg.passphrase = (passphrase && passphrase[0]) ? passphrase : NULL;
-            if (cloud_mode) {
+            if (isHdrDisplay) {
+                scfg.transport = cloud_mode ? OAVX_TRANSPORT_RUDP : OAVX_TRANSPORT_TCP;
+                scfg.video_codec_fourcc = OAVX_FOURCC_VIDEO_TYPE_HEVC;
+                scfg.video_bitrate_kbps = cloud_mode ? 6000 : 25000;
+                scfg.keyframe_interval = (uint32_t)(fps * (cloud_mode ? 2 : 1));
+            } else if (cloud_mode) {
                 scfg.transport = OAVX_TRANSPORT_RUDP;
                 scfg.video_codec_fourcc = OAVX_FOURCC_VIDEO_TYPE_H264;
                 scfg.video_bitrate_kbps = 6000;
@@ -238,7 +279,8 @@ int openavx_capture_macos_run(const char *stream_name, int display_index, bool a
             SCStreamConfiguration *cfg = [[SCStreamConfiguration alloc] init];
             cfg.width = disp.width;
             cfg.height = disp.height;
-            cfg.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
+            cfg.pixelFormat = isHdrDisplay ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+                                           : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
             cfg.minimumFrameInterval = CMTimeMake(1, fps > 0 ? fps : 60);
             cfg.queueDepth = 3;
             if (@available(macOS 13.0, *)) {

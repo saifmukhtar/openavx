@@ -760,6 +760,10 @@ static int vt_enc_create(const avx_video_enc_cfg_t *cfg, void **backend_ctx) {
 
     if (cfg->fourcc == OAVX_FOURCC_VIDEO_TYPE_H264) {
         VTSessionSetProperty(ctx->session, kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_High_AutoLevel);
+    } else if (cfg->src_fourcc == OAVX_FOURCC_VIDEO_TYPE_P216 ||
+               cfg->src_fourcc == OAVX_FOURCC_VIDEO_TYPE_PA16) {
+        VTSessionSetProperty(ctx->session, kVTCompressionPropertyKey_ProfileLevel,
+                             kVTProfileLevel_HEVC_Main10_AutoLevel);
     } else {
         VTSessionSetProperty(ctx->session, kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_HEVC_Main_AutoLevel);
     }

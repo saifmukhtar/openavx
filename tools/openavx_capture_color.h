@@ -134,6 +134,25 @@ static inline void oavx_capture_color_from_cv_keys(const char *transfer_key,
     if (out_primaries) *out_primaries = pr;
 }
 
+/* Converts semi-planar 10-bit 4:2:0 P010 (MSB-aligned uint16_t Y + interleaved UV)
+ * into contiguous semi-planar 16-bit 4:2:2 P216 (Y plane + vertical-upsampled UV plane).
+ * dst_p216 must hold at least (size_t)width * height * 4 bytes. */
+static inline void oavx_capture_p010_to_p216(const uint8_t *src_y,
+                                             size_t src_y_stride,
+                                             const uint8_t *src_uv,
+                                             size_t src_uv_stride,
+                                             uint8_t *dst_p216,
+                                             uint32_t width,
+                                             uint32_t height) {
+    if (!src_y || !src_uv || !dst_p216 || width == 0 || height == 0) return;
+    size_t row_bytes = (size_t)width * 2U;
+    uint8_t *dst_uv = dst_p216 + row_bytes * (size_t)height;
+    for (uint32_t y = 0; y < height; ++y) {
+        memcpy(dst_p216 + (size_t)y * row_bytes, src_y + (size_t)y * src_y_stride, row_bytes);
+        memcpy(dst_uv + (size_t)y * row_bytes, src_uv + (size_t)(y >> 1) * src_uv_stride, row_bytes);
+    }
+}
+
 #ifdef __cplusplus
 }
 #endif
