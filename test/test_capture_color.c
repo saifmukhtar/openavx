@@ -9,6 +9,7 @@
 #include <assert.h>
 #include <stdio.h>
 
+#include "avx_color.h"
 #include "openavx_capture_color.h"
 
 static void test_dxgi_colorimetry(void) {
@@ -140,6 +141,11 @@ static void test_p010_to_p216(void) {
         assert(duv[y * 4U + 2U] == (uint16_t)((400U + cy) << 6));
         assert(duv[y * 4U + 3U] == (uint16_t)((500U + cy) << 6));
     }
+
+    uint8_t dst_core[4 * 4 * 4];
+    memset(dst_core, 0, sizeof(dst_core));
+    avx_color_p010_to_p216(src_y, 16, src_uv, 16, dst_core, 4, 4);
+    assert(memcmp(dst_p216, dst_core, sizeof(dst_core)) == 0);
 }
 
 int main(void) {

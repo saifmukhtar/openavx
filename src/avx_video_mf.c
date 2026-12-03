@@ -7,6 +7,7 @@
  */
 
 #include "avx_video_codec.h"
+#include "avx_color.h"
 #include "avx_internal.h"
 
 #if defined(AVX_OS_WINDOWS)
@@ -132,48 +133,57 @@ static bool mf_fourcc_to_guid(uint32_t fourcc, GUID *out_guid) {
     return false;
 }
 
+static int mf_try_set_output_type(avx_mf_dec_ctx_t *ctx, IMFMediaType *mt, const GUID *sub) {
+    if (FAILED(IMFTransform_SetOutputType(ctx->mft, 0, mt, 0))) return -1;
+    ctx->out_subtype = *sub;
+    UINT64 fsize = 0;
+    if (SUCCEEDED(IMFMediaType_GetUINT64(mt, &MF_MT_FRAME_SIZE, &fsize))) {
+        UINT32 w = (UINT32)(fsize >> 32);
+        UINT32 h = (UINT32)(fsize & 0xFFFFFFFFU);
+        if (w > 0 && h > 0) {
+            ctx->width = w;
+            ctx->height = h;
+        }
+    }
+    UINT32 def_stride_u32 = 0;
+    if (SUCCEEDED(IMFMediaType_GetUINT32(mt, &MF_MT_DEFAULT_STRIDE, &def_stride_u32))) {
+        INT32 s_signed = (INT32)def_stride_u32;
+        UINT32 abs_s = (s_signed < 0) ? (UINT32)(-s_signed) : (UINT32)s_signed;
+        ctx->stride = (abs_s >= ctx->width) ? abs_s : ctx->width;
+    } else {
+        ctx->stride = ctx->width;
+    }
+
+    MFT_OUTPUT_STREAM_INFO osi;
+    memset(&osi, 0, sizeof(osi));
+    if (SUCCEEDED(IMFTransform_GetOutputStreamInfo(ctx->mft, 0, &osi))) {
+        ctx->out_buf_size = osi.cbSize;
+        ctx->provider_allocs = ((osi.dwFlags & (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES |
+                                                MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES)) != 0);
+    }
+    return 0;
+}
+
 static int mf_select_output_type(avx_mf_dec_ctx_t *ctx) {
-    for (DWORD idx = 0; ; ++idx) {
-        IMFMediaType *mt = NULL;
-        HRESULT hr = IMFTransform_GetOutputAvailableType(ctx->mft, 0, idx, &mt);
-        if (hr == MF_E_NO_MORE_TYPES || FAILED(hr) || !mt) break;
+    for (int pass = 0; pass < 3; ++pass) {
+        for (DWORD idx = 0; ; ++idx) {
+            if (pass == 0 && idx > 0) break;
+            IMFMediaType *mt = NULL;
+            HRESULT hr = IMFTransform_GetOutputAvailableType(ctx->mft, 0, idx, &mt);
+            if (hr == MF_E_NO_MORE_TYPES || FAILED(hr) || !mt) break;
 
-        GUID sub = {0};
-        if (SUCCEEDED(IMFMediaType_GetGUID(mt, &MF_MT_SUBTYPE, &sub))) {
-            if (IsEqualGUID(&sub, &MFVideoFormat_NV12) || IsEqualGUID(&sub, &MFVideoFormat_I420)) {
-                if (SUCCEEDED(IMFTransform_SetOutputType(ctx->mft, 0, mt, 0))) {
-                    ctx->out_subtype = sub;
-                    UINT64 fsize = 0;
-                    if (SUCCEEDED(IMFMediaType_GetUINT64(mt, &MF_MT_FRAME_SIZE, &fsize))) {
-                        UINT32 w = (UINT32)(fsize >> 32);
-                        UINT32 h = (UINT32)(fsize & 0xFFFFFFFFU);
-                        if (w > 0 && h > 0) {
-                            ctx->width = w;
-                            ctx->height = h;
-                        }
-                    }
-                    UINT32 def_stride_u32 = 0;
-                    if (SUCCEEDED(IMFMediaType_GetUINT32(mt, &MF_MT_DEFAULT_STRIDE, &def_stride_u32))) {
-                        INT32 s_signed = (INT32)def_stride_u32;
-                        UINT32 abs_s = (s_signed < 0) ? (UINT32)(-s_signed) : (UINT32)s_signed;
-                        ctx->stride = (abs_s >= ctx->width) ? abs_s : ctx->width;
-                    } else {
-                        ctx->stride = ctx->width;
-                    }
-
-                    MFT_OUTPUT_STREAM_INFO osi;
-                    memset(&osi, 0, sizeof(osi));
-                    if (SUCCEEDED(IMFTransform_GetOutputStreamInfo(ctx->mft, 0, &osi))) {
-                        ctx->out_buf_size = osi.cbSize;
-                        ctx->provider_allocs = ((osi.dwFlags & (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES |
-                                                                MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES)) != 0);
-                    }
+            GUID sub = {0};
+            if (SUCCEEDED(IMFMediaType_GetGUID(mt, &MF_MT_SUBTYPE, &sub))) {
+                bool match = (pass == 1)
+                    ? (IsEqualGUID(&sub, &MFVideoFormat_NV12) || IsEqualGUID(&sub, &MFVideoFormat_I420))
+                    : IsEqualGUID(&sub, &MFVideoFormat_P010);
+                if (match && mf_try_set_output_type(ctx, mt, &sub) == 0) {
                     IMFMediaType_Release(mt);
                     return 0;
                 }
             }
+            IMFMediaType_Release(mt);
         }
-        IMFMediaType_Release(mt);
     }
     return -1;
 }
@@ -377,25 +387,29 @@ static int mf_copy_sample_to_frame(avx_mf_dec_ctx_t *ctx, IMFSample *sample, oav
 
     uint32_t w = ctx->width;
     uint32_t h = ctx->height;
-    uint64_t need_u64 = (uint64_t)w * (uint64_t)h * 2ULL;
+    bool is_p010 = IsEqualGUID(&ctx->out_subtype, &MFVideoFormat_P010);
+    bool is_nv12 = IsEqualGUID(&ctx->out_subtype, &MFVideoFormat_NV12);
+    uint64_t need_u64 = (uint64_t)w * (uint64_t)h * (is_p010 ? 4ULL : 2ULL);
     size_t s = (size_t)pitch;
+    size_t min_stride = is_p010 ? ((size_t)w * 2U) : (size_t)w;
     if (w == 0 || h == 0 || w > AVX_MAX_VIDEO_WIDTH || h > AVX_MAX_VIDEO_HEIGHT ||
-        need_u64 > AVX_MAX_DECOMPRESSED_FRAME_SIZE || s < (size_t)w) {
+        need_u64 > AVX_MAX_DECOMPRESSED_FRAME_SIZE || s < min_stride) {
         if (locked_2d) { IMF2DBuffer_Unlock2D(buf2d); IMF2DBuffer_Release(buf2d); }
         else           { IMFMediaBuffer_Unlock(buf); }
         IMFMediaBuffer_Release(buf);
         return AVX_VIDEO_CODEC_ERROR;
     }
 
-    bool is_nv12 = IsEqualGUID(&ctx->out_subtype, &MFVideoFormat_NV12);
     uint32_t cw = (w + 1U) / 2U;
     uint32_t ch = (h + 1U) / 2U;
-    size_t need = is_nv12
-        ? ((size_t)w * (size_t)h + (size_t)w * (size_t)ch)
-        : ((size_t)w * (size_t)h + 2ULL * (size_t)cw * (size_t)ch);
+    size_t need = is_p010
+        ? ((size_t)w * (size_t)h * 4U)
+        : (is_nv12
+            ? ((size_t)w * (size_t)h + (size_t)w * (size_t)ch)
+            : ((size_t)w * (size_t)h + 2ULL * (size_t)cw * (size_t)ch));
 
     if (!locked_2d) {
-        size_t min_src = is_nv12
+        size_t min_src = (is_nv12 || is_p010)
             ? ((size_t)h * s + (size_t)ch * s)
             : ((size_t)h * s + 2ULL * (size_t)ch * (s / 2U));
         if ((size_t)src_len < min_src) {
@@ -417,38 +431,50 @@ static int mf_copy_sample_to_frame(avx_mf_dec_ctx_t *ctx, IMFSample *sample, oav
         ctx->frame_buf_size = need;
     }
 
-    for (uint32_t y = 0; y < h; ++y) {
-        memcpy(ctx->frame_buf + (size_t)y * w, src_ptr + (size_t)y * s, w);
-    }
-
-    if (is_nv12) {
+    if (is_p010) {
         const uint8_t *src_uv = src_ptr + (size_t)h * s;
-        uint8_t *dst_uv = ctx->frame_buf + (size_t)w * h;
-        for (uint32_t y = 0; y < ch; ++y) {
-            memcpy(dst_uv + (size_t)y * w, src_uv + (size_t)y * s, w);
-        }
-        out_frame->fourcc = OAVX_FOURCC_VIDEO_TYPE_NV12;
+        avx_color_p010_to_p216(src_ptr, s, src_uv, s, ctx->frame_buf, w, h);
+        out_frame->fourcc = OAVX_FOURCC_VIDEO_TYPE_P216;
         out_frame->planes[0] = ctx->frame_buf;
-        out_frame->strides[0] = w;
-        out_frame->planes[1] = dst_uv;
-        out_frame->strides[1] = w;
+        out_frame->strides[0] = (size_t)w * 2U;
+        out_frame->planes[1] = ctx->frame_buf + (size_t)w * (size_t)h * 2U;
+        out_frame->strides[1] = (size_t)w * 2U;
         out_frame->planes[2] = NULL;
         out_frame->strides[2] = 0;
     } else {
-        size_t cs = s / 2;
-        const uint8_t *src_u = src_ptr + (size_t)h * s;
-        const uint8_t *src_v = src_u + (size_t)ch * cs;
-        uint8_t *dst_u = ctx->frame_buf + (size_t)w * h;
-        uint8_t *dst_v = dst_u + (size_t)cw * ch;
-        for (uint32_t y = 0; y < ch; ++y) memcpy(dst_u + (size_t)y * cw, src_u + (size_t)y * cs, cw);
-        for (uint32_t y = 0; y < ch; ++y) memcpy(dst_v + (size_t)y * cw, src_v + (size_t)y * cs, cw);
-        out_frame->fourcc = OAVX_FOURCC_VIDEO_TYPE_I420;
-        out_frame->planes[0] = ctx->frame_buf;
-        out_frame->strides[0] = w;
-        out_frame->planes[1] = dst_u;
-        out_frame->strides[1] = cw;
-        out_frame->planes[2] = dst_v;
-        out_frame->strides[2] = cw;
+        for (uint32_t y = 0; y < h; ++y) {
+            memcpy(ctx->frame_buf + (size_t)y * w, src_ptr + (size_t)y * s, w);
+        }
+
+        if (is_nv12) {
+            const uint8_t *src_uv = src_ptr + (size_t)h * s;
+            uint8_t *dst_uv = ctx->frame_buf + (size_t)w * h;
+            for (uint32_t y = 0; y < ch; ++y) {
+                memcpy(dst_uv + (size_t)y * w, src_uv + (size_t)y * s, w);
+            }
+            out_frame->fourcc = OAVX_FOURCC_VIDEO_TYPE_NV12;
+            out_frame->planes[0] = ctx->frame_buf;
+            out_frame->strides[0] = w;
+            out_frame->planes[1] = dst_uv;
+            out_frame->strides[1] = w;
+            out_frame->planes[2] = NULL;
+            out_frame->strides[2] = 0;
+        } else {
+            size_t cs = s / 2;
+            const uint8_t *src_u = src_ptr + (size_t)h * s;
+            const uint8_t *src_v = src_u + (size_t)ch * cs;
+            uint8_t *dst_u = ctx->frame_buf + (size_t)w * h;
+            uint8_t *dst_v = dst_u + (size_t)cw * ch;
+            for (uint32_t y = 0; y < ch; ++y) memcpy(dst_u + (size_t)y * cw, src_u + (size_t)y * cs, cw);
+            for (uint32_t y = 0; y < ch; ++y) memcpy(dst_v + (size_t)y * cw, src_v + (size_t)y * cs, cw);
+            out_frame->fourcc = OAVX_FOURCC_VIDEO_TYPE_I420;
+            out_frame->planes[0] = ctx->frame_buf;
+            out_frame->strides[0] = w;
+            out_frame->planes[1] = dst_u;
+            out_frame->strides[1] = cw;
+            out_frame->planes[2] = dst_v;
+            out_frame->strides[2] = cw;
+        }
     }
     out_frame->width = w;
     out_frame->height = h;

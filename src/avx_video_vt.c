@@ -42,6 +42,7 @@ typedef struct {
 
     bool                         has_frame;
     bool                         cb_error;
+    uint32_t                     out_fourcc;
     uint32_t                     out_width;
     uint32_t                     out_height;
     uint8_t                     *frame_buf;
@@ -146,13 +147,16 @@ static void vt_output_callback(
 
     uint32_t w = (uint32_t)CVPixelBufferGetWidth(imageBuffer);
     uint32_t h = (uint32_t)CVPixelBufferGetHeight(imageBuffer);
-    uint64_t need_u64 = (uint64_t)w * (uint64_t)h * 2ULL;
+    OSType pix_fmt = CVPixelBufferGetPixelFormatType(imageBuffer);
+    bool is_p010 = (pix_fmt == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange ||
+                    pix_fmt == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange);
+    uint64_t need_u64 = (uint64_t)w * (uint64_t)h * (is_p010 ? 4ULL : 2ULL);
 
     if (w > 0 && h > 0 && w <= AVX_MAX_VIDEO_WIDTH && h <= AVX_MAX_VIDEO_HEIGHT &&
         need_u64 <= AVX_MAX_DECOMPRESSED_FRAME_SIZE &&
         CVPixelBufferIsPlanar(imageBuffer) && CVPixelBufferGetPlaneCount(imageBuffer) >= 2) {
         uint32_t ch = (h + 1U) / 2U;
-        size_t need = (size_t)w * (size_t)h + (size_t)w * (size_t)ch;
+        size_t need = is_p010 ? ((size_t)w * (size_t)h * 4U) : ((size_t)w * (size_t)h + (size_t)w * (size_t)ch);
         if (ctx->frame_buf_size < need) {
             uint8_t *nb = (uint8_t *)realloc(ctx->frame_buf, need);
             if (nb) {
@@ -165,14 +169,21 @@ static void vt_output_callback(
             const uint8_t *uv_src = (const uint8_t *)CVPixelBufferGetBaseAddressOfPlane(imageBuffer, 1);
             size_t y_stride  = CVPixelBufferGetBytesPerRowOfPlane(imageBuffer, 0);
             size_t uv_stride = CVPixelBufferGetBytesPerRowOfPlane(imageBuffer, 1);
+            size_t min_stride = is_p010 ? ((size_t)w * 2U) : (size_t)w;
 
-            if (y_src && uv_src && y_stride >= w && uv_stride >= w) {
-                for (uint32_t y = 0; y < h; ++y) {
-                    memcpy(ctx->frame_buf + (size_t)y * w, y_src + (size_t)y * y_stride, w);
-                }
-                uint8_t *dst_uv = ctx->frame_buf + (size_t)w * h;
-                for (uint32_t y = 0; y < ch; ++y) {
-                    memcpy(dst_uv + (size_t)y * w, uv_src + (size_t)y * uv_stride, w);
+            if (y_src && uv_src && y_stride >= min_stride && uv_stride >= min_stride) {
+                if (is_p010) {
+                    avx_color_p010_to_p216(y_src, y_stride, uv_src, uv_stride, ctx->frame_buf, w, h);
+                    ctx->out_fourcc = OAVX_FOURCC_VIDEO_TYPE_P216;
+                } else {
+                    for (uint32_t y = 0; y < h; ++y) {
+                        memcpy(ctx->frame_buf + (size_t)y * w, y_src + (size_t)y * y_stride, w);
+                    }
+                    uint8_t *dst_uv = ctx->frame_buf + (size_t)w * h;
+                    for (uint32_t y = 0; y < ch; ++y) {
+                        memcpy(dst_uv + (size_t)y * w, uv_src + (size_t)y * uv_stride, w);
+                    }
+                    ctx->out_fourcc = OAVX_FOURCC_VIDEO_TYPE_NV12;
                 }
                 ctx->out_width = w;
                 ctx->out_height = h;
@@ -210,12 +221,20 @@ static int vt_ensure_session(avx_vt_dec_ctx_t *ctx, CMVideoFormatDescriptionRef 
     CFMutableDictionaryRef dst_attrs = CFDictionaryCreateMutable(
         kCFAllocatorDefault, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
     if (dst_attrs) {
+        int32_t p010_fmt = (int32_t)kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange;
         int32_t nv12_fmt = (int32_t)kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
-        CFNumberRef pix_num = CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &nv12_fmt);
-        if (pix_num) {
-            CFDictionarySetValue(dst_attrs, kCVPixelBufferPixelFormatTypeKey, pix_num);
-            CFRelease(pix_num);
+        CFNumberRef p010_num = CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &p010_fmt);
+        CFNumberRef nv12_num = CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &nv12_fmt);
+        if (p010_num && nv12_num) {
+            const void *fmts[2] = { p010_num, nv12_num };
+            CFArrayRef fmt_arr = CFArrayCreate(kCFAllocatorDefault, fmts, 2, &kCFTypeArrayCallBacks);
+            if (fmt_arr) {
+                CFDictionarySetValue(dst_attrs, kCVPixelBufferPixelFormatTypeKey, fmt_arr);
+                CFRelease(fmt_arr);
+            }
         }
+        if (p010_num) CFRelease(p010_num);
+        if (nv12_num) CFRelease(nv12_num);
     }
 
     VTDecompressionOutputCallbackRecord cb_rec = {
@@ -389,13 +408,21 @@ static int vt_decode_sample_buffer(avx_vt_dec_ctx_t *ctx, const uint8_t *sample_
 
     uint32_t w = ctx->out_width;
     uint32_t h = ctx->out_height;
-    out_frame->fourcc = OAVX_FOURCC_VIDEO_TYPE_NV12;
+    if (ctx->out_fourcc == OAVX_FOURCC_VIDEO_TYPE_P216) {
+        out_frame->fourcc = OAVX_FOURCC_VIDEO_TYPE_P216;
+        out_frame->planes[0] = ctx->frame_buf;
+        out_frame->strides[0] = (size_t)w * 2U;
+        out_frame->planes[1] = ctx->frame_buf + (size_t)w * (size_t)h * 2U;
+        out_frame->strides[1] = (size_t)w * 2U;
+    } else {
+        out_frame->fourcc = OAVX_FOURCC_VIDEO_TYPE_NV12;
+        out_frame->planes[0] = ctx->frame_buf;
+        out_frame->strides[0] = w;
+        out_frame->planes[1] = ctx->frame_buf + (size_t)w * h;
+        out_frame->strides[1] = w;
+    }
     out_frame->width = w;
     out_frame->height = h;
-    out_frame->planes[0] = ctx->frame_buf;
-    out_frame->strides[0] = w;
-    out_frame->planes[1] = ctx->frame_buf + (size_t)w * h;
-    out_frame->strides[1] = w;
     out_frame->planes[2] = NULL;
     out_frame->strides[2] = 0;
     out_frame->planes[3] = NULL;
