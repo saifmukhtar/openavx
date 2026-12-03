@@ -32,6 +32,7 @@
 #include <dxgi1_6.h>
 #include <mmdeviceapi.h>
 #include <shellapi.h>
+#include <wchar.h>
 #elif defined(__linux__)
 #include <poll.h>
 #include <pthread.h>
@@ -1351,107 +1352,209 @@ typedef struct win32_audio_ctx {
     HANDLE thread;
 } win32_audio_ctx_t;
 
+static bool win32_default_render_id_changed(IMMDeviceEnumerator *enumerator, const wchar_t *cur_id) {
+    if (!enumerator || !cur_id) return false;
+    IMMDevice *def_dev = NULL;
+    if (FAILED(IMMDeviceEnumerator_GetDefaultAudioEndpoint(enumerator, eRender, eConsole, &def_dev)) || !def_dev) {
+        return false;
+    }
+    LPWSTR def_id = NULL;
+    bool changed = false;
+    if (SUCCEEDED(IMMDevice_GetId(def_dev, &def_id)) && def_id) {
+        changed = (wcscmp(cur_id, def_id) != 0);
+        CoTaskMemFree(def_id);
+    }
+    IMMDevice_Release(def_dev);
+    return changed;
+}
+
+static bool win32_wasapi_open(IMMDeviceEnumerator *enumerator, IMMDevice **out_dev, LPWSTR *out_id,
+                              IAudioClient **out_client, IAudioCaptureClient **out_cap, WAVEFORMATEX **out_pwfx) {
+    IMMDevice *device = NULL;
+    LPWSTR dev_id = NULL;
+    IAudioClient *client = NULL;
+    IAudioCaptureClient *cap = NULL;
+    WAVEFORMATEX *pwfx = NULL;
+
+    if (FAILED(IMMDeviceEnumerator_GetDefaultAudioEndpoint(enumerator, eRender, eConsole, &device)) || !device) {
+        goto fail;
+    }
+    IMMDevice_GetId(device, &dev_id);
+    if (FAILED(IMMDevice_Activate(device, &OAVX_IID_IAudioClient, CLSCTX_ALL, NULL, (void **)&client)) || !client) {
+        goto fail;
+    }
+    if (FAILED(IAudioClient_GetMixFormat(client, &pwfx)) || !pwfx) {
+        goto fail;
+    }
+    if (FAILED(IAudioClient_Initialize(client, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, 200000, 0, pwfx,
+                                       NULL))) {
+        goto fail;
+    }
+    if (FAILED(IAudioClient_GetService(client, &OAVX_IID_IAudioCaptureClient, (void **)&cap)) || !cap) {
+        goto fail;
+    }
+    if (FAILED(IAudioClient_Start(client))) {
+        goto fail;
+    }
+
+    *out_dev = device;
+    *out_id = dev_id;
+    *out_client = client;
+    *out_cap = cap;
+    *out_pwfx = pwfx;
+    return true;
+
+fail:
+    if (pwfx) CoTaskMemFree(pwfx);
+    if (cap) IAudioCaptureClient_Release(cap);
+    if (client) IAudioClient_Release(client);
+    if (dev_id) CoTaskMemFree(dev_id);
+    if (device) IMMDevice_Release(device);
+    return false;
+}
+
 static DWORD WINAPI win32_wasapi_audio_thread(LPVOID arg) {
     win32_audio_ctx_t *actx = (win32_audio_ctx_t *)arg;
     CoInitializeEx(NULL, COINIT_MULTITHREADED);
 
     IMMDeviceEnumerator *enumerator = NULL;
-    IMMDevice *device = NULL;
-    IAudioClient *client = NULL;
-    IAudioCaptureClient *cap = NULL;
-    WAVEFORMATEX *pwfx = NULL;
-
     if (FAILED(CoCreateInstance(&OAVX_CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &OAVX_IID_IMMDeviceEnumerator,
                                 (void **)&enumerator)) ||
         !enumerator) {
-        goto done;
-    }
-    if (FAILED(IMMDeviceEnumerator_GetDefaultAudioEndpoint(enumerator, eRender, eConsole, &device)) || !device) {
-        goto done;
-    }
-    if (FAILED(IMMDevice_Activate(device, &OAVX_IID_IAudioClient, CLSCTX_ALL, NULL, (void **)&client)) || !client) {
-        goto done;
-    }
-    if (FAILED(IAudioClient_GetMixFormat(client, &pwfx)) || !pwfx) {
-        goto done;
-    }
-    if (FAILED(IAudioClient_Initialize(client, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, 200000, 0, pwfx,
-                                       NULL))) {
-        goto done;
-    }
-    if (FAILED(IAudioClient_GetService(client, &OAVX_IID_IAudioCaptureClient, (void **)&cap)) || !cap) {
-        goto done;
-    }
-    if (FAILED(IAudioClient_Start(client))) {
-        goto done;
+        CoUninitialize();
+        return 0;
     }
 
-    uint32_t sample_rate = pwfx->nSamplesPerSec ? pwfx->nSamplesPerSec : 48000;
-    uint16_t src_ch = pwfx->nChannels ? pwfx->nChannels : 2;
-    bool is_float = (pwfx->wFormatTag == WAVE_FORMAT_IEEE_FLOAT) ||
-                    (pwfx->wFormatTag == WAVE_FORMAT_EXTENSIBLE && pwfx->wBitsPerSample == 32);
     float left[4096];
     float right[4096];
+    uint64_t start_ns = cap_now_ns();
     uint64_t pts_ns = 0;
+    bool ever_opened = false;
+    bool open_warned = false;
 
     while (g_cap_running) {
-        UINT32 pkt_frames = 0;
-        if (FAILED(IAudioCaptureClient_GetNextPacketSize(cap, &pkt_frames))) break;
-        if (pkt_frames == 0) {
-            Sleep(5);
+        IMMDevice *device = NULL;
+        LPWSTR dev_id = NULL;
+        IAudioClient *client = NULL;
+        IAudioCaptureClient *cap = NULL;
+        WAVEFORMATEX *pwfx = NULL;
+
+        if (!win32_wasapi_open(enumerator, &device, &dev_id, &client, &cap, &pwfx)) {
+            if (!open_warned) {
+                oavx_log_write(OAVX_LOG_WARN, "capture",
+                               "WASAPI loopback unavailable, waiting for audio device...");
+                open_warned = true;
+            }
+            for (int w = 0; w < 5 && g_cap_running; ++w) Sleep(100);
             continue;
         }
-        BYTE *data = NULL;
-        UINT32 num_frames = 0;
-        DWORD flags = 0;
-        if (FAILED(IAudioCaptureClient_GetBuffer(cap, &data, &num_frames, &flags, NULL, NULL))) break;
 
-        UINT32 off = 0;
-        while (off < num_frames) {
-            UINT32 chunk = num_frames - off;
-            if (chunk > 4096) chunk = 4096;
-            if ((flags & AUDCLNT_BUFFERFLAGS_SILENT) || !data) {
-                memset(left, 0, chunk * sizeof(float));
-                memset(right, 0, chunk * sizeof(float));
-            } else if (is_float) {
-                const float *f = (const float *)data + (size_t)off * src_ch;
-                for (UINT32 i = 0; i < chunk; ++i) {
-                    left[i] = f[i * src_ch];
-                    right[i] = (src_ch > 1) ? f[i * src_ch + 1] : left[i];
+        if (ever_opened) {
+            oavx_log_write(OAVX_LOG_INFO, "capture", "WASAPI loopback audio recovered");
+            uint64_t elapsed = cap_now_ns() - start_ns;
+            if (elapsed > pts_ns) pts_ns = elapsed;
+        }
+        ever_opened = true;
+        open_warned = false;
+
+        uint32_t sample_rate = pwfx->nSamplesPerSec ? pwfx->nSamplesPerSec : 48000;
+        uint16_t src_ch = pwfx->nChannels ? pwfx->nChannels : 2;
+        bool is_float = (pwfx->wFormatTag == WAVE_FORMAT_IEEE_FLOAT) ||
+                        (pwfx->wFormatTag == WAVE_FORMAT_EXTENSIBLE && pwfx->wBitsPerSample == 32);
+        int idle_ticks = 0;
+
+        while (g_cap_running) {
+            UINT32 pkt_frames = 0;
+            HRESULT hr = IAudioCaptureClient_GetNextPacketSize(cap, &pkt_frames);
+            if (FAILED(hr)) {
+                oavx_log_write(OAVX_LOG_WARN, "capture",
+                               "WASAPI loopback stream interrupted (hr=0x%08lx), recovering...",
+                               (unsigned long)hr);
+                break;
+            }
+            if (pkt_frames == 0) {
+                Sleep(5);
+                if (++idle_ticks >= 200) {
+                    idle_ticks = 0;
+                    if (win32_default_render_id_changed(enumerator, dev_id)) {
+                        oavx_log_write(OAVX_LOG_INFO, "capture",
+                                       "WASAPI default audio device changed, switching loopback endpoint");
+                        break;
+                    }
                 }
-            } else {
-                const int16_t *s = (const int16_t *)data + (size_t)off * src_ch;
-                for (UINT32 i = 0; i < chunk; ++i) {
-                    left[i] = (float)s[i * src_ch] / 32768.0f;
-                    right[i] = (src_ch > 1) ? ((float)s[i * src_ch + 1] / 32768.0f) : left[i];
-                }
+                continue;
+            }
+            idle_ticks = 0;
+
+            BYTE *data = NULL;
+            UINT32 num_frames = 0;
+            DWORD flags = 0;
+            hr = IAudioCaptureClient_GetBuffer(cap, &data, &num_frames, &flags, NULL, NULL);
+            if (FAILED(hr)) {
+                oavx_log_write(OAVX_LOG_WARN, "capture",
+                               "WASAPI GetBuffer failed (hr=0x%08lx), recovering...",
+                               (unsigned long)hr);
+                break;
             }
 
-            oavx_audio_frame_t af;
-            memset(&af, 0, sizeof(af));
-            af.sample_rate = sample_rate;
-            af.channels = 2;
-            af.frames = chunk;
-            af.format = OAVX_AUDIO_FMT_FLT_PLANAR;
-            af.planes[0] = left;
-            af.planes[1] = right;
-            af.stride_bytes = chunk * sizeof(float);
-            af.pts_ns = (int64_t)pts_ns;
-            oavx_stream_send_audio(actx->stream, &af);
+            UINT32 off = 0;
+            while (off < num_frames) {
+                UINT32 chunk = num_frames - off;
+                if (chunk > 4096) chunk = 4096;
+                if ((flags & AUDCLNT_BUFFERFLAGS_SILENT) || !data) {
+                    memset(left, 0, chunk * sizeof(float));
+                    memset(right, 0, chunk * sizeof(float));
+                } else if (is_float) {
+                    const float *f = (const float *)data + (size_t)off * src_ch;
+                    for (UINT32 i = 0; i < chunk; ++i) {
+                        left[i] = f[i * src_ch];
+                        right[i] = (src_ch > 1) ? f[i * src_ch + 1] : left[i];
+                    }
+                } else {
+                    const int16_t *s = (const int16_t *)data + (size_t)off * src_ch;
+                    for (UINT32 i = 0; i < chunk; ++i) {
+                        left[i] = (float)s[i * src_ch] / 32768.0f;
+                        right[i] = (src_ch > 1) ? ((float)s[i * src_ch + 1] / 32768.0f) : left[i];
+                    }
+                }
 
-            pts_ns += ((uint64_t)chunk * 1000000000ULL) / sample_rate;
-            off += chunk;
+                oavx_audio_frame_t af;
+                memset(&af, 0, sizeof(af));
+                af.sample_rate = sample_rate;
+                af.channels = 2;
+                af.frames = chunk;
+                af.format = OAVX_AUDIO_FMT_FLT_PLANAR;
+                af.planes[0] = left;
+                af.planes[1] = right;
+                af.stride_bytes = chunk * sizeof(float);
+                af.pts_ns = (int64_t)pts_ns;
+                oavx_stream_send_audio(actx->stream, &af);
+
+                pts_ns += ((uint64_t)chunk * 1000000000ULL) / sample_rate;
+                off += chunk;
+            }
+            hr = IAudioCaptureClient_ReleaseBuffer(cap, num_frames);
+            if (FAILED(hr)) {
+                oavx_log_write(OAVX_LOG_WARN, "capture",
+                               "WASAPI ReleaseBuffer failed (hr=0x%08lx), recovering...",
+                               (unsigned long)hr);
+                break;
+            }
         }
-        IAudioCaptureClient_ReleaseBuffer(cap, num_frames);
+
+        IAudioClient_Stop(client);
+        CoTaskMemFree(pwfx);
+        IAudioCaptureClient_Release(cap);
+        IAudioClient_Release(client);
+        if (dev_id) CoTaskMemFree(dev_id);
+        IMMDevice_Release(device);
+
+        if (g_cap_running) {
+            for (int w = 0; w < 3 && g_cap_running; ++w) Sleep(100);
+        }
     }
 
-    IAudioClient_Stop(client);
-done:
-    if (pwfx) CoTaskMemFree(pwfx);
-    if (cap) IAudioCaptureClient_Release(cap);
-    if (client) IAudioClient_Release(client);
-    if (device) IMMDevice_Release(device);
-    if (enumerator) IMMDeviceEnumerator_Release(enumerator);
+    IMMDeviceEnumerator_Release(enumerator);
     CoUninitialize();
     return 0;
 }
