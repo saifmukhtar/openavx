@@ -8,6 +8,7 @@
 
 #include "avx_color.h"
 #include "avx_simd.h"
+#include <string.h>
 
 void avx_color_uyvy_to_rgba(const uint8_t *src, uint8_t *dst, int width, int height) {
     avx_simd_uyvy_to_rgba(src, dst, width, height);
@@ -70,6 +71,19 @@ void avx_color_uyvy_to_p216(const uint8_t *src, uint8_t *dst, int width, int hei
         dst_y[2 * i + 1]  = (uint16_t)((y1 << 8) | y1);
         dst_uv[2 * i + 0] = (uint16_t)((u << 8) | u);
         dst_uv[2 * i + 1] = (uint16_t)((v << 8) | v);
+    }
+}
+
+/* Converts semi-planar 10-bit 4:2:0 P010 into contiguous semi-planar 16-bit 4:2:2 P216. */
+void avx_color_p010_to_p216(const uint8_t *y_src, size_t y_stride,
+                            const uint8_t *uv_src, size_t uv_stride,
+                            uint8_t *dst_p216, uint32_t width, uint32_t height) {
+    if (!y_src || !uv_src || !dst_p216 || width == 0 || height == 0) return;
+    size_t row_bytes = (size_t)width * 2U;
+    uint8_t *dst_uv = dst_p216 + row_bytes * (size_t)height;
+    for (uint32_t y = 0; y < height; ++y) {
+        memcpy(dst_p216 + (size_t)y * row_bytes, y_src + (size_t)y * y_stride, row_bytes);
+        memcpy(dst_uv + (size_t)y * row_bytes, uv_src + (size_t)(y >> 1) * uv_stride, row_bytes);
     }
 }
 

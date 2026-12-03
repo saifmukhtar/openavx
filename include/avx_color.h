@@ -64,6 +64,14 @@ OPENAVX_API void avx_color_uyvy_to_p216(const uint8_t *src, uint8_t *dst, int wi
 OPENAVX_API void avx_color_p216_to_rgba(const uint8_t *src, uint8_t *dst, int width, int height);
 
 /**
+ * Converts semi-planar 10-bit 4:2:0 P010 (MSB-aligned uint16_t Y + interleaved UV)
+ * into contiguous semi-planar 16-bit 4:2:2 P216 (Y plane + vertical-upsampled UV plane).
+ */
+OPENAVX_API void avx_color_p010_to_p216(const uint8_t *y_src, size_t y_stride,
+                                        const uint8_t *uv_src, size_t uv_stride,
+                                        uint8_t *dst_p216, uint32_t width, uint32_t height);
+
+/**
  * Converts packed 4:2:2 UYVY + separate 8-bit Alpha plane (UYVA) to 32-bit packed RGBA.
  */
 OPENAVX_API void avx_color_uyva_to_rgba(const uint8_t *uyvy, const uint8_t *alpha, uint8_t *dst, int width, int height);
