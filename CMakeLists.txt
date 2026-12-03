@@ -393,6 +393,7 @@ if(BUILD_TESTING)
     add_openavx_test(openavx_discovery_udp_test test/openavx_discovery_udp_test.c)
     add_openavx_test(openavx_discovery_server_test test/openavx_discovery_server_test.c)
     add_openavx_test(openavx_mdns_discovery_test test/openavx_mdns_discovery_test.c)
+    add_openavx_test(test_mdns_srv_port test/test_mdns_srv_port.c)
 
     # 4. Metadata, tally, routing, and color
     add_openavx_test(openavx_metadata_tally_test test/openavx_metadata_tally_test.c)
@@ -515,6 +516,7 @@ if(BUILD_TESTING)
         openavx_discovery_udp_test
         openavx_discovery_server_test
         openavx_mdns_discovery_test
+        test_mdns_srv_port
         openavx_metadata_tally_test
         openavx_alpha_color_test
         openavx_monitor_test
