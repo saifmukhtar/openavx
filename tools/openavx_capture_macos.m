@@ -21,7 +21,34 @@
 #include <unistd.h>
 
 #include "openavx.h"
+#include "openavx_capture_color.h"
 #include "openavx_cli.h"
+
+static void oavx_macos_read_cv_colorimetry(CVImageBufferRef imgBuf, uint8_t *out_tr, uint8_t *out_mx,
+                                           uint8_t *out_pr) {
+    char tr_buf[64] = {0};
+    char mx_buf[64] = {0};
+    char pr_buf[64] = {0};
+    CFTypeRef tr_ref = CVBufferCopyAttachment(imgBuf, kCVImageBufferTransferFunctionKey, NULL);
+    CFTypeRef mx_ref = CVBufferCopyAttachment(imgBuf, kCVImageBufferYCbCrMatrixKey, NULL);
+    CFTypeRef pr_ref = CVBufferCopyAttachment(imgBuf, kCVImageBufferColorPrimariesKey, NULL);
+
+    if (tr_ref && CFGetTypeID(tr_ref) == CFStringGetTypeID()) {
+        CFStringGetCString((CFStringRef)tr_ref, tr_buf, sizeof(tr_buf), kCFStringEncodingUTF8);
+    }
+    if (mx_ref && CFGetTypeID(mx_ref) == CFStringGetTypeID()) {
+        CFStringGetCString((CFStringRef)mx_ref, mx_buf, sizeof(mx_buf), kCFStringEncodingUTF8);
+    }
+    if (pr_ref && CFGetTypeID(pr_ref) == CFStringGetTypeID()) {
+        CFStringGetCString((CFStringRef)pr_ref, pr_buf, sizeof(pr_buf), kCFStringEncodingUTF8);
+    }
+    if (tr_ref) CFRelease(tr_ref);
+    if (mx_ref) CFRelease(mx_ref);
+    if (pr_ref) CFRelease(pr_ref);
+
+    oavx_capture_color_from_cv_keys(tr_buf[0] ? tr_buf : NULL, mx_buf[0] ? mx_buf : NULL,
+                                    pr_buf[0] ? pr_buf : NULL, out_tr, out_mx, out_pr);
+}
 
 @interface OAVXCaptureOutput : NSObject <SCStreamOutput, SCStreamDelegate>
 @property(nonatomic, assign) oavx_stream_t *stream;
@@ -58,6 +85,7 @@
         vf.framerate.num = (uint32_t)(self.fps > 0 ? self.fps : 60);
         vf.framerate.den = 1;
         vf.pts_ns = (int64_t)self.videoPtsNs;
+        oavx_macos_read_cv_colorimetry(imgBuf, &vf.color_transfer, &vf.color_matrix, &vf.color_primaries);
 
         if (fmt == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
             fmt == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange) {

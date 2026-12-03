@@ -19,6 +19,7 @@
 #include "avx_platform.h"
 #include "avx_simd.h"
 #include "openavx.h"
+#include "openavx_capture_color.h"
 #include "openavx_cli.h"
 
 #if defined(_WIN32)
@@ -27,7 +28,7 @@
 #endif
 #include <audioclient.h>
 #include <d3d11.h>
-#include <dxgi1_2.h>
+#include <dxgi1_6.h>
 #include <mmdeviceapi.h>
 #include <shellapi.h>
 #elif defined(__linux__)
@@ -548,6 +549,9 @@ static void on_pw_cap_process(void *userdata) {
         vf.framerate.num = st->raw_info.framerate.num > 0 ? st->raw_info.framerate.num : (uint32_t)st->cfg->fps;
         vf.framerate.den = st->raw_info.framerate.denom > 0 ? st->raw_info.framerate.denom : 1U;
         vf.pts_ns = (int64_t)cap_now_ns();
+        oavx_capture_color_from_spa(st->raw_info.transfer_function, st->raw_info.color_matrix,
+                                    st->raw_info.color_primaries, &vf.color_transfer, &vf.color_matrix,
+                                    &vf.color_primaries);
 
         bool is_bgra = (fmt == SPA_VIDEO_FORMAT_BGRx || fmt == SPA_VIDEO_FORMAT_BGRA);
         bool is_rgba = (fmt == SPA_VIDEO_FORMAT_RGBx || fmt == SPA_VIDEO_FORMAT_RGBA);
@@ -1193,6 +1197,7 @@ static int run_linux_capture(const openavx_capture_cfg_t *cfg) {
         vf.framerate.num = (uint32_t)cfg->fps;
         vf.framerate.den = 1;
         vf.pts_ns = (int64_t)(frame_idx * frame_interval_ns);
+        /* X11 XShmGetImage captures 8-bit SDR desktop: 0 = SDR / BT.709 default */
 
         if (cfg->mode == OAVX_CAP_MODE_LAN && uyvy_buf) {
             avx_simd_bgra_to_uyvy((const uint8_t *)shminfo.shmaddr, uyvy_buf, width, height);
@@ -1243,6 +1248,24 @@ static const GUID OAVX_IID_IDXGIAdapter = {
     0x2411e7e1, 0x12ac, 0x4ccf, {0xbd, 0x14, 0x97, 0x98, 0xe8, 0x53, 0x4d, 0xc0}};
 static const GUID OAVX_IID_IDXGIOutput1 = {
     0x00cddea8, 0x939b, 0x4b83, {0xa3, 0x40, 0xa6, 0x85, 0x22, 0x66, 0x66, 0xcc}};
+static const GUID OAVX_IID_IDXGIOutput6 = {
+    0x068346e8, 0xaaec, 0x4b84, {0xad, 0xd7, 0x13, 0x7f, 0x51, 0x3f, 0x77, 0xa1}};
+
+static void win32_query_dxgi_colorimetry(IDXGIOutput *output, uint8_t *out_tr, uint8_t *out_mx, uint8_t *out_pr) {
+    *out_tr = OAVX_COLOR_TRANSFER_SDR;
+    *out_mx = OAVX_COLOR_MATRIX_BT709;
+    *out_pr = OAVX_COLOR_PRIMARIES_BT709;
+    if (!output) return;
+    IDXGIOutput6 *output6 = NULL;
+    if (SUCCEEDED(IDXGIOutput_QueryInterface(output, &OAVX_IID_IDXGIOutput6, (void **)&output6)) && output6) {
+        DXGI_OUTPUT_DESC1 desc1;
+        memset(&desc1, 0, sizeof(desc1));
+        if (SUCCEEDED(IDXGIOutput6_GetDesc1(output6, &desc1))) {
+            oavx_capture_color_from_dxgi((uint32_t)desc1.ColorSpace, out_tr, out_mx, out_pr);
+        }
+        IDXGIOutput6_Release(output6);
+    }
+}
 static const GUID OAVX_IID_ID3D11Texture2D = {
     0x6f15aaf2, 0xd208, 0x4e89, {0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c}};
 static const GUID OAVX_IID_ID3D11VideoDevice = {
@@ -1413,6 +1436,10 @@ static int run_win32_capture(const openavx_capture_cfg_t *cfg) {
     IDXGIOutputDuplication_GetDesc(dupl, &ddesc);
     uint32_t width = ddesc.ModeDesc.Width;
     uint32_t height = ddesc.ModeDesc.Height;
+    uint8_t win_color_transfer = OAVX_COLOR_TRANSFER_SDR;
+    uint8_t win_color_matrix = OAVX_COLOR_MATRIX_BT709;
+    uint8_t win_color_primaries = OAVX_COLOR_PRIMARIES_BT709;
+    win32_query_dxgi_colorimetry(output, &win_color_transfer, &win_color_matrix, &win_color_primaries);
 
     /* Set up GPU BGRA -> NV12 VideoProcessor when available (falls back to BGRA staging if unavailable) */
     ID3D11VideoDevice *vdev = NULL;
@@ -1550,6 +1577,7 @@ static int run_win32_capture(const openavx_capture_cfg_t *cfg) {
             Sleep(50);
             IDXGIOutput1_DuplicateOutput(output1, (IUnknown *)dev, &dupl);
             if (!dupl) break;
+            win32_query_dxgi_colorimetry(output, &win_color_transfer, &win_color_matrix, &win_color_primaries);
             continue;
         }
         if (FAILED(hr) || !res) continue;
@@ -1586,6 +1614,9 @@ static int run_win32_capture(const openavx_capture_cfg_t *cfg) {
                 vf.framerate.num = (uint32_t)cfg->fps;
                 vf.framerate.den = 1;
                 vf.pts_ns = (int64_t)(frame_idx * frame_interval_ns);
+                vf.color_transfer = win_color_transfer;
+                vf.color_matrix = win_color_matrix;
+                vf.color_primaries = win_color_primaries;
                 if (use_nv12_gpu) {
                     vf.fourcc = OAVX_FOURCC_VIDEO_TYPE_NV12;
                     vf.planes[0] = (uint8_t *)mapped.pData;
