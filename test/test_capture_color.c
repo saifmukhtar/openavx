@@ -103,12 +103,52 @@ static void test_spa_colorimetry(void) {
 }
 #endif
 
+static void test_p010_to_p216(void) {
+    /* 4x4 P010 with padded strides (Y stride=16 bytes, UV stride=16 bytes) */
+    uint8_t src_y[4 * 16];
+    uint8_t src_uv[2 * 16];
+    uint8_t dst_p216[4 * 4 * 4];
+    memset(src_y, 0, sizeof(src_y));
+    memset(src_uv, 0, sizeof(src_uv));
+    memset(dst_p216, 0, sizeof(dst_p216));
+
+    for (uint32_t y = 0; y < 4; ++y) {
+        uint16_t *yr = (uint16_t *)(void *)(src_y + y * 16U);
+        for (uint32_t x = 0; x < 4; ++x) {
+            yr[x] = (uint16_t)((100U + y * 10U + x) << 6);
+        }
+    }
+    for (uint32_t cy = 0; cy < 2; ++cy) {
+        uint16_t *uvr = (uint16_t *)(void *)(src_uv + cy * 16U);
+        uvr[0] = (uint16_t)((200U + cy) << 6);
+        uvr[1] = (uint16_t)((300U + cy) << 6);
+        uvr[2] = (uint16_t)((400U + cy) << 6);
+        uvr[3] = (uint16_t)((500U + cy) << 6);
+    }
+
+    oavx_capture_p010_to_p216(src_y, 16, src_uv, 16, dst_p216, 4, 4);
+
+    const uint16_t *dy = (const uint16_t *)(const void *)dst_p216;
+    const uint16_t *duv = (const uint16_t *)(const void *)(dst_p216 + 4U * 4U * 2U);
+    for (uint32_t y = 0; y < 4; ++y) {
+        for (uint32_t x = 0; x < 4; ++x) {
+            assert(dy[y * 4U + x] == (uint16_t)((100U + y * 10U + x) << 6));
+        }
+        uint32_t cy = y >> 1;
+        assert(duv[y * 4U + 0U] == (uint16_t)((200U + cy) << 6));
+        assert(duv[y * 4U + 1U] == (uint16_t)((300U + cy) << 6));
+        assert(duv[y * 4U + 2U] == (uint16_t)((400U + cy) << 6));
+        assert(duv[y * 4U + 3U] == (uint16_t)((500U + cy) << 6));
+    }
+}
+
 int main(void) {
     test_dxgi_colorimetry();
     test_cv_colorimetry();
 #if defined(__linux__)
     test_spa_colorimetry();
 #endif
+    test_p010_to_p216();
     printf("[PASS] test_capture_color\n");
     return 0;
 }

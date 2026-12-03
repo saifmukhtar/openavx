@@ -28,6 +28,7 @@
 #endif
 #include <audioclient.h>
 #include <d3d11.h>
+#include <d3d11_1.h>
 #include <dxgi1_6.h>
 #include <mmdeviceapi.h>
 #include <shellapi.h>
@@ -499,8 +500,11 @@ typedef struct wayland_pw_state {
     struct spa_hook listener;
     struct spa_video_info_raw raw_info;
     bool has_format;
+    bool switched_10bit_codec;
     uint8_t *uyvy_buf;
     size_t uyvy_cap;
+    uint8_t *p216_buf;
+    size_t p216_cap;
     uint64_t frame_idx;
     bool banner_printed;
 } wayland_pw_state_t;
@@ -510,6 +514,11 @@ static void on_pw_cap_param_changed(void *userdata, uint32_t id, const struct sp
     if (!param || id != SPA_PARAM_Format) return;
     if (spa_format_video_raw_parse(param, &st->raw_info) < 0) return;
     st->has_format = true;
+    if (st->raw_info.format == SPA_VIDEO_FORMAT_P010_10LE && !st->switched_10bit_codec && st->stream) {
+        uint32_t br_kbps = (st->cfg->mode == OAVX_CAP_MODE_CLOUD) ? 6000U : 25000U;
+        oavx_stream_set_video_compression(st->stream, OAVX_FOURCC_VIDEO_TYPE_HEVC, br_kbps);
+        st->switched_10bit_codec = true;
+    }
     if (!st->banner_printed && st->raw_info.size.width > 0 && st->raw_info.size.height > 0) {
         int fps_num = st->raw_info.framerate.num > 0 ? (int)st->raw_info.framerate.num : st->cfg->fps;
         int fps_den = st->raw_info.framerate.denom > 0 ? (int)st->raw_info.framerate.denom : 1;
@@ -587,6 +596,26 @@ static void on_pw_cap_process(void *userdata) {
             vf.strides[1] = (size_t)stride;
             oavx_stream_send_video(st->stream, &vf);
             st->frame_idx++;
+        } else if (fmt == SPA_VIDEO_FORMAT_P010_10LE) {
+            size_t need = (size_t)w * (size_t)h * 4U;
+            if (st->p216_cap < need) {
+                uint8_t *nb = (uint8_t *)realloc(st->p216_buf, need);
+                if (nb) {
+                    st->p216_buf = nb;
+                    st->p216_cap = need;
+                }
+            }
+            if (st->p216_buf && st->p216_cap >= need) {
+                const uint8_t *src_uv = src + (size_t)stride * h;
+                oavx_capture_p010_to_p216(src, (size_t)stride, src_uv, (size_t)stride, st->p216_buf, w, h);
+                vf.fourcc = OAVX_FOURCC_VIDEO_TYPE_P216;
+                vf.planes[0] = st->p216_buf;
+                vf.planes[1] = st->p216_buf + (size_t)w * (size_t)h * 2U;
+                vf.strides[0] = (size_t)w * 2U;
+                vf.strides[1] = (size_t)w * 2U;
+                oavx_stream_send_video(st->stream, &vf);
+                st->frame_idx++;
+            }
         }
     }
 
@@ -887,13 +916,14 @@ static int run_linux_wayland_capture(const openavx_capture_cfg_t *cfg) {
         &b, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat,
         SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
         SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw),
-        SPA_FORMAT_VIDEO_format, SPA_POD_CHOICE_ENUM_Id(6,
+        SPA_FORMAT_VIDEO_format, SPA_POD_CHOICE_ENUM_Id(7,
             SPA_VIDEO_FORMAT_BGRx,
             SPA_VIDEO_FORMAT_BGRx,
             SPA_VIDEO_FORMAT_BGRA,
             SPA_VIDEO_FORMAT_RGBx,
             SPA_VIDEO_FORMAT_RGBA,
-            SPA_VIDEO_FORMAT_NV12),
+            SPA_VIDEO_FORMAT_NV12,
+            SPA_VIDEO_FORMAT_P010_10LE),
         SPA_FORMAT_VIDEO_size, SPA_POD_CHOICE_RANGE_Rectangle(
             &SPA_RECTANGLE(1920, 1080), &SPA_RECTANGLE(1, 1), &SPA_RECTANGLE(8192, 8192)),
         SPA_FORMAT_VIDEO_framerate, SPA_POD_CHOICE_RANGE_Fraction(
@@ -936,6 +966,7 @@ static int run_linux_wayland_capture(const openavx_capture_cfg_t *cfg) {
         linux_audio_stop(&actx);
     }
     free(st.uyvy_buf);
+    free(st.p216_buf);
     pw.pw_stream_destroy(pw_st);
     pw.pw_core_disconnect(pw_core);
     pw.pw_context_destroy(pw_ctx);
@@ -1250,6 +1281,45 @@ static const GUID OAVX_IID_IDXGIOutput1 = {
     0x00cddea8, 0x939b, 0x4b83, {0xa3, 0x40, 0xa6, 0x85, 0x22, 0x66, 0x66, 0xcc}};
 static const GUID OAVX_IID_IDXGIOutput6 = {
     0x068346e8, 0xaaec, 0x4b84, {0xad, 0xd7, 0x13, 0x7f, 0x51, 0x3f, 0x77, 0xa1}};
+static const GUID OAVX_IID_IDXGIOutput5 = {
+    0x80a07424, 0xab52, 0x42eb, {0x83, 0x3c, 0x0c, 0x42, 0xfd, 0x28, 0x2d, 0x98}};
+static const GUID OAVX_IID_ID3D11VideoContext1 = {
+    0xa7f026da, 0xa5f8, 0x4487, {0xa5, 0x64, 0x15, 0xe3, 0x43, 0x57, 0x65, 0x1e}};
+
+static HRESULT win32_duplicate_output(IDXGIOutput1 *output1, IDXGIOutput5 *output5, ID3D11Device *dev, bool use_hdr,
+                                      IDXGIOutputDuplication **out_dupl) {
+    if (use_hdr && output5) {
+        static const DXGI_FORMAT hdr_fmts[3] = {
+            DXGI_FORMAT_R16G16B16A16_FLOAT,
+            DXGI_FORMAT_R10G10B10A2_UNORM,
+            DXGI_FORMAT_B8G8R8A8_UNORM,
+        };
+        HRESULT hr = IDXGIOutput5_DuplicateOutput1(output5, (IUnknown *)dev, 0, 3, hdr_fmts, out_dupl);
+        if (SUCCEEDED(hr) && *out_dupl) return hr;
+    }
+    return IDXGIOutput1_DuplicateOutput(output1, (IUnknown *)dev, out_dupl);
+}
+
+static void win32_configure_vp_hdr(ID3D11VideoContext *vctx, ID3D11VideoProcessor *vp, DXGI_FORMAT in_fmt,
+                                   uint8_t out_transfer) {
+    if (!vctx || !vp) return;
+    ID3D11VideoContext1 *vctx1 = NULL;
+    if (FAILED(ID3D11VideoContext_QueryInterface(vctx, &OAVX_IID_ID3D11VideoContext1, (void **)&vctx1)) || !vctx1) {
+        return;
+    }
+    DXGI_COLOR_SPACE_TYPE in_cs = DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
+    if (in_fmt == DXGI_FORMAT_R16G16B16A16_FLOAT) {
+        in_cs = DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;
+    } else if (in_fmt == DXGI_FORMAT_R10G10B10A2_UNORM) {
+        in_cs = DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+    }
+    DXGI_COLOR_SPACE_TYPE out_cs = (out_transfer == OAVX_COLOR_TRANSFER_BT2100_HLG)
+                                       ? DXGI_COLOR_SPACE_YCBCR_STUDIO_GHLG_TOPLEFT_P2020
+                                       : DXGI_COLOR_SPACE_YCBCR_STUDIO_G2084_LEFT_P2020;
+    ID3D11VideoContext1_VideoProcessorSetStreamColorSpace1(vctx1, vp, 0, in_cs);
+    ID3D11VideoContext1_VideoProcessorSetOutputColorSpace1(vctx1, vp, out_cs);
+    ID3D11VideoContext1_Release(vctx1);
+}
 
 static void win32_query_dxgi_colorimetry(IDXGIOutput *output, uint8_t *out_tr, uint8_t *out_mx, uint8_t *out_pr) {
     *out_tr = OAVX_COLOR_TRANSFER_SDR;
@@ -1414,14 +1484,33 @@ static int run_win32_capture(const openavx_capture_cfg_t *cfg) {
     IDXGIAdapter *adapter = NULL;
     IDXGIOutput *output = NULL;
     IDXGIOutput1 *output1 = NULL;
+    IDXGIOutput5 *output5 = NULL;
     IDXGIOutputDuplication *dupl = NULL;
+    uint8_t win_color_transfer = OAVX_COLOR_TRANSFER_SDR;
+    uint8_t win_color_matrix = OAVX_COLOR_MATRIX_BT709;
+    uint8_t win_color_primaries = OAVX_COLOR_PRIMARIES_BT709;
     if (FAILED(ID3D11Device_QueryInterface(dev, &OAVX_IID_IDXGIDevice, (void **)&dxgi_dev)) ||
         FAILED(IDXGIDevice_GetParent(dxgi_dev, &OAVX_IID_IDXGIAdapter, (void **)&adapter)) ||
         FAILED(IDXGIAdapter_EnumOutputs(adapter, (UINT)cfg->display_index, &output)) ||
-        FAILED(IDXGIOutput_QueryInterface(output, &OAVX_IID_IDXGIOutput1, (void **)&output1)) ||
-        FAILED(IDXGIOutput1_DuplicateOutput(output1, (IUnknown *)dev, &dupl))) {
+        FAILED(IDXGIOutput_QueryInterface(output, &OAVX_IID_IDXGIOutput1, (void **)&output1))) {
+        oavx_log_write(OAVX_LOG_ERROR, "capture", "DXGI DuplicateOutput failed for display %d", cfg->display_index);
+        if (output1) IDXGIOutput1_Release(output1);
+        if (output) IDXGIOutput_Release(output);
+        if (adapter) IDXGIAdapter_Release(adapter);
+        if (dxgi_dev) IDXGIDevice_Release(dxgi_dev);
+        ID3D11DeviceContext_Release(ctx);
+        ID3D11Device_Release(dev);
+        FreeLibrary(d3d11_dll);
+        return 1;
+    }
+    win32_query_dxgi_colorimetry(output, &win_color_transfer, &win_color_matrix, &win_color_primaries);
+    bool win_hdr = (win_color_transfer == OAVX_COLOR_TRANSFER_BT2100_PQ ||
+                    win_color_transfer == OAVX_COLOR_TRANSFER_BT2100_HLG);
+    IDXGIOutput_QueryInterface(output, &OAVX_IID_IDXGIOutput5, (void **)&output5);
+    if (FAILED(win32_duplicate_output(output1, output5, dev, win_hdr, &dupl))) {
         oavx_log_write(OAVX_LOG_ERROR, "capture", "DXGI DuplicateOutput failed for display %d", cfg->display_index);
         if (dupl) IDXGIOutputDuplication_Release(dupl);
+        if (output5) IDXGIOutput5_Release(output5);
         if (output1) IDXGIOutput1_Release(output1);
         if (output) IDXGIOutput_Release(output);
         if (adapter) IDXGIAdapter_Release(adapter);
@@ -1436,12 +1525,8 @@ static int run_win32_capture(const openavx_capture_cfg_t *cfg) {
     IDXGIOutputDuplication_GetDesc(dupl, &ddesc);
     uint32_t width = ddesc.ModeDesc.Width;
     uint32_t height = ddesc.ModeDesc.Height;
-    uint8_t win_color_transfer = OAVX_COLOR_TRANSFER_SDR;
-    uint8_t win_color_matrix = OAVX_COLOR_MATRIX_BT709;
-    uint8_t win_color_primaries = OAVX_COLOR_PRIMARIES_BT709;
-    win32_query_dxgi_colorimetry(output, &win_color_transfer, &win_color_matrix, &win_color_primaries);
 
-    /* Set up GPU BGRA -> NV12 VideoProcessor when available (falls back to BGRA staging if unavailable) */
+    /* Set up GPU BGRA/HDR -> P010 (HDR) or NV12 (SDR) VideoProcessor when available */
     ID3D11VideoDevice *vdev = NULL;
     ID3D11VideoContext *vctx = NULL;
     ID3D11VideoProcessorEnumerator *vp_enum = NULL;
@@ -1450,6 +1535,9 @@ static int run_win32_capture(const openavx_capture_cfg_t *cfg) {
     ID3D11Texture2D *staging_tex = NULL;
     ID3D11VideoProcessorOutputView *vp_out = NULL;
     bool use_nv12_gpu = false;
+    bool use_p010_gpu = false;
+    uint8_t *win_p216_buf = NULL;
+    size_t win_p216_size = 0;
 
     if (SUCCEEDED(ID3D11Device_QueryInterface(dev, &OAVX_IID_ID3D11VideoDevice, (void **)&vdev)) &&
         SUCCEEDED(ID3D11DeviceContext_QueryInterface(ctx, &OAVX_IID_ID3D11VideoContext, (void **)&vctx))) {
@@ -1463,17 +1551,23 @@ static int run_win32_capture(const openavx_capture_cfg_t *cfg) {
         cdesc.Usage = D3D11_VIDEO_USAGE_OPTIMAL_SPEED;
         if (SUCCEEDED(ID3D11VideoDevice_CreateVideoProcessorEnumerator(vdev, &cdesc, &vp_enum)) &&
             SUCCEEDED(ID3D11VideoDevice_CreateVideoProcessor(vdev, vp_enum, 0, &vp))) {
+            DXGI_FORMAT vp_fmt = win_hdr ? DXGI_FORMAT_P010 : DXGI_FORMAT_NV12;
             D3D11_TEXTURE2D_DESC td;
             memset(&td, 0, sizeof(td));
             td.Width = width;
             td.Height = height;
             td.MipLevels = 1;
             td.ArraySize = 1;
-            td.Format = DXGI_FORMAT_NV12;
+            td.Format = vp_fmt;
             td.SampleDesc.Count = 1;
             td.Usage = D3D11_USAGE_DEFAULT;
             td.BindFlags = D3D11_BIND_RENDER_TARGET;
-            if (SUCCEEDED(ID3D11Device_CreateTexture2D(dev, &td, NULL, &nv12_gpu))) {
+            if (FAILED(ID3D11Device_CreateTexture2D(dev, &td, NULL, &nv12_gpu)) && win_hdr) {
+                vp_fmt = DXGI_FORMAT_NV12;
+                td.Format = vp_fmt;
+                ID3D11Device_CreateTexture2D(dev, &td, NULL, &nv12_gpu);
+            }
+            if (nv12_gpu) {
                 D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC ovd;
                 memset(&ovd, 0, sizeof(ovd));
                 ovd.ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D;
@@ -1483,14 +1577,20 @@ static int run_win32_capture(const openavx_capture_cfg_t *cfg) {
                     td.BindFlags = 0;
                     td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
                     if (SUCCEEDED(ID3D11Device_CreateTexture2D(dev, &td, NULL, &staging_tex))) {
-                        use_nv12_gpu = true;
+                        use_nv12_gpu = (vp_fmt == DXGI_FORMAT_NV12);
+                        use_p010_gpu = (vp_fmt == DXGI_FORMAT_P010);
+                        if (use_p010_gpu) {
+                            win_p216_size = (size_t)width * (size_t)height * 4U;
+                            win_p216_buf = (uint8_t *)malloc(win_p216_size);
+                            if (!win_p216_buf) use_p010_gpu = false;
+                        }
                     }
                 }
             }
         }
     }
 
-    if (!use_nv12_gpu) {
+    if (!use_nv12_gpu && !use_p010_gpu) {
         if (staging_tex) {
             ID3D11Texture2D_Release(staging_tex);
             staging_tex = NULL;
@@ -1515,7 +1615,12 @@ static int run_win32_capture(const openavx_capture_cfg_t *cfg) {
     scfg.direction = OAVX_DIR_TRANSMIT;
     scfg.clock_sync = true;
     scfg.passphrase = cfg->passphrase[0] ? cfg->passphrase : NULL;
-    if (cfg->mode == OAVX_CAP_MODE_CLOUD) {
+    if (use_p010_gpu) {
+        scfg.transport = (cfg->mode == OAVX_CAP_MODE_CLOUD) ? OAVX_TRANSPORT_RUDP : OAVX_TRANSPORT_TCP;
+        scfg.video_codec_fourcc = OAVX_FOURCC_VIDEO_TYPE_HEVC;
+        scfg.video_bitrate_kbps = (cfg->mode == OAVX_CAP_MODE_CLOUD) ? 6000 : 25000;
+        scfg.keyframe_interval = (uint32_t)(cfg->fps * (cfg->mode == OAVX_CAP_MODE_CLOUD ? 2 : 1));
+    } else if (cfg->mode == OAVX_CAP_MODE_CLOUD) {
         scfg.transport = OAVX_TRANSPORT_RUDP;
         scfg.video_codec_fourcc = OAVX_FOURCC_VIDEO_TYPE_H264;
         scfg.video_bitrate_kbps = 6000;
@@ -1542,8 +1647,11 @@ static int run_win32_capture(const openavx_capture_cfg_t *cfg) {
     openavx_cli_header("capture");
     openavx_cli_kv("Stream", "%s", cfg->stream_name);
     openavx_cli_kv("Display", "Monitor %d (%ux%u @ %dfps, %s)", cfg->display_index, (unsigned)width, (unsigned)height,
-                   cfg->fps, use_nv12_gpu ? "GPU NV12" : "BGRA");
-    openavx_cli_kv("Mode", "%s", cfg->mode == OAVX_CAP_MODE_CLOUD ? "Cloud (H.264 + RUDP)" : "LAN (SpeedHQ + TCP)");
+                   cfg->fps, use_p010_gpu ? "GPU P010->P216" : (use_nv12_gpu ? "GPU NV12" : "BGRA"));
+    openavx_cli_kv("Mode", "%s",
+                   use_p010_gpu
+                       ? (cfg->mode == OAVX_CAP_MODE_CLOUD ? "Cloud (10-bit HEVC + RUDP)" : "LAN (10-bit HEVC + TCP)")
+                       : (cfg->mode == OAVX_CAP_MODE_CLOUD ? "Cloud (H.264 + RUDP)" : "LAN (SpeedHQ + TCP)"));
     openavx_cli_kv("Audio", "%s", cfg->audio_enabled ? "WASAPI Loopback" : "Disabled");
 
     win32_audio_ctx_t actx;
@@ -1575,9 +1683,11 @@ static int run_win32_capture(const openavx_capture_cfg_t *cfg) {
             IDXGIOutputDuplication_Release(dupl);
             dupl = NULL;
             Sleep(50);
-            IDXGIOutput1_DuplicateOutput(output1, (IUnknown *)dev, &dupl);
-            if (!dupl) break;
             win32_query_dxgi_colorimetry(output, &win_color_transfer, &win_color_matrix, &win_color_primaries);
+            win_hdr = (win_color_transfer == OAVX_COLOR_TRANSFER_BT2100_PQ ||
+                       win_color_transfer == OAVX_COLOR_TRANSFER_BT2100_HLG);
+            win32_duplicate_output(output1, output5, dev, win_hdr, &dupl);
+            if (!dupl) break;
             continue;
         }
         if (FAILED(hr) || !res) continue;
@@ -1585,7 +1695,12 @@ static int run_win32_capture(const openavx_capture_cfg_t *cfg) {
         ID3D11Texture2D *desktop_tex = NULL;
         if (SUCCEEDED(IDXGIResource_QueryInterface(res, &OAVX_IID_ID3D11Texture2D, (void **)&desktop_tex)) &&
             desktop_tex && staging_tex) {
-            if (use_nv12_gpu) {
+            if (use_nv12_gpu || use_p010_gpu) {
+                if (use_p010_gpu) {
+                    D3D11_TEXTURE2D_DESC dtd;
+                    ID3D11Texture2D_GetDesc(desktop_tex, &dtd);
+                    win32_configure_vp_hdr(vctx, vp, dtd.Format, win_color_transfer);
+                }
                 D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC ivd;
                 memset(&ivd, 0, sizeof(ivd));
                 ivd.ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D;
@@ -1617,7 +1732,17 @@ static int run_win32_capture(const openavx_capture_cfg_t *cfg) {
                 vf.color_transfer = win_color_transfer;
                 vf.color_matrix = win_color_matrix;
                 vf.color_primaries = win_color_primaries;
-                if (use_nv12_gpu) {
+                if (use_p010_gpu && win_p216_buf) {
+                    const uint8_t *src_y = (const uint8_t *)mapped.pData;
+                    const uint8_t *src_uv = src_y + (size_t)mapped.RowPitch * height;
+                    oavx_capture_p010_to_p216(src_y, mapped.RowPitch, src_uv, mapped.RowPitch, win_p216_buf, width,
+                                              height);
+                    vf.fourcc = OAVX_FOURCC_VIDEO_TYPE_P216;
+                    vf.planes[0] = win_p216_buf;
+                    vf.planes[1] = win_p216_buf + (size_t)width * (size_t)height * 2U;
+                    vf.strides[0] = (size_t)width * 2U;
+                    vf.strides[1] = (size_t)width * 2U;
+                } else if (use_nv12_gpu) {
                     vf.fourcc = OAVX_FOURCC_VIDEO_TYPE_NV12;
                     vf.planes[0] = (uint8_t *)mapped.pData;
                     vf.planes[1] = (uint8_t *)mapped.pData + (size_t)mapped.RowPitch * height;
@@ -1646,6 +1771,7 @@ static int run_win32_capture(const openavx_capture_cfg_t *cfg) {
     oavx_context_destroy(octx);
 
 cleanup:
+    free(win_p216_buf);
     if (staging_tex) ID3D11Texture2D_Release(staging_tex);
     if (vp_out) ID3D11VideoProcessorOutputView_Release(vp_out);
     if (nv12_gpu) ID3D11Texture2D_Release(nv12_gpu);
@@ -1654,6 +1780,7 @@ cleanup:
     if (vctx) ID3D11VideoContext_Release(vctx);
     if (vdev) ID3D11VideoDevice_Release(vdev);
     if (dupl) IDXGIOutputDuplication_Release(dupl);
+    if (output5) IDXGIOutput5_Release(output5);
     if (output1) IDXGIOutput1_Release(output1);
     if (output) IDXGIOutput_Release(output);
     if (adapter) IDXGIAdapter_Release(adapter);
