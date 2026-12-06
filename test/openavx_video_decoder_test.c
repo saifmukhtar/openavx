@@ -681,7 +681,7 @@ static void test_transport_encoding_pipeline(oavx_context_t *ctx, oavx_transport
                                    .transport = transport,
                                    .video_codec_fourcc = codec_fourcc,
                                    .video_bitrate_kbps = 4000,
-                                   .keyframe_interval = 30,
+                                   .keyframe_interval = 5,
                                    .groups = "Public"};
     oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
     TEST_CHECK(tx != NULL);
