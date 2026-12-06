@@ -5,6 +5,38 @@ All notable changes to **OpenAVX** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **10-bit HDR Capture & Hardware Decode (`#50`, `#51`):**
+  - Added 10-bit `P010`-to-`P216` screen/video capture and HEVC routing (`#50`).
+  - Added 10-bit `P010`-to-`P216` decoded output across VideoToolbox, MediaFoundation, and V4L2 hardware decoders (`#51`).
+- **Native Linux ARM64 CI & Release Packaging (`#55`):**
+  - Added `ubuntu-22.04-arm` to `ci.yml` and `release.yml` for native ARM64 testing and `.deb`/`.rpm`/`.tar.gz` packages.
+- **Windows NSIS Installer, VersionInfo & Icon:**
+  - Switched Windows releases to an NSIS `.exe` installer with automatic `PATH` registration (`CPACK_NSIS_MODIFY_PATH`).
+  - Added `cmake/openavx_version.rc.in` (`VS_VERSION_INFO`) for `openavx.dll` and `openavx.exe`, plus `cmake/openavx.ico`.
+- **Homebrew Tap & Release Automation:**
+  - Created `saifmukhtar/homebrew-openavx`, updated `distribution/homebrew/openavx.rb` with `v0.4.1` SHA-256, and added `update-homebrew` to `release.yml`.
+- **Installed Docs & Funding Manifest (`#53`):**
+  - Installed `LICENSE`, `EXCEPTION`, `NOTICE`, `README.md`, and `CHANGELOG.md` to `${CMAKE_INSTALL_DOCDIR}`, and added `.well-known/funding-manifest-urls`.
+
+### Changed
+- **Codebase Formatting & CI Enforcement (`#54`):**
+  - Formatted the codebase with `clang-format` (aligned with Ubuntu 22.04 `clang-format-14`) and added `clang-format --dry-run --Werror` to `ci.yml`.
+- **Linux `.deb`/`.rpm` & RPATH Polish:**
+  - Enabled `CPACK_DEBIAN_PACKAGE_SHLIBDEPS`, added `ldconfig` `postinst`/`postrm` scripts for `.deb` and `.rpm`, and set `$ORIGIN/../lib` (`@loader_path/../lib` on macOS) `CMAKE_INSTALL_RPATH`.
+- **CI Runner Consolidation (`#55`):**
+  - Consolidated Linux hygiene, sanitizers, MSan, and Alpine `musl` into `linux-checks`, added `ccache` to `cmake-matrix`, and added `--timeout 90` to `release.yml` `ctest` runs.
+
+### Fixed
+- **Capture Colorimetry & Win32 WASAPI Recovery (`#49`, `#52`):**
+  - Attached `color_transfer`, `color_matrix`, and `color_primaries` metadata during capture (`#49`), and recovered Win32 WASAPI loopback on sleep/wake and device changes (`#52`).
+- **mDNS SRV Port Parsing (`#48`):**
+  - Parsed DNS RR boundaries properly in mDNS SRV port resolution (`#48`).
+- **CI Test Determinism (`#56`):**
+  - Replaced blind sleeps with `oavx_stream_get_connection_count` readiness polling in `openavx_video_decoder_test` and `openavx_audio_codec_test`, added RUDP send retries, expanded VideoToolbox warmup frames, and converted `openavx_simd_audit_test` `B-2` speedup `< 2.0x` to `WARN` while keeping strict bitwise parity.
+
 ## [0.4.1] - 2026-12-03
 
 ### Added
