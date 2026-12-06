@@ -712,6 +712,15 @@ install(FILES
     DESTINATION ${CMAKE_INSTALL_DATADIR}/openavx/schema
 )
 
+# Install license, attribution notices, and README
+install(FILES
+    LICENSE
+    EXCEPTION
+    NOTICE
+    README.md
+    DESTINATION ${CMAKE_INSTALL_DOCDIR}
+)
+
 # Install pkg-config (.pc) specification
 set(PREFIX "${CMAKE_INSTALL_PREFIX}")
 set(LIBDIR "${CMAKE_INSTALL_FULL_LIBDIR}")
