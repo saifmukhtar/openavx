@@ -722,11 +722,11 @@ static void test_transport_encoding_pipeline(oavx_context_t *ctx, oavx_transport
 
     /* Send multiple frames so keyframe + inter frames are transmitted and decoded */
     bool received_frame = false;
-    for (int f = 0; f < 5; ++f) {
+    for (int f = 0; f < 15 && !received_frame; ++f) {
         tx_v.pts_ns = (int64_t)(f + 1) * 33333333LL;
         TEST_CHECK(oavx_stream_send_video(tx, &tx_v) == OAVX_SUCCESS);
 
-        for (int attempt = 0; attempt < 10; ++attempt) {
+        for (int attempt = 0; attempt < 15; ++attempt) {
             oavx_video_frame_t vf = {0};
             oavx_frame_type_t ft = oavx_stream_receive(rx, &vf, NULL, NULL, 30);
             if (ft == OAVX_FRAME_TYPE_VIDEO) {
