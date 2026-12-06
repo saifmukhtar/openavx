@@ -64,6 +64,18 @@ static void wait_for_stream_ready(oavx_stream_t *tx, oavx_stream_t *rx) {
     avx_sleep_ms(50);
 }
 
+static oavx_frame_type_t send_and_recv_audio_rudp(oavx_stream_t *tx, oavx_stream_t *rx, oavx_audio_frame_t *a_send,
+                                                  oavx_audio_frame_t *a_recv) {
+    for (int attempt = 0; attempt < 20; ++attempt) {
+        ASSERT_EQ(oavx_stream_send_audio(tx, a_send), OAVX_SUCCESS);
+        oavx_frame_type_t ft = oavx_stream_receive(rx, NULL, a_recv, NULL, 100);
+        if (ft != OAVX_FRAME_TYPE_NONE) {
+            return ft;
+        }
+    }
+    return OAVX_FRAME_TYPE_NONE;
+}
+
 /* Helper: Generate planar sine wave */
 static void generate_sine_wave(float *plane, int samples, int sample_rate, float freq, float amplitude) {
     for (int i = 0; i < samples; ++i) {
@@ -662,15 +674,9 @@ static void test_multichannel_transport_16ch_32ch(void) {
             a_send.planes[c] = tx_planes[c];
         }
 
-        oavx_status_t send_st = oavx_stream_send_audio(tx, &a_send);
-        ASSERT_EQ(send_st, OAVX_SUCCESS);
-
         oavx_audio_frame_t a_recv;
         memset(&a_recv, 0, sizeof(a_recv));
-        oavx_frame_type_t ft = OAVX_FRAME_TYPE_NONE;
-        for (int attempt = 0; attempt < 40 && ft == OAVX_FRAME_TYPE_NONE; ++attempt) {
-            ft = oavx_stream_receive(rx, NULL, &a_recv, NULL, 50);
-        }
+        oavx_frame_type_t ft = send_and_recv_audio_rudp(tx, rx, &a_send, &a_recv);
         ASSERT_EQ(ft, OAVX_FRAME_TYPE_AUDIO);
 
         ASSERT_EQ(a_recv.sample_rate, (uint32_t)sample_rate);
@@ -747,15 +753,9 @@ static void test_multichannel_transport_16ch_32ch(void) {
             a_send.planes[c] = tx_planes[c];
         }
 
-        oavx_status_t send_st = oavx_stream_send_audio(tx, &a_send);
-        ASSERT_EQ(send_st, OAVX_SUCCESS);
-
         oavx_audio_frame_t a_recv;
         memset(&a_recv, 0, sizeof(a_recv));
-        oavx_frame_type_t ft = OAVX_FRAME_TYPE_NONE;
-        for (int attempt = 0; attempt < 40 && ft == OAVX_FRAME_TYPE_NONE; ++attempt) {
-            ft = oavx_stream_receive(rx, NULL, &a_recv, NULL, 50);
-        }
+        oavx_frame_type_t ft = send_and_recv_audio_rudp(tx, rx, &a_send, &a_recv);
         ASSERT_EQ(ft, OAVX_FRAME_TYPE_AUDIO);
 
         ASSERT_EQ(a_recv.sample_rate, (uint32_t)sample_rate);
