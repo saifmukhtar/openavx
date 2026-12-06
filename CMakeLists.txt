@@ -717,9 +717,11 @@ install(FILES
     LICENSE
     EXCEPTION
     NOTICE
-    README.md
     DESTINATION ${CMAKE_INSTALL_DOCDIR}
 )
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/README.md")
+    install(FILES README.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
+endif()
 
 # Install pkg-config (.pc) specification
 set(PREFIX "${CMAKE_INSTALL_PREFIX}")

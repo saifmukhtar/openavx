@@ -46,7 +46,7 @@ jobs:
         run: cmake --build build -j$(nproc)
 
       - name: Run CTest Suite
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure --timeout 90
 
       - name: Generate Packages
         run: |
@@ -84,7 +84,7 @@ jobs:
         run: cmake --build build-macos -j$(sysctl -n hw.ncpu)
 
       - name: Run CTest Suite
-        run: ctest --test-dir build-macos --output-on-failure
+        run: ctest --test-dir build-macos --output-on-failure --timeout 90
 
       - name: Package macOS Tarball
         run: |
@@ -116,7 +116,7 @@ jobs:
         run: cmake --build build-win --config Release -j4
 
       - name: Run CTest Suite
-        run: ctest --test-dir build-win -C Release --output-on-failure
+        run: ctest --test-dir build-win -C Release --output-on-failure --timeout 90
 
       - name: Ensure NSIS is installed
         run: |
