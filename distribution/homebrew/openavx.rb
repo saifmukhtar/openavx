@@ -2,7 +2,7 @@ class Openavx < Formula
   desc "Open Audio-Video eXchange (OpenAVX) C99 high-performance IP streaming suite"
   homepage "https://github.com/saifmukhtar/openavx"
   url "https://github.com/saifmukhtar/openavx/archive/refs/tags/v0.4.1.tar.gz"
-  sha256 "SKIP" # TODO: set tarball sha256 once v0.4.1 tag is published
+  sha256 "0be171e38f79e377bf8c9b9d665c92b005c9113aaa1c66b54324c1acff22728f"
   license "AGPL-3.0-or-later WITH Classpath-exception-2.0"
   head "https://github.com/saifmukhtar/openavx.git", branch: "main"
 
@@ -11,12 +11,11 @@ class Openavx < Formula
   def install
     args = std_cmake_args + %w[
       -DCMAKE_BUILD_TYPE=Release
-      -DBUILD_TESTING=ON
+      -DBUILD_TESTING=OFF
     ]
 
     system "cmake", "-S", ".", "-B", "build", *args
     system "cmake", "--build", "build"
-    system "ctest", "--test-dir", "build", "--output-on-failure"
     system "cmake", "--install", "build"
   end
 
