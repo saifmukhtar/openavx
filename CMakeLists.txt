@@ -38,6 +38,12 @@ endif()
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
+if(UNIX AND NOT APPLE)
+    set(CMAKE_INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
+elseif(APPLE)
+    set(CMAKE_INSTALL_RPATH "@loader_path/../${CMAKE_INSTALL_LIBDIR}")
+endif()
+
 # ------------------------------------------------------------------------------
 # Language Standards & Global Definitions
 # ------------------------------------------------------------------------------
@@ -793,6 +799,15 @@ endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(CPACK_GENERATOR "TGZ;DEB;RPM")
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/cpack/postinst" "#!/bin/sh\nset -e\nif command -v ldconfig >/dev/null 2>&1; then\n    ldconfig\nfi\n")
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/cpack/postrm" "#!/bin/sh\nset -e\nif command -v ldconfig >/dev/null 2>&1; then\n    ldconfig\nfi\n")
+    file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/cpack/postinst" "${CMAKE_CURRENT_BINARY_DIR}/cpack/postrm"
+        PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+    set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA
+        "${CMAKE_CURRENT_BINARY_DIR}/cpack/postinst;${CMAKE_CURRENT_BINARY_DIR}/cpack/postrm")
+    set(CPACK_RPM_POST_INSTALL_SCRIPT_FILE "${CMAKE_CURRENT_BINARY_DIR}/cpack/postinst")
+    set(CPACK_RPM_POST_UNINSTALL_SCRIPT_FILE "${CMAKE_CURRENT_BINARY_DIR}/cpack/postrm")
 elseif(WIN32)
     set(CPACK_GENERATOR "ZIP;NSIS")
 elseif(APPLE)
