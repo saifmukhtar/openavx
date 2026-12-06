@@ -24,16 +24,14 @@
 #include <vfwmsgs.h>
 
 /* CLSID_OpenAVXCam: {9C86F6B0-80E2-4AE8-B937-2E8B9915D2C1} */
-DEFINE_GUID(CLSID_OpenAVXCam,
-    0x9c86f6b0, 0x80e2, 0x4ae8, 0xb9, 0x37, 0x2e, 0x8b, 0x99, 0x15, 0xd2, 0xc1);
+DEFINE_GUID(CLSID_OpenAVXCam, 0x9c86f6b0, 0x80e2, 0x4ae8, 0xb9, 0x37, 0x2e, 0x8b, 0x99, 0x15, 0xd2, 0xc1);
 
-typedef HRESULT (STDAPICALLTYPE *PFN_DllGetClassObject)(REFCLSID rclsid, REFIID riid, LPVOID *ppv);
-typedef HRESULT (STDAPICALLTYPE *PFN_DllCanUnloadNow)(void);
-typedef HRESULT (STDAPICALLTYPE *PFN_DllRegisterServer)(void);
-typedef HRESULT (STDAPICALLTYPE *PFN_DllUnregisterServer)(void);
+typedef HRESULT(STDAPICALLTYPE *PFN_DllGetClassObject)(REFCLSID rclsid, REFIID riid, LPVOID *ppv);
+typedef HRESULT(STDAPICALLTYPE *PFN_DllCanUnloadNow)(void);
+typedef HRESULT(STDAPICALLTYPE *PFN_DllRegisterServer)(void);
+typedef HRESULT(STDAPICALLTYPE *PFN_DllUnregisterServer)(void);
 
-int main(int argc, char **argv)
-{
+int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
 
@@ -67,7 +65,8 @@ int main(int argc, char **argv)
     PFN_DllUnregisterServer pfnUnregister = (PFN_DllUnregisterServer)GetProcAddress(hDll, "DllUnregisterServer");
 
     if (!pfnGetClassObject || !pfnCanUnloadNow || !pfnRegister || !pfnUnregister) {
-        fprintf(stderr, "[FAIL] One or more required DLL entry points missing (GetClass=%p, CanUnload=%p, Reg=%p, Unreg=%p)\n",
+        fprintf(stderr,
+                "[FAIL] One or more required DLL entry points missing (GetClass=%p, CanUnload=%p, Reg=%p, Unreg=%p)\n",
                 pfnGetClassObject, pfnCanUnloadNow, pfnRegister, pfnUnregister);
         return 1;
     }
@@ -78,7 +77,7 @@ int main(int argc, char **argv)
 
     /* 1. Test DllGetClassObject with CLSID_OpenAVXCam */
     IClassFactory *pFactory = NULL;
-    HRESULT hr = pfnGetClassObject(&CLSID_OpenAVXCam, &IID_IClassFactory, (void**)&pFactory);
+    HRESULT hr = pfnGetClassObject(&CLSID_OpenAVXCam, &IID_IClassFactory, (void **)&pFactory);
     if (FAILED(hr) || !pFactory) {
         fprintf(stderr, "[FAIL] DllGetClassObject failed: 0x%08lx\n", hr);
         return 1;
@@ -87,7 +86,7 @@ int main(int argc, char **argv)
 
     /* 2. Instantiate IBaseFilter via ClassFactory */
     IBaseFilter *pFilter = NULL;
-    hr = IClassFactory_CreateInstance(pFactory, NULL, &IID_IBaseFilter, (void**)&pFilter);
+    hr = IClassFactory_CreateInstance(pFactory, NULL, &IID_IBaseFilter, (void **)&pFilter);
     IClassFactory_Release(pFactory);
     if (FAILED(hr) || !pFilter) {
         fprintf(stderr, "[FAIL] CreateInstance(IBaseFilter) failed: 0x%08lx\n", hr);
@@ -123,8 +122,8 @@ int main(int argc, char **argv)
     hr = IPin_QueryPinInfo(pPin, &pinInfo);
     assert(SUCCEEDED(hr));
     if (pinInfo.pFilter) IBaseFilter_Release(pinInfo.pFilter);
-    wprintf(L"[PASS] Output Pin located: '%ls', Direction=%d (PINDIR_OUTPUT=%d)\n",
-            pinInfo.achName, pinInfo.dir, PINDIR_OUTPUT);
+    wprintf(L"[PASS] Output Pin located: '%ls', Direction=%d (PINDIR_OUTPUT=%d)\n", pinInfo.achName, pinInfo.dir,
+            PINDIR_OUTPUT);
     assert(pinInfo.dir == PINDIR_OUTPUT);
     assert(wcscmp(pinInfo.achName, L"Capture") == 0);
 
@@ -137,14 +136,14 @@ int main(int argc, char **argv)
     fetched = 0;
     hr = IEnumMediaTypes_Next(pEnumMt, 1, &pmt, &fetched);
     assert(SUCCEEDED(hr) && fetched == 1 && pmt);
-    printf("[PASS] Pin Media Type 0 fetched: lSampleSize=%ld, bFixedSizeSamples=%d\n",
-           pmt->lSampleSize, pmt->bFixedSizeSamples);
+    printf("[PASS] Pin Media Type 0 fetched: lSampleSize=%ld, bFixedSizeSamples=%d\n", pmt->lSampleSize,
+           pmt->bFixedSizeSamples);
     assert(IsEqualGUID(&pmt->majortype, &MEDIATYPE_Video));
     assert(IsEqualGUID(&pmt->formattype, &FORMAT_VideoInfo));
     assert(pmt->pbFormat != NULL);
-    VIDEOINFOHEADER *pvi = (VIDEOINFOHEADER*)pmt->pbFormat;
-    printf("[PASS] Formatted resolution: %ldx%ld at %lld avg time per frame\n",
-           pvi->bmiHeader.biWidth, pvi->bmiHeader.biHeight, pvi->AvgTimePerFrame);
+    VIDEOINFOHEADER *pvi = (VIDEOINFOHEADER *)pmt->pbFormat;
+    printf("[PASS] Formatted resolution: %ldx%ld at %lld avg time per frame\n", pvi->bmiHeader.biWidth,
+           pvi->bmiHeader.biHeight, pvi->AvgTimePerFrame);
     assert(pvi->bmiHeader.biWidth == 1920);
     assert(pvi->bmiHeader.biHeight == 1080);
     CoTaskMemFree(pmt->pbFormat);
@@ -153,7 +152,7 @@ int main(int argc, char **argv)
 
     /* 6. Query IAMStreamConfig */
     IAMStreamConfig *pStreamConfig = NULL;
-    hr = IPin_QueryInterface(pPin, &IID_IAMStreamConfig, (void**)&pStreamConfig);
+    hr = IPin_QueryInterface(pPin, &IID_IAMStreamConfig, (void **)&pStreamConfig);
     assert(SUCCEEDED(hr) && pStreamConfig);
     AM_MEDIA_TYPE *cfgMt = NULL;
     hr = IAMStreamConfig_GetFormat(pStreamConfig, &cfgMt);
@@ -166,7 +165,7 @@ int main(int argc, char **argv)
 
     /* 7. Query IKsPropertySet (Pin Category) */
     IKsPropertySet *pKs = NULL;
-    hr = IPin_QueryInterface(pPin, &IID_IKsPropertySet, (void**)&pKs);
+    hr = IPin_QueryInterface(pPin, &IID_IKsPropertySet, (void **)&pKs);
     assert(SUCCEEDED(hr) && pKs);
     DWORD dwTypeSupport = 0;
     hr = IKsPropertySet_QuerySupported(pKs, &AMPROPSETID_Pin, AMPROPERTY_PIN_CATEGORY, &dwTypeSupport);
@@ -175,8 +174,8 @@ int main(int argc, char **argv)
 
     GUID category = {0};
     DWORD cbReturned = 0;
-    hr = IKsPropertySet_Get(pKs, &AMPROPSETID_Pin, AMPROPERTY_PIN_CATEGORY,
-                            NULL, 0, &category, sizeof(category), &cbReturned);
+    hr = IKsPropertySet_Get(pKs, &AMPROPSETID_Pin, AMPROPERTY_PIN_CATEGORY, NULL, 0, &category, sizeof(category),
+                            &cbReturned);
     assert(SUCCEEDED(hr));
     assert(IsEqualGUID(&category, &PIN_CATEGORY_CAPTURE));
     IKsPropertySet_Release(pKs);

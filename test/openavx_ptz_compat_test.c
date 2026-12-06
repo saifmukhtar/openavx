@@ -16,10 +16,7 @@
 #include <unistd.h>
 
 static void sleep_ms(int ms) {
-    struct timespec ts = {
-        .tv_sec = ms / 1000,
-        .tv_nsec = (long)(ms % 1000) * 1000000L
-    };
+    struct timespec ts = {.tv_sec = ms / 1000, .tv_nsec = (long)(ms % 1000) * 1000000L};
     nanosleep(&ts, NULL);
 }
 
@@ -31,23 +28,17 @@ static void test_ptz_and_recording_extensions(void) {
 
     /* Create Sender (representing a PTZ camera) */
     oavx_stream_config_t send_create = {
-        .name = "Studio_PTZ_Camera",
-        .groups = NULL,
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = false
-    };
+        .name = "Studio_PTZ_Camera", .groups = NULL, .direction = OAVX_DIR_TRANSMIT, .clock_sync = false};
     oavx_stream_t *p_send = oavx_stream_open(ctx, &send_create);
     assert(p_send != NULL);
 
     /* Create Receiver connected to sender */
-    oavx_stream_config_t recv_create = {
-        .name = "PTZ_Controller_Recv",
-        .endpoint = "127.0.0.1:7960",
-        .direction = OAVX_DIR_RECEIVE,
-        .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .clock_sync = false
-    };
+    oavx_stream_config_t recv_create = {.name = "PTZ_Controller_Recv",
+                                        .endpoint = "127.0.0.1:7960",
+                                        .direction = OAVX_DIR_RECEIVE,
+                                        .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
+                                        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                        .clock_sync = false};
     oavx_stream_t *p_recv = oavx_stream_open(ctx, &recv_create);
     assert(p_recv != NULL);
 
@@ -59,18 +50,13 @@ static void test_ptz_and_recording_extensions(void) {
     assert(oavx_stream_get_connection_count(p_send, 0) > 0);
 
     /* Check Web Control URL */
-    const char* web_url = oavx_stream_get_web_control(p_recv);
+    const char *web_url = oavx_stream_get_web_control(p_recv);
     assert(web_url != NULL);
     assert(strstr(web_url, "http://127.0.0.1") != NULL);
     printf("  [+] Web Control URL: %s\n", web_url);
 
     /* 1.1 Test PTZ Movement Commands */
-    oavx_ptz_state_t ptz = {
-        .pan = 0.35f,
-        .tilt = -0.20f,
-        .zoom = 0.75f,
-        .focus = 0.82f
-    };
+    oavx_ptz_state_t ptz = {.pan = 0.35f, .tilt = -0.20f, .zoom = 0.75f, .focus = 0.82f};
     assert(oavx_stream_set_ptz(p_recv, &ptz));
     printf("  [+] PTZ Pan/Tilt and Zoom commands transmitted successfully\n");
 
@@ -80,7 +66,7 @@ static void test_ptz_and_recording_extensions(void) {
     assert(!is_rec);
 
     assert(oavx_stream_record_trigger(p_recv, "start", "take_01_scene_04.mov"));
-    const char* active_file = NULL;
+    const char *active_file = NULL;
     assert(oavx_stream_record_status(p_recv, &is_rec, &active_file, NULL));
     assert(is_rec);
     assert(active_file != NULL);

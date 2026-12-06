@@ -19,7 +19,7 @@
 static void test_json_parser_rfc_standards(void) {
     printf("[*] 1. Testing Modern RFC OpenAVX JSON Schema (v1.0)...\n");
 
-    const char* rfc_json =
+    const char *rfc_json =
         "{\n"
         "  \"$schema\": \"https://raw.githubusercontent.com/saifmukhtar/openavx/main/schema/v1.0.json\",\n"
         "  \"version\": \"1.0\",\n"
@@ -55,17 +55,16 @@ static void test_json_parser_rfc_standards(void) {
 static void test_json_parser_arrays(void) {
     printf("[*] 2. Testing Array-Style JSON Configurations...\n");
 
-    const char* array_json =
-        "{\n"
-        "  \"discovery\": {\n"
-        "    \"servers\": [\"192.168.1.50\", \"10.20.30.40:7959\"],\n"
-        "    \"static_peers\": [\"172.16.0.10\", \"172.16.0.11\"]\n"
-        "  },\n"
-        "  \"channels\": {\n"
-        "    \"publish\": [\"StudioB\", \"Live\"],\n"
-        "    \"subscribe\": [\"StudioB\", \"ControlRoom\", \"Engineering\"]\n"
-        "  }\n"
-        "}";
+    const char *array_json = "{\n"
+                             "  \"discovery\": {\n"
+                             "    \"servers\": [\"192.168.1.50\", \"10.20.30.40:7959\"],\n"
+                             "    \"static_peers\": [\"172.16.0.10\", \"172.16.0.11\"]\n"
+                             "  },\n"
+                             "  \"channels\": {\n"
+                             "    \"publish\": [\"StudioB\", \"Live\"],\n"
+                             "    \"subscribe\": [\"StudioB\", \"ControlRoom\", \"Engineering\"]\n"
+                             "  }\n"
+                             "}";
 
     avx_config_t cfg;
     bool ok = avx_config_parse_json(array_json, &cfg);
@@ -115,27 +114,26 @@ static void test_config_resolution_and_precedence(void) {
 #else
     char tmp_dir[] = "/tmp/openavx_cfg_test_XXXXXX";
 #endif
-    char* dname = mkdtemp(tmp_dir);
+    char *dname = mkdtemp(tmp_dir);
     assert(dname != NULL);
 
     char cfg_file[512];
     snprintf(cfg_file, sizeof(cfg_file), "%s/openavx.json", dname);
 
-    FILE* f = fopen(cfg_file, "w");
+    FILE *f = fopen(cfg_file, "w");
     assert(f != NULL);
-    fprintf(f,
-        "{\n"
-        "  \"$schema\": \"https://raw.githubusercontent.com/saifmukhtar/openavx/main/schema/v1.0.json\",\n"
-        "  \"version\": \"1.0\",\n"
-        "  \"discovery\": {\n"
-        "    \"servers\": \"127.0.0.1:7959\",\n"
-        "    \"static_peers\": \"10.99.88.77\"\n"
-        "  },\n"
-        "  \"channels\": {\n"
-        "    \"publish\": \"JsonSendGroup\",\n"
-        "    \"subscribe\": \"JsonRecvGroup\"\n"
-        "  }\n"
-        "}\n");
+    fprintf(f, "{\n"
+               "  \"$schema\": \"https://raw.githubusercontent.com/saifmukhtar/openavx/main/schema/v1.0.json\",\n"
+               "  \"version\": \"1.0\",\n"
+               "  \"discovery\": {\n"
+               "    \"servers\": \"127.0.0.1:7959\",\n"
+               "    \"static_peers\": \"10.99.88.77\"\n"
+               "  },\n"
+               "  \"channels\": {\n"
+               "    \"publish\": \"JsonSendGroup\",\n"
+               "    \"subscribe\": \"JsonRecvGroup\"\n"
+               "  }\n"
+               "}\n");
     fclose(f);
 
     /* Set OPENAVX_CONFIG_DIR to our test directory */
@@ -148,7 +146,7 @@ static void test_config_resolution_and_precedence(void) {
     oavx_context_t *ctx = oavx_context_create();
     assert(ctx != NULL);
 
-    const avx_config_t* cfg = avx_config_get();
+    const avx_config_t *cfg = avx_config_get();
     assert(cfg != NULL);
     assert(cfg->loaded == true);
     assert(strcmp(cfg->channels_publish, "JsonSendGroup") == 0);
@@ -159,11 +157,7 @@ static void test_config_resolution_and_precedence(void) {
 
     /* Test Case A: Sender default group from JSON */
     oavx_stream_config_t send_settings_default = {
-        .name = "Test Sender A",
-        .groups = NULL,
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = true
-    };
+        .name = "Test Sender A", .groups = NULL, .direction = OAVX_DIR_TRANSMIT, .clock_sync = true};
     oavx_stream_t *p_send_a = oavx_stream_open(ctx, &send_settings_default);
     assert(p_send_a != NULL);
     const oavx_endpoint_t *ep_a = oavx_stream_get_endpoint(p_send_a);
@@ -174,11 +168,7 @@ static void test_config_resolution_and_precedence(void) {
 
     /* Test Case B: Sender explicit API group overrides JSON */
     oavx_stream_config_t send_settings_explicit = {
-        .name = "Test Sender B",
-        .groups = "ExplicitApiGroup",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = true
-    };
+        .name = "Test Sender B", .groups = "ExplicitApiGroup", .direction = OAVX_DIR_TRANSMIT, .clock_sync = true};
     oavx_stream_t *p_send_b = oavx_stream_open(ctx, &send_settings_explicit);
     assert(p_send_b != NULL);
     const oavx_endpoint_t *ep_b = oavx_stream_get_endpoint(p_send_b);
@@ -215,7 +205,7 @@ static void test_config_resolution_and_precedence(void) {
 static void test_json_schema_v1_layout(void) {
     printf("[*] 5. Testing Full schema/v1.0.json Layout (network/sources/transports)...\n");
 
-    const char* schema_json =
+    const char *schema_json =
         "{\n"
         "  \"$schema\": \"https://raw.githubusercontent.com/saifmukhtar/openavx/main/schema/v1.0.json\",\n"
         "  \"version\": \"1.0\",\n"

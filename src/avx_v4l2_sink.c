@@ -17,33 +17,32 @@
 #include "avx_color.h"
 
 #if defined(AVX_OS_LINUX)
-    #include <fcntl.h>
-    #include <unistd.h>
-    #include <errno.h>
-    #include <sys/ioctl.h>
-    #include <linux/videodev2.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <errno.h>
+#include <sys/ioctl.h>
+#include <linux/videodev2.h>
 #endif
 
 #if defined(AVX_OS_LINUX)
 
 struct avx_v4l2_sink_t {
-    int         fd;
-    char        device_path[128];
-    uint32_t    width;
-    uint32_t    height;
-    uint32_t    pixelformat;
-    size_t      frame_bytes;
-    uint8_t    *conv_buf;
-    size_t      conv_buf_cap;
+    int fd;
+    char device_path[128];
+    uint32_t width;
+    uint32_t height;
+    uint32_t pixelformat;
+    size_t frame_bytes;
+    uint8_t *conv_buf;
+    size_t conv_buf_cap;
     avx_mutex_t lock;
 };
 
 /* Performs 32-bit word byte swap converting broadcast UYVY (U Y0 V Y1) to native V4L2 YUYV (Y0 U Y1 V). */
-static void uyvy_to_yuyv_convert(const uint8_t *src, uint8_t *dst, size_t pixel_count)
-{
+static void uyvy_to_yuyv_convert(const uint8_t *src, uint8_t *dst, size_t pixel_count) {
     size_t word_count = pixel_count / 2;
-    const uint32_t *src32 = (const uint32_t*)src;
-    uint32_t *dst32 = (uint32_t*)dst;
+    const uint32_t *src32 = (const uint32_t *)src;
+    uint32_t *dst32 = (uint32_t *)dst;
 
     /* Process in 64-bit unrolled chunks */
     size_t i = 0;
@@ -65,12 +64,9 @@ static void uyvy_to_yuyv_convert(const uint8_t *src, uint8_t *dst, size_t pixel_
 }
 
 /* Convert I420 (planar Y, U, V) directly to packed YUYV (Y0 U Y1 V) */
-static void i420_to_yuyv_convert(const uint8_t *y_src, size_t y_stride,
-                                 const uint8_t *u_src, size_t u_stride,
-                                 const uint8_t *v_src, size_t v_stride,
-                                 uint8_t *dst, size_t dst_stride,
-                                 int width, int height)
-{
+static void i420_to_yuyv_convert(const uint8_t *y_src, size_t y_stride, const uint8_t *u_src, size_t u_stride,
+                                 const uint8_t *v_src, size_t v_stride, uint8_t *dst, size_t dst_stride, int width,
+                                 int height) {
     if (!y_src || !u_src || !v_src || !dst || width <= 0 || height <= 0) return;
     if (y_stride == 0) y_stride = (size_t)width;
     if (u_stride == 0) u_stride = (size_t)(width + 1) / 2;
@@ -114,11 +110,8 @@ static void i420_to_yuyv_convert(const uint8_t *y_src, size_t y_stride,
 }
 
 /* Convert NV12 (semi-planar Y, UV) directly to packed YUYV (Y0 U Y1 V) */
-static void nv12_to_yuyv_convert(const uint8_t *y_src, size_t y_stride,
-                                 const uint8_t *uv_src, size_t uv_stride,
-                                 uint8_t *dst, size_t dst_stride,
-                                 int width, int height)
-{
+static void nv12_to_yuyv_convert(const uint8_t *y_src, size_t y_stride, const uint8_t *uv_src, size_t uv_stride,
+                                 uint8_t *dst, size_t dst_stride, int width, int height) {
     if (!y_src || !uv_src || !dst || width <= 0 || height <= 0) return;
     if (y_stride == 0) y_stride = (size_t)width;
     if (uv_stride == 0) uv_stride = (size_t)width;
@@ -160,8 +153,7 @@ static void nv12_to_yuyv_convert(const uint8_t *y_src, size_t y_stride,
 }
 
 /* Probes /dev/video* device nodes via VIDIOC_QUERYCAP to locate active v4l2loopback instances. */
-bool avx_v4l2_sink_probe_loopback(char *out_path, size_t out_path_len)
-{
+bool avx_v4l2_sink_probe_loopback(char *out_path, size_t out_path_len) {
     if (!out_path || out_path_len == 0) return false;
 
     char path[64];
@@ -184,14 +176,11 @@ bool avx_v4l2_sink_probe_loopback(char *out_path, size_t out_path_len)
 
         /* Check if device supports video output (writing frames into it) */
         if (caps & V4L2_CAP_VIDEO_OUTPUT) {
-            const char *driver = (const char*)cap.driver;
-            const char *card = (const char*)cap.card;
+            const char *driver = (const char *)cap.driver;
+            const char *card = (const char *)cap.card;
 
-            if (strcasestr(driver, "loopback") ||
-                strcasestr(card, "loopback") ||
-                strcasestr(card, "OpenAVX") ||
-                strcasestr(card, "Virtual") ||
-                strcasestr(card, "Dummy")) {
+            if (strcasestr(driver, "loopback") || strcasestr(card, "loopback") || strcasestr(card, "OpenAVX") ||
+                strcasestr(card, "Virtual") || strcasestr(card, "Dummy")) {
                 snprintf(out_path, out_path_len, "%s", path);
                 return true;
             }
@@ -202,8 +191,7 @@ bool avx_v4l2_sink_probe_loopback(char *out_path, size_t out_path_len)
 }
 
 /* Sets output resolution, pixel format, and field order on V4L2 loopback sink via VIDIOC_S_FMT. */
-int avx_v4l2_sink_set_format(avx_v4l2_sink_t *sink, uint32_t width, uint32_t height, uint32_t pixelformat)
-{
+int avx_v4l2_sink_set_format(avx_v4l2_sink_t *sink, uint32_t width, uint32_t height, uint32_t pixelformat) {
     if (!sink || sink->fd < 0) return -1;
     if (width == 0 || height == 0) return -1;
 
@@ -244,7 +232,7 @@ int avx_v4l2_sink_set_format(avx_v4l2_sink_t *sink, uint32_t width, uint32_t hei
     /* Ensure conversion buffer is appropriately sized */
     size_t need_cap = sink->frame_bytes > (width * height * 4) ? sink->frame_bytes : (width * height * 4);
     if (sink->conv_buf_cap < need_cap) {
-        uint8_t *nb = (uint8_t*)realloc(sink->conv_buf, need_cap);
+        uint8_t *nb = (uint8_t *)realloc(sink->conv_buf, need_cap);
         if (!nb) return -1;
         sink->conv_buf = nb;
         sink->conv_buf_cap = need_cap;
@@ -253,8 +241,7 @@ int avx_v4l2_sink_set_format(avx_v4l2_sink_t *sink, uint32_t width, uint32_t hei
     return 0;
 }
 
-avx_v4l2_sink_t* avx_v4l2_sink_create(const avx_v4l2_sink_config_t *cfg)
-{
+avx_v4l2_sink_t *avx_v4l2_sink_create(const avx_v4l2_sink_config_t *cfg) {
     char dev_path[128];
     memset(dev_path, 0, sizeof(dev_path));
 
@@ -287,7 +274,7 @@ avx_v4l2_sink_t* avx_v4l2_sink_create(const avx_v4l2_sink_config_t *cfg)
         return NULL; /* Not an output-capable V4L2 device */
     }
 
-    avx_v4l2_sink_t *sink = (avx_v4l2_sink_t*)calloc(1, sizeof(avx_v4l2_sink_t));
+    avx_v4l2_sink_t *sink = (avx_v4l2_sink_t *)calloc(1, sizeof(avx_v4l2_sink_t));
     if (!sink) {
         close(fd);
         return NULL;
@@ -319,8 +306,7 @@ avx_v4l2_sink_t* avx_v4l2_sink_create(const avx_v4l2_sink_config_t *cfg)
     return sink;
 }
 
-int avx_v4l2_sink_write_raw(avx_v4l2_sink_t *sink, const void *data, size_t size)
-{
+int avx_v4l2_sink_write_raw(avx_v4l2_sink_t *sink, const void *data, size_t size) {
     if (!sink || sink->fd < 0 || !data || size == 0) return -1;
 
     avx_mutex_lock(&sink->lock);
@@ -334,8 +320,7 @@ int avx_v4l2_sink_write_raw(avx_v4l2_sink_t *sink, const void *data, size_t size
 }
 
 /* Converts video frame (UYVY/RGBA/NV12/I420) to loopback device format and writes raw buffer. */
-int avx_v4l2_sink_write_frame(avx_v4l2_sink_t *sink, const oavx_video_frame_t *frame)
-{
+int avx_v4l2_sink_write_frame(avx_v4l2_sink_t *sink, const oavx_video_frame_t *frame) {
     if (!sink || !frame || !frame->planes[0]) return -1;
 
     avx_mutex_lock(&sink->lock);
@@ -367,13 +352,9 @@ int avx_v4l2_sink_write_frame(avx_v4l2_sink_t *sink, const oavx_video_frame_t *f
             size_t pixels = (size_t)frame->width * frame->height;
             size_t yuyv_bytes = pixels * 2;
             if (sink->conv_buf_cap >= yuyv_bytes) {
-                i420_to_yuyv_convert(
-                    frame->planes[0], frame->strides[0],
-                    frame->planes[1], frame->strides[1],
-                    frame->planes[2], frame->strides[2],
-                    sink->conv_buf, (size_t)frame->width * 2,
-                    (int)frame->width, (int)frame->height
-                );
+                i420_to_yuyv_convert(frame->planes[0], frame->strides[0], frame->planes[1], frame->strides[1],
+                                     frame->planes[2], frame->strides[2], sink->conv_buf, (size_t)frame->width * 2,
+                                     (int)frame->width, (int)frame->height);
                 send_data = sink->conv_buf;
                 send_size = yuyv_bytes;
             }
@@ -382,13 +363,9 @@ int avx_v4l2_sink_write_frame(avx_v4l2_sink_t *sink, const oavx_video_frame_t *f
             size_t pixels = (size_t)frame->width * frame->height;
             size_t yuyv_bytes = pixels * 2;
             if (sink->conv_buf_cap >= yuyv_bytes) {
-                i420_to_yuyv_convert(
-                    frame->planes[0], frame->strides[0],
-                    frame->planes[2], frame->strides[2],
-                    frame->planes[1], frame->strides[1],
-                    sink->conv_buf, (size_t)frame->width * 2,
-                    (int)frame->width, (int)frame->height
-                );
+                i420_to_yuyv_convert(frame->planes[0], frame->strides[0], frame->planes[2], frame->strides[2],
+                                     frame->planes[1], frame->strides[1], sink->conv_buf, (size_t)frame->width * 2,
+                                     (int)frame->width, (int)frame->height);
                 send_data = sink->conv_buf;
                 send_size = yuyv_bytes;
             }
@@ -397,12 +374,8 @@ int avx_v4l2_sink_write_frame(avx_v4l2_sink_t *sink, const oavx_video_frame_t *f
             size_t pixels = (size_t)frame->width * frame->height;
             size_t yuyv_bytes = pixels * 2;
             if (sink->conv_buf_cap >= yuyv_bytes) {
-                nv12_to_yuyv_convert(
-                    frame->planes[0], frame->strides[0],
-                    frame->planes[1], frame->strides[1],
-                    sink->conv_buf, (size_t)frame->width * 2,
-                    (int)frame->width, (int)frame->height
-                );
+                nv12_to_yuyv_convert(frame->planes[0], frame->strides[0], frame->planes[1], frame->strides[1],
+                                     sink->conv_buf, (size_t)frame->width * 2, (int)frame->width, (int)frame->height);
                 send_data = sink->conv_buf;
                 send_size = yuyv_bytes;
             }
@@ -438,13 +411,9 @@ int avx_v4l2_sink_write_frame(avx_v4l2_sink_t *sink, const oavx_video_frame_t *f
             /* Convert Planar I420 -> Packed UYVY */
             size_t uyvy_bytes = (size_t)frame->width * frame->height * 2;
             if (sink->conv_buf_cap >= uyvy_bytes) {
-                avx_color_i420_to_uyvy(
-                    frame->planes[0], frame->strides[0],
-                    frame->planes[1], frame->strides[1],
-                    frame->planes[2], frame->strides[2],
-                    sink->conv_buf, (size_t)frame->width * 2,
-                    (int)frame->width, (int)frame->height
-                );
+                avx_color_i420_to_uyvy(frame->planes[0], frame->strides[0], frame->planes[1], frame->strides[1],
+                                       frame->planes[2], frame->strides[2], sink->conv_buf, (size_t)frame->width * 2,
+                                       (int)frame->width, (int)frame->height);
                 send_data = sink->conv_buf;
                 send_size = uyvy_bytes;
             }
@@ -452,13 +421,9 @@ int avx_v4l2_sink_write_frame(avx_v4l2_sink_t *sink, const oavx_video_frame_t *f
             /* Convert Planar YV12 -> Packed UYVY */
             size_t uyvy_bytes = (size_t)frame->width * frame->height * 2;
             if (sink->conv_buf_cap >= uyvy_bytes) {
-                avx_color_i420_to_uyvy(
-                    frame->planes[0], frame->strides[0],
-                    frame->planes[2], frame->strides[2],
-                    frame->planes[1], frame->strides[1],
-                    sink->conv_buf, (size_t)frame->width * 2,
-                    (int)frame->width, (int)frame->height
-                );
+                avx_color_i420_to_uyvy(frame->planes[0], frame->strides[0], frame->planes[2], frame->strides[2],
+                                       frame->planes[1], frame->strides[1], sink->conv_buf, (size_t)frame->width * 2,
+                                       (int)frame->width, (int)frame->height);
                 send_data = sink->conv_buf;
                 send_size = uyvy_bytes;
             }
@@ -466,12 +431,8 @@ int avx_v4l2_sink_write_frame(avx_v4l2_sink_t *sink, const oavx_video_frame_t *f
             /* Convert Semi-planar NV12 -> Packed UYVY */
             size_t uyvy_bytes = (size_t)frame->width * frame->height * 2;
             if (sink->conv_buf_cap >= uyvy_bytes) {
-                avx_color_nv12_to_uyvy(
-                    frame->planes[0], frame->strides[0],
-                    frame->planes[1], frame->strides[1],
-                    sink->conv_buf, (size_t)frame->width * 2,
-                    (int)frame->width, (int)frame->height
-                );
+                avx_color_nv12_to_uyvy(frame->planes[0], frame->strides[0], frame->planes[1], frame->strides[1],
+                                       sink->conv_buf, (size_t)frame->width * 2, (int)frame->width, (int)frame->height);
                 send_data = sink->conv_buf;
                 send_size = uyvy_bytes;
             }
@@ -498,13 +459,11 @@ int avx_v4l2_sink_write_frame(avx_v4l2_sink_t *sink, const oavx_video_frame_t *f
     return (written >= 0) ? 0 : -1;
 }
 
-const char* avx_v4l2_sink_get_device_path(const avx_v4l2_sink_t *sink)
-{
+const char *avx_v4l2_sink_get_device_path(const avx_v4l2_sink_t *sink) {
     return sink ? sink->device_path : "";
 }
 
-void avx_v4l2_sink_destroy(avx_v4l2_sink_t *sink)
-{
+void avx_v4l2_sink_destroy(avx_v4l2_sink_t *sink) {
     if (!sink) return;
     avx_mutex_lock(&sink->lock);
     if (sink->fd >= 0) {
@@ -525,46 +484,46 @@ void avx_v4l2_sink_destroy(avx_v4l2_sink_t *sink)
 
 /* Portable non-Linux fallback stubs */
 /* Probes /dev/video* device nodes via VIDIOC_QUERYCAP to locate active v4l2loopback instances. */
-bool avx_v4l2_sink_probe_loopback(char *out_path, size_t out_path_len)
-{
-    (void)out_path; (void)out_path_len;
+bool avx_v4l2_sink_probe_loopback(char *out_path, size_t out_path_len) {
+    (void)out_path;
+    (void)out_path_len;
     return false;
 }
 
-avx_v4l2_sink_t* avx_v4l2_sink_create(const avx_v4l2_sink_config_t *cfg)
-{
+avx_v4l2_sink_t *avx_v4l2_sink_create(const avx_v4l2_sink_config_t *cfg) {
     (void)cfg;
     return NULL;
 }
 
 /* Sets output resolution, pixel format, and field order on V4L2 loopback sink via VIDIOC_S_FMT. */
-int avx_v4l2_sink_set_format(avx_v4l2_sink_t *sink, uint32_t width, uint32_t height, uint32_t pixelformat)
-{
-    (void)sink; (void)width; (void)height; (void)pixelformat;
+int avx_v4l2_sink_set_format(avx_v4l2_sink_t *sink, uint32_t width, uint32_t height, uint32_t pixelformat) {
+    (void)sink;
+    (void)width;
+    (void)height;
+    (void)pixelformat;
     return -1;
 }
 
-int avx_v4l2_sink_write_raw(avx_v4l2_sink_t *sink, const void *data, size_t size)
-{
-    (void)sink; (void)data; (void)size;
+int avx_v4l2_sink_write_raw(avx_v4l2_sink_t *sink, const void *data, size_t size) {
+    (void)sink;
+    (void)data;
+    (void)size;
     return -1;
 }
 
 /* Converts video frame (UYVY/RGBA/NV12/I420) to loopback device format and writes raw buffer. */
-int avx_v4l2_sink_write_frame(avx_v4l2_sink_t *sink, const oavx_video_frame_t *frame)
-{
-    (void)sink; (void)frame;
+int avx_v4l2_sink_write_frame(avx_v4l2_sink_t *sink, const oavx_video_frame_t *frame) {
+    (void)sink;
+    (void)frame;
     return -1;
 }
 
-const char* avx_v4l2_sink_get_device_path(const avx_v4l2_sink_t *sink)
-{
+const char *avx_v4l2_sink_get_device_path(const avx_v4l2_sink_t *sink) {
     (void)sink;
     return "";
 }
 
-void avx_v4l2_sink_destroy(avx_v4l2_sink_t *sink)
-{
+void avx_v4l2_sink_destroy(avx_v4l2_sink_t *sink) {
     (void)sink;
 }
 

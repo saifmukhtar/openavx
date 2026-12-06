@@ -24,33 +24,31 @@
 #define TEST_PORT 7960
 
 typedef struct {
-    oavx_stream_t* p_send;
+    oavx_stream_t *p_send;
     volatile bool running;
-    uint8_t* p216_data;
-    const char* hdr_metadata;
+    uint8_t *p216_data;
+    const char *hdr_metadata;
 } sender_thread_arg_t;
 
-static void* sender_thread_func(void* arg) {
-    sender_thread_arg_t* s = (sender_thread_arg_t*)arg;
+static void *sender_thread_func(void *arg) {
+    sender_thread_arg_t *s = (sender_thread_arg_t *)arg;
 
-    oavx_video_frame_t frame = {
-        .width = TEST_WIDTH,
-        .height = TEST_HEIGHT,
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_P216,
-        .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .planes = { s->p216_data, NULL, NULL, NULL },
-        .strides = { (size_t)TEST_WIDTH * 2, 0, 0, 0 },
-        .framerate = { 60000, 1000 },
-        .aspect_ratio = { (uint32_t)TEST_WIDTH, (uint32_t)TEST_HEIGHT },
-        .pts_ns = 55667788,
-        .dts_ns = 0,
-        .metadata = s->hdr_metadata,
-        .metadata_len = s->hdr_metadata ? strlen(s->hdr_metadata) : 0,
-        .user_ctx = NULL
-    };
+    oavx_video_frame_t frame = {.width = TEST_WIDTH,
+                                .height = TEST_HEIGHT,
+                                .fourcc = OAVX_FOURCC_VIDEO_TYPE_P216,
+                                .scan_type = OAVX_SCAN_PROGRESSIVE,
+                                .planes = {s->p216_data, NULL, NULL, NULL},
+                                .strides = {(size_t)TEST_WIDTH * 2, 0, 0, 0},
+                                .framerate = {60000, 1000},
+                                .aspect_ratio = {(uint32_t)TEST_WIDTH, (uint32_t)TEST_HEIGHT},
+                                .pts_ns = 55667788,
+                                .dts_ns = 0,
+                                .metadata = s->hdr_metadata,
+                                .metadata_len = s->hdr_metadata ? strlen(s->hdr_metadata) : 0,
+                                .user_ctx = NULL};
 
     while (s->running) {
-        struct timespec ts = { 0, 15000000L }; /* ~60 fps */
+        struct timespec ts = {0, 15000000L}; /* ~60 fps */
         nanosleep(&ts, NULL);
         oavx_stream_send_video(s->p_send, &frame);
     }
@@ -67,7 +65,7 @@ int main(void) {
     /* 1. Test Dynamic Loading: dlopen("build/libopenavx.so.1")               */
     /* --------------------------------------------------------------------- */
     printf("[*] 1. Testing dynamic dlopen of libopenavx.so.1 and symbol resolution...\n");
-    void* handle = dlopen("build/libopenavx.so.1", RTLD_NOW);
+    void *handle = dlopen("build/libopenavx.so.1", RTLD_NOW);
     if (!handle) handle = dlopen("./build/libopenavx.so.1", RTLD_NOW);
     if (!handle) handle = dlopen("libopenavx.so.1", RTLD_NOW);
     if (!handle) handle = dlopen("./libopenavx.so.1", RTLD_NOW);
@@ -77,7 +75,7 @@ int main(void) {
     if (!handle) handle = dlopen("libopenavx.so", RTLD_NOW);
 
     if (handle) {
-        typedef const char* (*version_fn)(void);
+        typedef const char *(*version_fn)(void);
         version_fn get_ver = (version_fn)dlsym(handle, "oavx_version");
         assert(get_ver != NULL);
         printf("  [+] Dynamic load succeeded: Version '%s'\n", get_ver());
@@ -92,13 +90,11 @@ int main(void) {
     printf("[*] 2. Testing HDR Metadata XML Formatting & Parsing...\n");
 
     /* Test A: HLG over BT.2020 */
-    avx_color_info_t hlg_info = {
-        .transfer = AVX_COLOR_TRANSFER_BT2100_HLG,
-        .matrix = AVX_COLOR_MATRIX_BT2020,
-        .primaries = AVX_COLOR_PRIMARIES_BT2020,
-        .max_cll = 0,
-        .max_fall = 0
-    };
+    avx_color_info_t hlg_info = {.transfer = AVX_COLOR_TRANSFER_BT2100_HLG,
+                                 .matrix = AVX_COLOR_MATRIX_BT2020,
+                                 .primaries = AVX_COLOR_PRIMARIES_BT2020,
+                                 .max_cll = 0,
+                                 .max_fall = 0};
     char xml_buf[256];
     bool fmt_ok = avx_hdr_format_color_info(&hlg_info, xml_buf, sizeof(xml_buf));
     assert(fmt_ok);
@@ -116,13 +112,11 @@ int main(void) {
     assert(avx_hdr_is_hdr(&parsed_hlg));
 
     /* Test B: PQ with mastering display metadata (MaxCLL 1000 nits, MaxFALL 400 nits) */
-    avx_color_info_t pq_info = {
-        .transfer = AVX_COLOR_TRANSFER_BT2100_PQ,
-        .matrix = AVX_COLOR_MATRIX_BT2020,
-        .primaries = AVX_COLOR_PRIMARIES_BT2020,
-        .max_cll = 1000,
-        .max_fall = 400
-    };
+    avx_color_info_t pq_info = {.transfer = AVX_COLOR_TRANSFER_BT2100_PQ,
+                                .matrix = AVX_COLOR_MATRIX_BT2020,
+                                .primaries = AVX_COLOR_PRIMARIES_BT2020,
+                                .max_cll = 1000,
+                                .max_fall = 400};
     fmt_ok = avx_hdr_format_color_info(&pq_info, xml_buf, sizeof(xml_buf));
     assert(fmt_ok);
     printf("  [+] Formatted PQ XML:  '%s'\n", xml_buf);
@@ -160,10 +154,10 @@ int main(void) {
     size_t p216_size = (size_t)TEST_WIDTH * TEST_HEIGHT * 4;
     size_t rgba_size = (size_t)TEST_WIDTH * TEST_HEIGHT * 4;
 
-    uint8_t* orig_uyvy = (uint8_t*)malloc(uyvy_size);
-    uint8_t* p216_buf  = (uint8_t*)malloc(p216_size);
-    uint8_t* back_uyvy = (uint8_t*)malloc(uyvy_size);
-    uint8_t* rgba_buf  = (uint8_t*)malloc(rgba_size);
+    uint8_t *orig_uyvy = (uint8_t *)malloc(uyvy_size);
+    uint8_t *p216_buf = (uint8_t *)malloc(p216_size);
+    uint8_t *back_uyvy = (uint8_t *)malloc(uyvy_size);
+    uint8_t *rgba_buf = (uint8_t *)malloc(rgba_size);
     assert(orig_uyvy && p216_buf && back_uyvy && rgba_buf);
 
     /* Fill original UYVY gradient */
@@ -175,8 +169,8 @@ int main(void) {
     avx_color_uyvy_to_p216(orig_uyvy, p216_buf, TEST_WIDTH, TEST_HEIGHT);
 
     /* Verify P216 structure */
-    const uint16_t* py = (const uint16_t*)p216_buf;
-    const uint16_t* puv = (const uint16_t*)(p216_buf + (size_t)TEST_WIDTH * TEST_HEIGHT * 2);
+    const uint16_t *py = (const uint16_t *)p216_buf;
+    const uint16_t *puv = (const uint16_t *)(p216_buf + (size_t)TEST_WIDTH * TEST_HEIGHT * 2);
     /* In orig_uyvy: byte 0 = U, byte 1 = Y0, byte 2 = V, byte 3 = Y1 */
     uint16_t expected_y0 = (uint16_t)((orig_uyvy[1] << 8) | orig_uyvy[1]);
     uint16_t expected_u0 = (uint16_t)((orig_uyvy[0] << 8) | orig_uyvy[0]);
@@ -207,20 +201,11 @@ int main(void) {
     assert(ctx != NULL);
 
     oavx_stream_config_t send_create = {
-        .name = "OPENAVX_HDR_SOURCE",
-        .groups = "public",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = true
-    };
+        .name = "OPENAVX_HDR_SOURCE", .groups = "public", .direction = OAVX_DIR_TRANSMIT, .clock_sync = true};
     oavx_stream_t *p_send = oavx_stream_open(ctx, &send_create);
     assert(p_send != NULL);
 
-    sender_thread_arg_t s_arg = {
-        .p_send = p_send,
-        .running = true,
-        .p216_data = p216_buf,
-        .hdr_metadata = xml_buf
-    };
+    sender_thread_arg_t s_arg = {.p_send = p_send, .running = true, .p216_data = p216_buf, .hdr_metadata = xml_buf};
     avx_thread_t s_thread;
     avx_thread_create(&s_thread, sender_thread_func, &s_arg);
 
@@ -228,14 +213,12 @@ int main(void) {
 
     /* Mode A: Native P216 ingestion (compressed_v1 / raw) */
     printf("  [*] Connecting Receiver in Native 16-bit P216 Mode...\n");
-    oavx_stream_config_t recv_create = {
-        .name = "P216_Client_Native",
-        .endpoint = "127.0.0.1:7960",
-        .direction = OAVX_DIR_RECEIVE,
-        .color_format = OAVX_COLOR_FORMAT_COMPRESSED_V1,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .clock_sync = false
-    };
+    oavx_stream_config_t recv_create = {.name = "P216_Client_Native",
+                                        .endpoint = "127.0.0.1:7960",
+                                        .direction = OAVX_DIR_RECEIVE,
+                                        .color_format = OAVX_COLOR_FORMAT_COMPRESSED_V1,
+                                        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                        .clock_sync = false};
     oavx_stream_t *p_recv = oavx_stream_open(ctx, &recv_create);
     assert(p_recv != NULL);
 

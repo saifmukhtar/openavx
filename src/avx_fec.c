@@ -29,9 +29,9 @@ void avx_fec_xor_block(uint8_t *dst, const uint8_t *src, size_t len) {
 
 #if defined(__AVX2__)
     for (; i + 32 <= len; i += 32) {
-        __m256i vd = _mm256_loadu_si256((const __m256i*)(dst + i));
-        __m256i vs = _mm256_loadu_si256((const __m256i*)(src + i));
-        _mm256_storeu_si256((__m256i*)(dst + i), _mm256_xor_si256(vd, vs));
+        __m256i vd = _mm256_loadu_si256((const __m256i *)(dst + i));
+        __m256i vs = _mm256_loadu_si256((const __m256i *)(src + i));
+        _mm256_storeu_si256((__m256i *)(dst + i), _mm256_xor_si256(vd, vs));
     }
 #elif defined(__ARM_NEON) || defined(__ARM_NEON__)
     for (; i + 16 <= len; i += 16) {
@@ -60,15 +60,9 @@ void avx_fec_xor_block(uint8_t *dst, const uint8_t *src, size_t len) {
  * Generates SMPTE ST 2022-1 2D XOR FEC parity matrices. Column parity protects against
  * long burst packet losses; optional row parity protects against dispersed losses.
  */
-int avx_fec_generate_block(
-    const avx_fec_slice_t *media_slices,
-    uint16_t block_frags,
-    uint16_t matrix_d,
-    uint16_t matrix_l,
-    bool enable_row_fec,
-    avx_fec_slice_t *out_col_parity,
-    avx_fec_slice_t *out_row_parity
-) {
+int avx_fec_generate_block(const avx_fec_slice_t *media_slices, uint16_t block_frags, uint16_t matrix_d,
+                           uint16_t matrix_l, bool enable_row_fec, avx_fec_slice_t *out_col_parity,
+                           avx_fec_slice_t *out_row_parity) {
     if (!media_slices || block_frags == 0 || matrix_d == 0 || matrix_l == 0 || !out_col_parity) {
         return -1;
     }
@@ -134,17 +128,9 @@ int avx_fec_generate_block(
  * Iterative 2D erasure solver. Alternates row and column passes to reconstruct
  * any vector containing exactly one missing packet until convergence or exhaustion.
  */
-int avx_fec_reconstruct_block(
-    avx_fec_slice_t *media_slices,
-    bool *is_present,
-    uint16_t block_frags,
-    uint16_t matrix_d,
-    uint16_t matrix_l,
-    const avx_fec_slice_t *col_parity,
-    const bool *col_present,
-    const avx_fec_slice_t *row_parity,
-    const bool *row_present
-) {
+int avx_fec_reconstruct_block(avx_fec_slice_t *media_slices, bool *is_present, uint16_t block_frags, uint16_t matrix_d,
+                              uint16_t matrix_l, const avx_fec_slice_t *col_parity, const bool *col_present,
+                              const avx_fec_slice_t *row_parity, const bool *row_present) {
     if (!media_slices || !is_present || block_frags == 0 || matrix_d == 0 || matrix_l == 0) {
         return -1;
     }
@@ -186,10 +172,9 @@ int avx_fec_reconstruct_block(
                         for (uint16_t i = 0; i < matrix_l; ++i) {
                             if (i == missing_row) continue;
                             uint16_t other_idx = (uint16_t)(i * matrix_d + j);
-                            if (other_idx < block_frags && is_present[other_idx] &&
-                                media_slices[other_idx].data && media_slices[other_idx].len > 0) {
-                                avx_fec_xor_block(media_slices[target_idx].data,
-                                                  media_slices[other_idx].data,
+                            if (other_idx < block_frags && is_present[other_idx] && media_slices[other_idx].data &&
+                                media_slices[other_idx].len > 0) {
+                                avx_fec_xor_block(media_slices[target_idx].data, media_slices[other_idx].data,
                                                   media_slices[other_idx].len);
                             }
                         }
@@ -230,10 +215,9 @@ int avx_fec_reconstruct_block(
                         for (uint16_t j = 0; j < matrix_d; ++j) {
                             if (j == missing_col) continue;
                             uint16_t other_idx = (uint16_t)(i * matrix_d + j);
-                            if (other_idx < block_frags && is_present[other_idx] &&
-                                media_slices[other_idx].data && media_slices[other_idx].len > 0) {
-                                avx_fec_xor_block(media_slices[target_idx].data,
-                                                  media_slices[other_idx].data,
+                            if (other_idx < block_frags && is_present[other_idx] && media_slices[other_idx].data &&
+                                media_slices[other_idx].len > 0) {
+                                avx_fec_xor_block(media_slices[target_idx].data, media_slices[other_idx].data,
                                                   media_slices[other_idx].len);
                             }
                         }

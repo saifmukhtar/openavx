@@ -17,63 +17,61 @@
 
 typedef struct {
     struct sockaddr_storage addr;
-    avx_socklen_t           addr_len;
-    int64_t                 last_seen_ns;
+    avx_socklen_t addr_len;
+    int64_t last_seen_ns;
 } avx_relay_endpoint_t;
 
 typedef struct {
-    uint16_t             session_id;
-    bool                 active;
-    bool                 has_publisher;
+    uint16_t session_id;
+    bool active;
+    bool has_publisher;
     avx_relay_endpoint_t publisher;
     avx_relay_endpoint_t subscribers[AVX_RELAY_MAX_SUBSCRIBERS_PER_SESSION];
-    size_t               num_subscribers;
-    int64_t              last_active_ns;
+    size_t num_subscribers;
+    int64_t last_active_ns;
 } avx_relay_session_t;
 
 struct avx_discovery_server_t {
     avx_socket_t listen_fd;
-    uint16_t     port;
-    char         bind_ip[64];
-    char         public_ip[64];
+    uint16_t port;
+    char bind_ip[64];
+    char public_ip[64];
     volatile bool running;
     avx_thread_t worker_thread;
-    avx_mutex_t  lock;
+    avx_mutex_t lock;
 
     avx_server_source_entry_t sources[AVX_DISCOVERY_SERVER_MAX_SOURCES];
-    size_t                    num_sources;
+    size_t num_sources;
 
     avx_socket_t client_fds[AVX_DISCOVERY_SERVER_MAX_CLIENTS];
-    size_t       num_clients;
+    size_t num_clients;
 
     /* UDP Relay & STUN Reflection Subsystem */
-    avx_socket_t        relay_sock;
-    uint16_t            relay_port;
-    avx_thread_t        relay_worker_thread;
-    bool                relay_thread_started;
-    avx_mutex_t         relay_lock;
+    avx_socket_t relay_sock;
+    uint16_t relay_port;
+    avx_thread_t relay_worker_thread;
+    bool relay_thread_started;
+    avx_mutex_t relay_lock;
     avx_relay_session_t sessions[AVX_RELAY_MAX_SESSIONS];
-    avx_relay_stats_t   stats;
+    avx_relay_stats_t stats;
 };
 
-static bool sockaddr_matches(const struct sockaddr_storage *a, const struct sockaddr_storage *b)
-{
+static bool sockaddr_matches(const struct sockaddr_storage *a, const struct sockaddr_storage *b) {
     if (!a || !b) return false;
     if (a->ss_family != b->ss_family) return false;
     if (a->ss_family == AF_INET) {
-        const struct sockaddr_in *sa = (const struct sockaddr_in*)a;
-        const struct sockaddr_in *sb = (const struct sockaddr_in*)b;
+        const struct sockaddr_in *sa = (const struct sockaddr_in *)a;
+        const struct sockaddr_in *sb = (const struct sockaddr_in *)b;
         return (sa->sin_port == sb->sin_port && sa->sin_addr.s_addr == sb->sin_addr.s_addr);
     } else if (a->ss_family == AF_INET6) {
-        const struct sockaddr_in6 *sa = (const struct sockaddr_in6*)a;
-        const struct sockaddr_in6 *sb = (const struct sockaddr_in6*)b;
+        const struct sockaddr_in6 *sa = (const struct sockaddr_in6 *)a;
+        const struct sockaddr_in6 *sb = (const struct sockaddr_in6 *)b;
         return (sa->sin6_port == sb->sin6_port && memcmp(&sa->sin6_addr, &sb->sin6_addr, sizeof(struct in6_addr)) == 0);
     }
     return false;
 }
 
-static avx_relay_session_t* find_or_create_relay_session(avx_discovery_server_t *srv, uint16_t session_id)
-{
+static avx_relay_session_t *find_or_create_relay_session(avx_discovery_server_t *srv, uint16_t session_id) {
     if (session_id == 0) return NULL;
     int free_idx = -1;
     for (size_t i = 0; i < AVX_RELAY_MAX_SESSIONS; ++i) {
@@ -95,9 +93,8 @@ static avx_relay_session_t* find_or_create_relay_session(avx_discovery_server_t 
     return NULL;
 }
 
-static void add_or_update_subscriber(avx_relay_session_t *sess, const struct sockaddr_storage *addr,
-                                     avx_socklen_t len, int64_t now_ns)
-{
+static void add_or_update_subscriber(avx_relay_session_t *sess, const struct sockaddr_storage *addr, avx_socklen_t len,
+                                     int64_t now_ns) {
     for (size_t i = 0; i < sess->num_subscribers; ++i) {
         if (sockaddr_matches(&sess->subscribers[i].addr, addr)) {
             sess->subscribers[i].last_seen_ns = now_ns;
@@ -112,8 +109,7 @@ static void add_or_update_subscriber(avx_relay_session_t *sess, const struct soc
     }
 }
 
-static void remove_subscriber(avx_relay_session_t *sess, const struct sockaddr_storage *addr)
-{
+static void remove_subscriber(avx_relay_session_t *sess, const struct sockaddr_storage *addr) {
     size_t w = 0;
     for (size_t i = 0; i < sess->num_subscribers; ++i) {
         if (!sockaddr_matches(&sess->subscribers[i].addr, addr)) {
@@ -126,8 +122,7 @@ static void remove_subscriber(avx_relay_session_t *sess, const struct sockaddr_s
     sess->num_subscribers = w;
 }
 
-static int find_subscriber_index(const avx_relay_session_t *sess, const struct sockaddr_storage *addr)
-{
+static int find_subscriber_index(const avx_relay_session_t *sess, const struct sockaddr_storage *addr) {
     for (size_t i = 0; i < sess->num_subscribers; ++i) {
         if (sockaddr_matches(&sess->subscribers[i].addr, addr)) {
             return (int)i;
@@ -136,8 +131,7 @@ static int find_subscriber_index(const avx_relay_session_t *sess, const struct s
     return -1;
 }
 
-static void clean_expired_relay_entries(avx_discovery_server_t *srv, int64_t now_ns)
-{
+static void clean_expired_relay_entries(avx_discovery_server_t *srv, int64_t now_ns) {
     const int64_t timeout_ns = 30000000000LL; /* 30 seconds idle timeout */
     for (size_t i = 0; i < AVX_RELAY_MAX_SESSIONS; ++i) {
         avx_relay_session_t *sess = &srv->sessions[i];
@@ -164,8 +158,7 @@ static void clean_expired_relay_entries(avx_discovery_server_t *srv, int64_t now
     }
 }
 
-static void remove_client_and_sources(avx_discovery_server_t *srv, avx_socket_t fd)
-{
+static void remove_client_and_sources(avx_discovery_server_t *srv, avx_socket_t fd) {
     /* Remove any sources owned by this FD */
     size_t w = 0;
     for (size_t i = 0; i < srv->num_sources; ++i) {
@@ -189,13 +182,13 @@ static void remove_client_and_sources(avx_discovery_server_t *srv, avx_socket_t 
     avx_socket_close(fd);
 }
 
-static void handle_client_message(avx_discovery_server_t *srv, avx_socket_t fd, const char *msg)
-{
+static void handle_client_message(avx_discovery_server_t *srv, avx_socket_t fd, const char *msg) {
     /* 1. REGISTER handler */
     if (strncmp(msg, "REGISTER", 8) == 0) {
         /* Format: REGISTER name|url|groups[|wan_endpoint] */
         const char *p = msg + 8;
-        while (*p == ' ') p++;
+        while (*p == ' ')
+            p++;
 
         char name[256] = {0}, url[256] = {0}, groups[256] = {0}, wan_endpoint[64] = {0};
         const char *pipe1 = strchr(p, '|');
@@ -230,13 +223,13 @@ static void handle_client_message(avx_discovery_server_t *srv, avx_socket_t fd, 
         uint16_t peer_port = 0;
         struct sockaddr_storage peer_sa;
         avx_socklen_t peer_len = sizeof(peer_sa);
-        if (getpeername(fd, (struct sockaddr*)&peer_sa, &peer_len) == 0) {
+        if (getpeername(fd, (struct sockaddr *)&peer_sa, &peer_len) == 0) {
             if (peer_sa.ss_family == AF_INET) {
-                struct sockaddr_in *sin4 = (struct sockaddr_in*)&peer_sa;
+                struct sockaddr_in *sin4 = (struct sockaddr_in *)&peer_sa;
                 inet_ntop(AF_INET, &sin4->sin_addr, peer_ip, sizeof(peer_ip));
                 peer_port = ntohs(sin4->sin_port);
             } else if (peer_sa.ss_family == AF_INET6) {
-                struct sockaddr_in6 *sin6 = (struct sockaddr_in6*)&peer_sa;
+                struct sockaddr_in6 *sin6 = (struct sockaddr_in6 *)&peer_sa;
                 inet_ntop(AF_INET6, &sin6->sin6_addr, peer_ip, sizeof(peer_ip));
                 peer_port = ntohs(sin6->sin6_port);
             }
@@ -293,8 +286,8 @@ static void handle_client_message(avx_discovery_server_t *srv, avx_socket_t fd, 
         avx_mutex_lock(&srv->lock);
         offset = snprintf(resp, sizeof(resp), "SOURCES %zu\n", srv->num_sources);
         for (size_t i = 0; i < srv->num_sources; ++i) {
-            int len = snprintf(resp + offset, sizeof(resp) - (size_t)offset,
-                               "%s|%s\n", srv->sources[i].name, srv->sources[i].url);
+            int len = snprintf(resp + offset, sizeof(resp) - (size_t)offset, "%s|%s\n", srv->sources[i].name,
+                               srv->sources[i].url);
             if (len > 0) offset += len;
         }
         avx_mutex_unlock(&srv->lock);
@@ -306,7 +299,8 @@ static void handle_client_message(avx_discovery_server_t *srv, avx_socket_t fd, 
     /* 3. RESOLVE handler: returns stream local URL and WAN reflexive endpoint */
     else if (strncmp(msg, "RESOLVE", 7) == 0) {
         const char *name = msg + 7;
-        while (*name == ' ') name++;
+        while (*name == ' ')
+            name++;
 
         avx_mutex_lock(&srv->lock);
         int found_idx = -1;
@@ -319,10 +313,8 @@ static void handle_client_message(avx_discovery_server_t *srv, avx_socket_t fd, 
 
         char resp[1024];
         if (found_idx >= 0) {
-            snprintf(resp, sizeof(resp), "RESOLVED %s|%s|%s:%u\n",
-                     srv->sources[found_idx].name,
-                     srv->sources[found_idx].url,
-                     srv->sources[found_idx].public_ip,
+            snprintf(resp, sizeof(resp), "RESOLVED %s|%s|%s:%u\n", srv->sources[found_idx].name,
+                     srv->sources[found_idx].url, srv->sources[found_idx].public_ip,
                      srv->sources[found_idx].public_port);
         } else {
             snprintf(resp, sizeof(resp), "NOT_FOUND %s\n", name);
@@ -334,7 +326,8 @@ static void handle_client_message(avx_discovery_server_t *srv, avx_socket_t fd, 
     /* 4. PUNCH_REQ handler: signaling for P2P NAT hole punching */
     else if (strncmp(msg, "PUNCH_REQ", 9) == 0) {
         const char *p = msg + 9;
-        while (*p == ' ') p++;
+        while (*p == ' ')
+            p++;
 
         char sname[256] = {0}, client_cand[128] = {0};
         const char *pipe = strchr(p, '|');
@@ -363,8 +356,7 @@ static void handle_client_message(avx_discovery_server_t *srv, avx_socket_t fd, 
             send(owner_fd, notify, strlen(notify), MSG_NOSIGNAL);
 
             char resp[512];
-            snprintf(resp, sizeof(resp), "PUNCH_ACK %s|%s:%u\n", sname,
-                     srv->sources[found_idx].public_ip,
+            snprintf(resp, sizeof(resp), "PUNCH_ACK %s|%s:%u\n", sname, srv->sources[found_idx].public_ip,
                      srv->sources[found_idx].public_port);
             avx_mutex_unlock(&srv->lock);
             send(fd, resp, strlen(resp), MSG_NOSIGNAL);
@@ -376,9 +368,8 @@ static void handle_client_message(avx_discovery_server_t *srv, avx_socket_t fd, 
 }
 
 /* TCP server loop handling client registration, source resolution, and NAT punch requests across threads. */
-static void* discovery_server_worker(void *arg)
-{
-    avx_discovery_server_t *srv = (avx_discovery_server_t*)arg;
+static void *discovery_server_worker(void *arg) {
+    avx_discovery_server_t *srv = (avx_discovery_server_t *)arg;
 
     while (srv->running) {
         avx_pollfd_t fds[AVX_DISCOVERY_SERVER_MAX_CLIENTS + 1];
@@ -402,7 +393,7 @@ static void* discovery_server_worker(void *arg)
         if (fds[0].revents & POLLIN) {
             struct sockaddr_storage client_addr;
             avx_socklen_t client_len = sizeof(client_addr);
-            avx_socket_t client_fd = accept(srv->listen_fd, (struct sockaddr*)&client_addr, &client_len);
+            avx_socket_t client_fd = accept(srv->listen_fd, (struct sockaddr *)&client_addr, &client_len);
             if (client_fd != AVX_INVALID_SOCKET) {
                 avx_socket_set_nosigpipe(client_fd);
                 avx_mutex_lock(&srv->lock);
@@ -440,9 +431,8 @@ static void* discovery_server_worker(void *arg)
 }
 
 /* High-throughput UDP worker handling STUN reflection, session registration, and cross-subnet packet forwarding. */
-static void* discovery_relay_worker(void *arg)
-{
-    avx_discovery_server_t *srv = (avx_discovery_server_t*)arg;
+static void *discovery_relay_worker(void *arg) {
+    avx_discovery_server_t *srv = (avx_discovery_server_t *)arg;
     int64_t last_clean_ns = avx_time_ns();
 
     while (srv->running) {
@@ -466,38 +456,37 @@ static void* discovery_relay_worker(void *arg)
         uint8_t buf[2048];
         struct sockaddr_storage from_addr;
         avx_socklen_t from_len = sizeof(from_addr);
-        ssize_t n = recvfrom(srv->relay_sock, (char*)buf, sizeof(buf), 0,
-                             (struct sockaddr*)&from_addr, &from_len);
+        ssize_t n = recvfrom(srv->relay_sock, (char *)buf, sizeof(buf), 0, (struct sockaddr *)&from_addr, &from_len);
         if (n <= 0) continue;
 
         /* Branch A: STUN Reflexive Echo Request */
         if ((size_t)n >= sizeof(avx_stun_msg_t)) {
-            const avx_stun_msg_t *stun_req = (const avx_stun_msg_t*)buf;
+            const avx_stun_msg_t *stun_req = (const avx_stun_msg_t *)buf;
             if (stun_req->magic == AVX_STUN_MAGIC) {
                 avx_stun_msg_t stun_resp;
                 memset(&stun_resp, 0, sizeof(stun_resp));
                 stun_resp.magic = AVX_STUN_MAGIC;
                 stun_resp.cookie = stun_req->cookie;
                 if (from_addr.ss_family == AF_INET) {
-                    struct sockaddr_in *sin4 = (struct sockaddr_in*)&from_addr;
+                    struct sockaddr_in *sin4 = (struct sockaddr_in *)&from_addr;
                     stun_resp.family = AF_INET;
                     stun_resp.mapped_port = sin4->sin_port;
                     memcpy(stun_resp.mapped_ip, &sin4->sin_addr.s_addr, 4);
                 } else if (from_addr.ss_family == AF_INET6) {
-                    struct sockaddr_in6 *sin6 = (struct sockaddr_in6*)&from_addr;
+                    struct sockaddr_in6 *sin6 = (struct sockaddr_in6 *)&from_addr;
                     stun_resp.family = AF_INET6;
                     stun_resp.mapped_port = sin6->sin6_port;
                     memcpy(stun_resp.mapped_ip, &sin6->sin6_addr, 16);
                 }
-                sendto(srv->relay_sock, (const char*)&stun_resp, sizeof(stun_resp), 0,
-                       (struct sockaddr*)&from_addr, from_len);
+                sendto(srv->relay_sock, (const char *)&stun_resp, sizeof(stun_resp), 0, (struct sockaddr *)&from_addr,
+                       from_len);
                 continue;
             }
         }
 
         /* Branch B: Encapsulated Relay Datagram (with avx_relay_header_t) */
         if ((size_t)n >= sizeof(avx_relay_header_t)) {
-            const avx_relay_header_t *rh = (const avx_relay_header_t*)buf;
+            const avx_relay_header_t *rh = (const avx_relay_header_t *)buf;
             if (rh->magic == AVX_RELAY_MAGIC) {
                 uint16_t sid = rh->session_id;
 
@@ -523,8 +512,8 @@ static void* discovery_relay_worker(void *arg)
                     /* Reply with ACK */
                     avx_relay_header_t ack = *rh;
                     ack.flags = AVX_RELAY_FLAG_ACK;
-                    sendto(srv->relay_sock, (const char*)&ack, sizeof(ack), 0,
-                           (struct sockaddr*)&from_addr, from_len);
+                    sendto(srv->relay_sock, (const char *)&ack, sizeof(ack), 0, (struct sockaddr *)&from_addr,
+                           from_len);
                     avx_mutex_unlock(&srv->relay_lock);
                     continue;
                 }
@@ -551,16 +540,16 @@ static void* discovery_relay_worker(void *arg)
                     sess->has_publisher = true;
 
                     for (size_t s = 0; s < sess->num_subscribers; ++s) {
-                        sendto(srv->relay_sock, (const char*)payload, payload_len, 0,
-                               (struct sockaddr*)&sess->subscribers[s].addr, sess->subscribers[s].addr_len);
+                        sendto(srv->relay_sock, (const char *)payload, payload_len, 0,
+                               (struct sockaddr *)&sess->subscribers[s].addr, sess->subscribers[s].addr_len);
                         srv->stats.packets_relayed++;
                         srv->stats.bytes_relayed += payload_len;
                     }
                 } else if (rh->channel == AVX_RELAY_CHANNEL_CONTROL) {
                     add_or_update_subscriber(sess, &from_addr, from_len, now_ns);
                     if (sess->has_publisher) {
-                        sendto(srv->relay_sock, (const char*)payload, payload_len, 0,
-                               (struct sockaddr*)&sess->publisher.addr, sess->publisher.addr_len);
+                        sendto(srv->relay_sock, (const char *)payload, payload_len, 0,
+                               (struct sockaddr *)&sess->publisher.addr, sess->publisher.addr_len);
                         srv->stats.packets_relayed++;
                         srv->stats.bytes_relayed += payload_len;
                     }
@@ -581,8 +570,8 @@ static void* discovery_relay_worker(void *arg)
                 sess->publisher.last_seen_ns = now_ns;
                 sess->last_active_ns = now_ns;
                 for (size_t s = 0; s < sess->num_subscribers; ++s) {
-                    sendto(srv->relay_sock, (const char*)buf, (size_t)n, 0,
-                           (struct sockaddr*)&sess->subscribers[s].addr, sess->subscribers[s].addr_len);
+                    sendto(srv->relay_sock, (const char *)buf, (size_t)n, 0,
+                           (struct sockaddr *)&sess->subscribers[s].addr, sess->subscribers[s].addr_len);
                     srv->stats.packets_relayed++;
                     srv->stats.bytes_relayed += (size_t)n;
                 }
@@ -595,8 +584,8 @@ static void* discovery_relay_worker(void *arg)
                 sess->subscribers[sub_idx].last_seen_ns = now_ns;
                 sess->last_active_ns = now_ns;
                 if (sess->has_publisher) {
-                    sendto(srv->relay_sock, (const char*)buf, (size_t)n, 0,
-                           (struct sockaddr*)&sess->publisher.addr, sess->publisher.addr_len);
+                    sendto(srv->relay_sock, (const char *)buf, (size_t)n, 0, (struct sockaddr *)&sess->publisher.addr,
+                           sess->publisher.addr_len);
                     srv->stats.packets_relayed++;
                     srv->stats.bytes_relayed += (size_t)n;
                 }
@@ -608,8 +597,7 @@ static void* discovery_relay_worker(void *arg)
     return NULL;
 }
 
-avx_discovery_server_t* avx_discovery_server_create_ex(const avx_discovery_server_config_t *cfg)
-{
+avx_discovery_server_t *avx_discovery_server_create_ex(const avx_discovery_server_config_t *cfg) {
     avx_platform_sockets_init();
     avx_discovery_server_t *srv = calloc(1, sizeof(avx_discovery_server_t));
     if (!srv) return NULL;
@@ -618,8 +606,8 @@ avx_discovery_server_t* avx_discovery_server_create_ex(const avx_discovery_serve
     if (cfg && cfg->relay_udp_port > 0) {
         srv->relay_port = cfg->relay_udp_port;
     } else {
-        srv->relay_port = (srv->port == AVX_DISCOVERY_SERVER_DEFAULT_PORT) ?
-                           AVX_RELAY_SERVER_DEFAULT_PORT : (uint16_t)(srv->port + 1);
+        srv->relay_port = (srv->port == AVX_DISCOVERY_SERVER_DEFAULT_PORT) ? AVX_RELAY_SERVER_DEFAULT_PORT
+                                                                           : (uint16_t)(srv->port + 1);
     }
     bool enable_relay = cfg ? cfg->enable_relay : true;
 
@@ -663,20 +651,13 @@ avx_discovery_server_t* avx_discovery_server_create_ex(const avx_discovery_serve
     return srv;
 }
 
-avx_discovery_server_t* avx_discovery_server_create(const char *bind_ip, uint16_t port)
-{
+avx_discovery_server_t *avx_discovery_server_create(const char *bind_ip, uint16_t port) {
     avx_discovery_server_config_t cfg = {
-        .bind_ip = bind_ip,
-        .tcp_port = port,
-        .relay_udp_port = 0,
-        .enable_relay = true,
-        .public_ip = NULL
-    };
+        .bind_ip = bind_ip, .tcp_port = port, .relay_udp_port = 0, .enable_relay = true, .public_ip = NULL};
     return avx_discovery_server_create_ex(&cfg);
 }
 
-void avx_discovery_server_destroy(avx_discovery_server_t *srv)
-{
+void avx_discovery_server_destroy(avx_discovery_server_t *srv) {
     if (!srv) return;
 
     srv->running = false;
@@ -709,8 +690,7 @@ void avx_discovery_server_destroy(avx_discovery_server_t *srv)
     free(srv);
 }
 
-bool avx_relay_server_get_stats(avx_discovery_server_t *srv, avx_relay_stats_t *out_stats)
-{
+bool avx_relay_server_get_stats(avx_discovery_server_t *srv, avx_relay_stats_t *out_stats) {
     if (!srv || !out_stats) return false;
     avx_mutex_lock(&srv->relay_lock);
     uint32_t active_sessions = 0;
@@ -729,9 +709,8 @@ bool avx_relay_server_get_stats(avx_discovery_server_t *srv, avx_relay_stats_t *
     return true;
 }
 
-int avx_discovery_client_register(const char *server_ip, uint16_t server_port,
-                                  const char *name, const char *url, const char *groups)
-{
+int avx_discovery_client_register(const char *server_ip, uint16_t server_port, const char *name, const char *url,
+                                  const char *groups) {
     if (!server_ip || !name || !url) return -1;
 
     uint16_t port = server_port > 0 ? server_port : AVX_DISCOVERY_SERVER_DEFAULT_PORT;
@@ -755,9 +734,8 @@ int avx_discovery_client_register(const char *server_ip, uint16_t server_port,
     return -1;
 }
 
-int avx_discovery_client_query(const char *server_ip, uint16_t server_port,
-                               char names[][256], char urls[][256], size_t max_sources)
-{
+int avx_discovery_client_query(const char *server_ip, uint16_t server_port, char names[][256], char urls[][256],
+                               size_t max_sources) {
     if (!server_ip || !names || !urls || max_sources == 0) return -1;
 
     uint16_t port = server_port > 0 ? server_port : AVX_DISCOVERY_SERVER_DEFAULT_PORT;
@@ -793,10 +771,8 @@ int avx_discovery_client_query(const char *server_ip, uint16_t server_port,
     return count;
 }
 
-int avx_discovery_client_resolve(const char *server_ip, uint16_t server_port,
-                                 const char *name, char *out_url, size_t out_url_max,
-                                 char *out_wan_addr, size_t out_wan_max)
-{
+int avx_discovery_client_resolve(const char *server_ip, uint16_t server_port, const char *name, char *out_url,
+                                 size_t out_url_max, char *out_wan_addr, size_t out_wan_max) {
     if (!server_ip || !name) return -1;
 
     uint16_t port = server_port > 0 ? server_port : AVX_DISCOVERY_SERVER_DEFAULT_PORT;
@@ -822,7 +798,8 @@ int avx_discovery_client_resolve(const char *server_ip, uint16_t server_port,
 
     /* Format: RESOLVED name|url|wan_addr */
     char *p = line + 8;
-    while (*p == ' ') p++;
+    while (*p == ' ')
+        p++;
 
     char *pipe1 = strchr(p, '|');
     if (!pipe1) return -1;
@@ -843,10 +820,8 @@ int avx_discovery_client_resolve(const char *server_ip, uint16_t server_port,
     return 0;
 }
 
-int avx_discovery_client_request_punch(const char *server_ip, uint16_t server_port,
-                                       const char *name, const char *local_candidate,
-                                       char *out_peer_candidate, size_t out_cand_max)
-{
+int avx_discovery_client_request_punch(const char *server_ip, uint16_t server_port, const char *name,
+                                       const char *local_candidate, char *out_peer_candidate, size_t out_cand_max) {
     if (!server_ip || !name || !local_candidate) return -1;
 
     uint16_t port = server_port > 0 ? server_port : AVX_DISCOVERY_SERVER_DEFAULT_PORT;
@@ -872,7 +847,8 @@ int avx_discovery_client_request_punch(const char *server_ip, uint16_t server_po
 
     /* Format: PUNCH_ACK name|peer_candidate */
     char *p = line + 9;
-    while (*p == ' ') p++;
+    while (*p == ' ')
+        p++;
 
     char *pipe = strchr(p, '|');
     if (!pipe) return -1;
@@ -886,10 +862,8 @@ int avx_discovery_client_request_punch(const char *server_ip, uint16_t server_po
 }
 
 /* Queries discovery server STUN reflection probe to discover local socket's public NAT reflexive IP and port. */
-int avx_discovery_client_get_reflexive_addr_sock(avx_socket_t sock,
-                                                 const char *server_ip, uint16_t udp_port,
-                                                 char *out_ip, uint16_t *out_port)
-{
+int avx_discovery_client_get_reflexive_addr_sock(avx_socket_t sock, const char *server_ip, uint16_t udp_port,
+                                                 char *out_ip, uint16_t *out_port) {
     if (!avx_socket_is_valid(sock) || !server_ip || udp_port == 0) return -1;
 
     struct addrinfo hints, *res = NULL;
@@ -913,8 +887,7 @@ int avx_discovery_client_get_reflexive_addr_sock(avx_socket_t sock,
 
     bool success = false;
     for (int retry = 0; retry < 3 && !success; ++retry) {
-        sendto(sock, (const char*)&req, sizeof(req), 0,
-               res->ai_addr, (avx_socklen_t)res->ai_addrlen);
+        sendto(sock, (const char *)&req, sizeof(req), 0, res->ai_addr, (avx_socklen_t)res->ai_addrlen);
 
         avx_pollfd_t pfd;
         pfd.fd = sock;
@@ -926,12 +899,8 @@ int avx_discovery_client_get_reflexive_addr_sock(avx_socket_t sock,
             avx_stun_msg_t resp;
             struct sockaddr_storage from;
             avx_socklen_t flen = sizeof(from);
-            ssize_t n = recvfrom(sock, (char*)&resp, sizeof(resp), 0,
-                                 (struct sockaddr*)&from, &flen);
-            if (n >= (ssize_t)sizeof(resp) &&
-                resp.magic == AVX_STUN_MAGIC &&
-                resp.cookie == cookie) {
-
+            ssize_t n = recvfrom(sock, (char *)&resp, sizeof(resp), 0, (struct sockaddr *)&from, &flen);
+            if (n >= (ssize_t)sizeof(resp) && resp.magic == AVX_STUN_MAGIC && resp.cookie == cookie) {
                 if (out_port) {
                     *out_port = ntohs(resp.mapped_port);
                 }
@@ -952,9 +921,8 @@ int avx_discovery_client_get_reflexive_addr_sock(avx_socket_t sock,
     return success ? 0 : -1;
 }
 
-int avx_discovery_client_get_reflexive_addr(const char *server_ip, uint16_t udp_port,
-                                            char *out_ip, uint16_t *out_port)
-{
+int avx_discovery_client_get_reflexive_addr(const char *server_ip, uint16_t udp_port, char *out_ip,
+                                            uint16_t *out_port) {
     avx_socket_t sock = avx_udp_create_socket(0, false);
     if (sock == AVX_INVALID_SOCKET) return -1;
 
@@ -963,9 +931,8 @@ int avx_discovery_client_get_reflexive_addr(const char *server_ip, uint16_t udp_
     return ret;
 }
 
-int avx_relay_client_bind_session(avx_socket_t sock, const char *relay_ip, uint16_t relay_port,
-                                  uint32_t session_id, bool is_publisher)
-{
+int avx_relay_client_bind_session(avx_socket_t sock, const char *relay_ip, uint16_t relay_port, uint32_t session_id,
+                                  bool is_publisher) {
     if (!avx_socket_is_valid(sock) || !relay_ip || session_id == 0) return -1;
 
     struct addrinfo hints, *res = NULL;
@@ -988,8 +955,7 @@ int avx_relay_client_bind_session(avx_socket_t sock, const char *relay_ip, uint1
 
     bool acked = false;
     for (int retry = 0; retry < 3 && !acked; ++retry) {
-        sendto(sock, (const char*)&bind_hdr, sizeof(bind_hdr), 0,
-               res->ai_addr, (avx_socklen_t)res->ai_addrlen);
+        sendto(sock, (const char *)&bind_hdr, sizeof(bind_hdr), 0, res->ai_addr, (avx_socklen_t)res->ai_addrlen);
 
         avx_pollfd_t pfd;
         pfd.fd = sock;
@@ -1000,11 +966,8 @@ int avx_relay_client_bind_session(avx_socket_t sock, const char *relay_ip, uint1
             avx_relay_header_t ack;
             struct sockaddr_storage from;
             avx_socklen_t flen = sizeof(from);
-            ssize_t n = recvfrom(sock, (char*)&ack, sizeof(ack), 0,
-                                 (struct sockaddr*)&from, &flen);
-            if (n >= (ssize_t)sizeof(ack) &&
-                ack.magic == AVX_RELAY_MAGIC &&
-                ack.session_id == (uint16_t)session_id &&
+            ssize_t n = recvfrom(sock, (char *)&ack, sizeof(ack), 0, (struct sockaddr *)&from, &flen);
+            if (n >= (ssize_t)sizeof(ack) && ack.magic == AVX_RELAY_MAGIC && ack.session_id == (uint16_t)session_id &&
                 (ack.flags & AVX_RELAY_FLAG_ACK)) {
                 acked = true;
                 break;
@@ -1018,9 +981,7 @@ int avx_relay_client_bind_session(avx_socket_t sock, const char *relay_ip, uint1
 
 /* Prefixes 4-byte session header to UDP packet and dispatches via discovery server relay. */
 int avx_relay_send_packet(avx_socket_t sock, const struct sockaddr *relay_addr, avx_socklen_t addr_len,
-                          uint32_t session_id, uint8_t channel,
-                          const void *payload, size_t payload_len)
-{
+                          uint32_t session_id, uint8_t channel, const void *payload, size_t payload_len) {
     if (!avx_socket_is_valid(sock) || !relay_addr || !payload || payload_len == 0) return -1;
 
     avx_relay_header_t hdr;
@@ -1033,16 +994,16 @@ int avx_relay_send_packet(avx_socket_t sock, const struct sockaddr *relay_addr, 
         uint8_t pkt[2048];
         memcpy(pkt, &hdr, sizeof(hdr));
         memcpy(pkt + sizeof(hdr), payload, payload_len);
-        ssize_t sent = sendto(sock, (const char*)pkt, sizeof(hdr) + payload_len, 0,
-                              relay_addr, (avx_socklen_t)addr_len);
+        ssize_t sent =
+            sendto(sock, (const char *)pkt, sizeof(hdr) + payload_len, 0, relay_addr, (avx_socklen_t)addr_len);
         return (sent > 0) ? (int)sent : -1;
     } else {
         uint8_t *pkt = malloc(sizeof(hdr) + payload_len);
         if (!pkt) return -1;
         memcpy(pkt, &hdr, sizeof(hdr));
         memcpy(pkt + sizeof(hdr), payload, payload_len);
-        ssize_t sent = sendto(sock, (const char*)pkt, sizeof(hdr) + payload_len, 0,
-                              relay_addr, (avx_socklen_t)addr_len);
+        ssize_t sent =
+            sendto(sock, (const char *)pkt, sizeof(hdr) + payload_len, 0, relay_addr, (avx_socklen_t)addr_len);
         free(pkt);
         return (sent > 0) ? (int)sent : -1;
     }

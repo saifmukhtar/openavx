@@ -38,11 +38,7 @@ int main(void) {
     oavx_context_t *ctx = oavx_context_create();
     assert(ctx != NULL);
 
-    oavx_stream_config_t tx_cfg = {
-        .name = "TELEMETRY_TX_PROD",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = false
-    };
+    oavx_stream_config_t tx_cfg = {.name = "TELEMETRY_TX_PROD", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false};
     oavx_stream_t *tx_stream = oavx_stream_open(ctx, &tx_cfg);
     assert(tx_stream != NULL);
 
@@ -63,13 +59,11 @@ int main(void) {
     /* 3. Connecting Receiver Stream                                         */
     /* --------------------------------------------------------------------- */
     printf("[*] 3. Connecting Receiver Stream to %s...\n", tx_ep->address);
-    oavx_stream_config_t rx_cfg = {
-        .name = "TELEMETRY_RX_PROD",
-        .endpoint = tx_ep->address,
-        .direction = OAVX_DIR_RECEIVE,
-        .color_format = OAVX_COLOR_FORMAT_FASTEST,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST
-    };
+    oavx_stream_config_t rx_cfg = {.name = "TELEMETRY_RX_PROD",
+                                   .endpoint = tx_ep->address,
+                                   .direction = OAVX_DIR_RECEIVE,
+                                   .color_format = OAVX_COLOR_FORMAT_FASTEST,
+                                   .bandwidth = OAVX_BANDWIDTH_HIGHEST};
     oavx_stream_t *rx_stream = oavx_stream_open(ctx, &rx_cfg);
     assert(rx_stream != NULL);
 
@@ -79,8 +73,8 @@ int main(void) {
     oavx_telemetry_t rx_telem;
     ok = oavx_stream_get_telemetry(rx_stream, &rx_telem);
     assert(ok);
-    printf("  [+] Post-handshake RX telemetry: connected=%s, endpoint=%s\n",
-           rx_telem.is_connected ? "true" : "false", rx_telem.remote_endpoint);
+    printf("  [+] Post-handshake RX telemetry: connected=%s, endpoint=%s\n", rx_telem.is_connected ? "true" : "false",
+           rx_telem.remote_endpoint);
     assert(rx_telem.is_connected);
 
     /* --------------------------------------------------------------------- */
@@ -90,21 +84,19 @@ int main(void) {
     const uint32_t width = 320;
     const uint32_t height = 240;
     size_t frame_bytes = (size_t)width * height * 2; /* UYVY */
-    uint8_t *yuv_buf = (uint8_t*)calloc(1, frame_bytes);
+    uint8_t *yuv_buf = (uint8_t *)calloc(1, frame_bytes);
     assert(yuv_buf != NULL);
 
     for (int i = 0; i < 30; ++i) {
-        oavx_video_frame_t vframe = {
-            .width = width,
-            .height = height,
-            .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
-            .planes = { yuv_buf, NULL, NULL, NULL },
-            .strides = { width * 2, 0, 0, 0 },
-            .pts_ns = (int64_t)i * 33333333LL,
-            .dts_ns = (int64_t)i * 33333333LL,
-            .framerate = { .num = 30, .den = 1 },
-            .scan_type = OAVX_SCAN_PROGRESSIVE
-        };
+        oavx_video_frame_t vframe = {.width = width,
+                                     .height = height,
+                                     .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
+                                     .planes = {yuv_buf, NULL, NULL, NULL},
+                                     .strides = {width * 2, 0, 0, 0},
+                                     .pts_ns = (int64_t)i * 33333333LL,
+                                     .dts_ns = (int64_t)i * 33333333LL,
+                                     .framerate = {.num = 30, .den = 1},
+                                     .scan_type = OAVX_SCAN_PROGRESSIVE};
         oavx_status_t st = oavx_stream_send_video(tx_stream, &vframe);
         assert(st == OAVX_SUCCESS);
 

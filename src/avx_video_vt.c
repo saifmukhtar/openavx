@@ -21,32 +21,32 @@
 #include <string.h>
 
 typedef struct {
-    uint32_t                     src_fourcc;
-    uint32_t                     width;
-    uint32_t                     height;
+    uint32_t src_fourcc;
+    uint32_t width;
+    uint32_t height;
 
-    CMVideoFormatDescriptionRef  fmt_desc;
-    VTDecompressionSessionRef    session;
+    CMVideoFormatDescriptionRef fmt_desc;
+    VTDecompressionSessionRef session;
 
-    uint8_t                     *vps;
-    size_t                       vps_len;
-    uint8_t                     *sps;
-    size_t                       sps_len;
-    uint8_t                     *pps;
-    size_t                       pps_len;
-    uint8_t                     *av1_seq;
-    size_t                       av1_seq_len;
+    uint8_t *vps;
+    size_t vps_len;
+    uint8_t *sps;
+    size_t sps_len;
+    uint8_t *pps;
+    size_t pps_len;
+    uint8_t *av1_seq;
+    size_t av1_seq_len;
 
-    uint8_t                     *avcc_buf;
-    size_t                       avcc_cap;
+    uint8_t *avcc_buf;
+    size_t avcc_cap;
 
-    bool                         has_frame;
-    bool                         cb_error;
-    uint32_t                     out_fourcc;
-    uint32_t                     out_width;
-    uint32_t                     out_height;
-    uint8_t                     *frame_buf;
-    size_t                       frame_buf_size;
+    bool has_frame;
+    bool cb_error;
+    uint32_t out_fourcc;
+    uint32_t out_width;
+    uint32_t out_height;
+    uint8_t *frame_buf;
+    size_t frame_buf_size;
 } avx_vt_dec_ctx_t;
 
 static void vt_replace_buf(uint8_t **dst, size_t *dst_len, const uint8_t *src, size_t src_len, bool *changed) {
@@ -118,15 +118,9 @@ static void vt_dec_destroy(void *backend_ctx) {
     free(ctx);
 }
 
-static void vt_output_callback(
-    void *decompressionOutputRefCon,
-    void *sourceFrameRefCon,
-    OSStatus status,
-    VTDecodeInfoFlags infoFlags,
-    CVImageBufferRef imageBuffer,
-    CMTime presentationTimeStamp,
-    CMTime presentationDuration)
-{
+static void vt_output_callback(void *decompressionOutputRefCon, void *sourceFrameRefCon, OSStatus status,
+                               VTDecodeInfoFlags infoFlags, CVImageBufferRef imageBuffer, CMTime presentationTimeStamp,
+                               CMTime presentationDuration) {
     (void)sourceFrameRefCon;
     (void)infoFlags;
     (void)presentationTimeStamp;
@@ -153,8 +147,8 @@ static void vt_output_callback(
     uint64_t need_u64 = (uint64_t)w * (uint64_t)h * (is_p010 ? 4ULL : 2ULL);
 
     if (w > 0 && h > 0 && w <= AVX_MAX_VIDEO_WIDTH && h <= AVX_MAX_VIDEO_HEIGHT &&
-        need_u64 <= AVX_MAX_DECOMPRESSED_FRAME_SIZE &&
-        CVPixelBufferIsPlanar(imageBuffer) && CVPixelBufferGetPlaneCount(imageBuffer) >= 2) {
+        need_u64 <= AVX_MAX_DECOMPRESSED_FRAME_SIZE && CVPixelBufferIsPlanar(imageBuffer) &&
+        CVPixelBufferGetPlaneCount(imageBuffer) >= 2) {
         uint32_t ch = (h + 1U) / 2U;
         size_t need = is_p010 ? ((size_t)w * (size_t)h * 4U) : ((size_t)w * (size_t)h + (size_t)w * (size_t)ch);
         if (ctx->frame_buf_size < need) {
@@ -165,9 +159,9 @@ static void vt_output_callback(
             }
         }
         if (ctx->frame_buf && ctx->frame_buf_size >= need) {
-            const uint8_t *y_src  = (const uint8_t *)CVPixelBufferGetBaseAddressOfPlane(imageBuffer, 0);
+            const uint8_t *y_src = (const uint8_t *)CVPixelBufferGetBaseAddressOfPlane(imageBuffer, 0);
             const uint8_t *uv_src = (const uint8_t *)CVPixelBufferGetBaseAddressOfPlane(imageBuffer, 1);
-            size_t y_stride  = CVPixelBufferGetBytesPerRowOfPlane(imageBuffer, 0);
+            size_t y_stride = CVPixelBufferGetBytesPerRowOfPlane(imageBuffer, 0);
             size_t uv_stride = CVPixelBufferGetBytesPerRowOfPlane(imageBuffer, 1);
             size_t min_stride = is_p010 ? ((size_t)w * 2U) : (size_t)w;
 
@@ -212,21 +206,20 @@ static int vt_ensure_session(avx_vt_dec_ctx_t *ctx, CMVideoFormatDescriptionRef 
         kCFAllocatorDefault, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
     if (decoder_spec) {
         if (__builtin_available(macOS 10.9, *)) {
-            CFDictionarySetValue(decoder_spec,
-                                 kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder,
+            CFDictionarySetValue(decoder_spec, kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder,
                                  kCFBooleanTrue);
         }
     }
 
-    CFMutableDictionaryRef dst_attrs = CFDictionaryCreateMutable(
-        kCFAllocatorDefault, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    CFMutableDictionaryRef dst_attrs = CFDictionaryCreateMutable(kCFAllocatorDefault, 1, &kCFTypeDictionaryKeyCallBacks,
+                                                                 &kCFTypeDictionaryValueCallBacks);
     if (dst_attrs) {
         int32_t p010_fmt = (int32_t)kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange;
         int32_t nv12_fmt = (int32_t)kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
         CFNumberRef p010_num = CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &p010_fmt);
         CFNumberRef nv12_num = CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &nv12_fmt);
         if (p010_num && nv12_num) {
-            const void *fmts[2] = { p010_num, nv12_num };
+            const void *fmts[2] = {p010_num, nv12_num};
             CFArrayRef fmt_arr = CFArrayCreate(kCFAllocatorDefault, fmts, 2, &kCFTypeArrayCallBacks);
             if (fmt_arr) {
                 CFDictionarySetValue(dst_attrs, kCVPixelBufferPixelFormatTypeKey, fmt_arr);
@@ -237,27 +230,14 @@ static int vt_ensure_session(avx_vt_dec_ctx_t *ctx, CMVideoFormatDescriptionRef 
         if (nv12_num) CFRelease(nv12_num);
     }
 
-    VTDecompressionOutputCallbackRecord cb_rec = {
-        .decompressionOutputCallback = vt_output_callback,
-        .decompressionOutputRefCon = ctx
-    };
+    VTDecompressionOutputCallbackRecord cb_rec = {.decompressionOutputCallback = vt_output_callback,
+                                                  .decompressionOutputRefCon = ctx};
 
-    OSStatus st = VTDecompressionSessionCreate(
-        kCFAllocatorDefault,
-        ctx->fmt_desc,
-        decoder_spec,
-        dst_attrs,
-        &cb_rec,
-        &ctx->session);
+    OSStatus st = VTDecompressionSessionCreate(kCFAllocatorDefault, ctx->fmt_desc, decoder_spec, dst_attrs, &cb_rec,
+                                               &ctx->session);
     if (st != noErr && decoder_spec) {
         /* Retry without hardware requirement if hardware decoder block is absent */
-        st = VTDecompressionSessionCreate(
-            kCFAllocatorDefault,
-            ctx->fmt_desc,
-            NULL,
-            dst_attrs,
-            &cb_rec,
-            &ctx->session);
+        st = VTDecompressionSessionCreate(kCFAllocatorDefault, ctx->fmt_desc, NULL, dst_attrs, &cb_rec, &ctx->session);
     }
 
     if (decoder_spec) CFRelease(decoder_spec);
@@ -277,16 +257,15 @@ static int vt_rebuild_h264_hevc_format(avx_vt_dec_ctx_t *ctx, bool is_hevc) {
     CMVideoFormatDescriptionRef new_fmt = NULL;
     OSStatus st = -1;
     if (!is_hevc) {
-        const uint8_t *ptrs[2] = { ctx->sps, ctx->pps };
-        size_t sizes[2] = { ctx->sps_len, ctx->pps_len };
-        st = CMVideoFormatDescriptionCreateFromH264ParameterSets(
-            kCFAllocatorDefault, 2, ptrs, sizes, 4, &new_fmt);
+        const uint8_t *ptrs[2] = {ctx->sps, ctx->pps};
+        size_t sizes[2] = {ctx->sps_len, ctx->pps_len};
+        st = CMVideoFormatDescriptionCreateFromH264ParameterSets(kCFAllocatorDefault, 2, ptrs, sizes, 4, &new_fmt);
     } else {
         if (!ctx->vps) return -1;
-        const uint8_t *ptrs[3] = { ctx->vps, ctx->sps, ctx->pps };
-        size_t sizes[3] = { ctx->vps_len, ctx->sps_len, ctx->pps_len };
-        st = CMVideoFormatDescriptionCreateFromHEVCParameterSets(
-            kCFAllocatorDefault, 3, ptrs, sizes, 4, NULL, &new_fmt);
+        const uint8_t *ptrs[3] = {ctx->vps, ctx->sps, ctx->pps};
+        size_t sizes[3] = {ctx->vps_len, ctx->sps_len, ctx->pps_len};
+        st =
+            CMVideoFormatDescriptionCreateFromHEVCParameterSets(kCFAllocatorDefault, 3, ptrs, sizes, 4, NULL, &new_fmt);
     }
     if (st != noErr || !new_fmt) {
         if (new_fmt) CFRelease(new_fmt);
@@ -319,18 +298,17 @@ static int vt_rebuild_av1_format(avx_vt_dec_ctx_t *ctx, const uint8_t *seq_obu, 
     free(av1c);
     if (!av1c_data) return -1;
 
-    CFMutableDictionaryRef atoms = CFDictionaryCreateMutable(
-        kCFAllocatorDefault, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-    CFMutableDictionaryRef exts = CFDictionaryCreateMutable(
-        kCFAllocatorDefault, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    CFMutableDictionaryRef atoms = CFDictionaryCreateMutable(kCFAllocatorDefault, 1, &kCFTypeDictionaryKeyCallBacks,
+                                                             &kCFTypeDictionaryValueCallBacks);
+    CFMutableDictionaryRef exts = CFDictionaryCreateMutable(kCFAllocatorDefault, 1, &kCFTypeDictionaryKeyCallBacks,
+                                                            &kCFTypeDictionaryValueCallBacks);
 
     CMVideoFormatDescriptionRef new_fmt = NULL;
     if (atoms && exts) {
         CFStringRef key_av1c = CFSTR("av1C");
         CFDictionarySetValue(atoms, key_av1c, av1c_data);
         CFDictionarySetValue(exts, kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms, atoms);
-        CMVideoFormatDescriptionCreate(
-            kCFAllocatorDefault, kCMVideoCodecType_AV1, w, h, exts, &new_fmt);
+        CMVideoFormatDescriptionCreate(kCFAllocatorDefault, kCMVideoCodecType_AV1, w, h, exts, &new_fmt);
     }
 
     if (atoms) CFRelease(atoms);
@@ -355,39 +333,22 @@ static int vt_dec_create(const avx_video_dec_cfg_t *cfg, void **backend_ctx) {
 }
 
 static int vt_decode_sample_buffer(avx_vt_dec_ctx_t *ctx, const uint8_t *sample_bytes, size_t sample_len,
-                                   oavx_video_frame_t *out_frame)
-{
+                                   oavx_video_frame_t *out_frame) {
     if (!ctx->session || !ctx->fmt_desc || sample_len == 0) {
         return AVX_VIDEO_CODEC_NEED_MORE_DATA;
     }
 
     CMBlockBufferRef block_buf = NULL;
-    OSStatus st = CMBlockBufferCreateWithMemoryBlock(
-        kCFAllocatorDefault,
-        (void *)sample_bytes,
-        sample_len,
-        kCFAllocatorNull,
-        NULL,
-        0,
-        sample_len,
-        0,
-        &block_buf);
+    OSStatus st = CMBlockBufferCreateWithMemoryBlock(kCFAllocatorDefault, (void *)sample_bytes, sample_len,
+                                                     kCFAllocatorNull, NULL, 0, sample_len, 0, &block_buf);
     if (st != noErr || !block_buf) {
         if (block_buf) CFRelease(block_buf);
         return AVX_VIDEO_CODEC_ERROR;
     }
 
     CMSampleBufferRef sample_buf = NULL;
-    st = CMSampleBufferCreateReady(
-        kCFAllocatorDefault,
-        block_buf,
-        ctx->fmt_desc,
-        1,
-        0,
-        NULL,
-        1,
-        &sample_len,
-        &sample_buf);
+    st = CMSampleBufferCreateReady(kCFAllocatorDefault, block_buf, ctx->fmt_desc, 1, 0, NULL, 1, &sample_len,
+                                   &sample_buf);
     CFRelease(block_buf);
     if (st != noErr || !sample_buf) {
         if (sample_buf) CFRelease(sample_buf);
@@ -431,10 +392,7 @@ static int vt_decode_sample_buffer(avx_vt_dec_ctx_t *ctx, const uint8_t *sample_
 }
 
 /* Packages Annex-B NAL stream into CMSampleBuffer and feeds VideoToolbox hardware decompression. */
-static int vt_dec_decode(void *backend_ctx,
-                         const uint8_t *pkt_data, size_t pkt_size,
-                         oavx_video_frame_t *out_frame)
-{
+static int vt_dec_decode(void *backend_ctx, const uint8_t *pkt_data, size_t pkt_size, oavx_video_frame_t *out_frame) {
     avx_vt_dec_ctx_t *ctx = (avx_vt_dec_ctx_t *)backend_ctx;
     if (!ctx || !pkt_data || pkt_size == 0 || !out_frame) {
         return AVX_VIDEO_CODEC_ERROR;
@@ -443,8 +401,10 @@ static int vt_dec_decode(void *backend_ctx,
     if (ctx->src_fourcc == OAVX_FOURCC_VIDEO_TYPE_AV01) {
         size_t pos = 0;
         if (pkt_size >= 4 && pkt_data[0] == 0 && pkt_data[1] == 0) {
-            if (pkt_data[2] == 1) pos = 3;
-            else if (pkt_data[2] == 0 && pkt_data[3] == 1) pos = 4;
+            if (pkt_data[2] == 1)
+                pos = 3;
+            else if (pkt_data[2] == 0 && pkt_data[3] == 1)
+                pos = 4;
         }
         while (pos < pkt_size) {
             size_t obu_start = pos;
@@ -504,8 +464,10 @@ static int vt_dec_decode(void *backend_ctx,
     while (pos < pkt_size) {
         size_t sc_len = 0;
         if (pos + 3 <= pkt_size && pkt_data[pos] == 0 && pkt_data[pos + 1] == 0) {
-            if (pkt_data[pos + 2] == 1) sc_len = 3;
-            else if (pos + 4 <= pkt_size && pkt_data[pos + 2] == 0 && pkt_data[pos + 3] == 1) sc_len = 4;
+            if (pkt_data[pos + 2] == 1)
+                sc_len = 3;
+            else if (pos + 4 <= pkt_size && pkt_data[pos + 2] == 0 && pkt_data[pos + 3] == 1)
+                sc_len = 4;
         }
 
         size_t nalu_start;
@@ -537,13 +499,25 @@ static int vt_dec_decode(void *backend_ctx,
             bool is_param = false;
             if (!is_hevc) {
                 uint8_t ntype = np[0] & 0x1F;
-                if (ntype == 7)      { vt_replace_buf(&ctx->sps, &ctx->sps_len, np, nlen, &params_changed); is_param = true; }
-                else if (ntype == 8) { vt_replace_buf(&ctx->pps, &ctx->pps_len, np, nlen, &params_changed); is_param = true; }
+                if (ntype == 7) {
+                    vt_replace_buf(&ctx->sps, &ctx->sps_len, np, nlen, &params_changed);
+                    is_param = true;
+                } else if (ntype == 8) {
+                    vt_replace_buf(&ctx->pps, &ctx->pps_len, np, nlen, &params_changed);
+                    is_param = true;
+                }
             } else {
                 uint8_t ntype = (np[0] >> 1) & 0x3F;
-                if (ntype == 32)      { vt_replace_buf(&ctx->vps, &ctx->vps_len, np, nlen, &params_changed); is_param = true; }
-                else if (ntype == 33) { vt_replace_buf(&ctx->sps, &ctx->sps_len, np, nlen, &params_changed); is_param = true; }
-                else if (ntype == 34) { vt_replace_buf(&ctx->pps, &ctx->pps_len, np, nlen, &params_changed); is_param = true; }
+                if (ntype == 32) {
+                    vt_replace_buf(&ctx->vps, &ctx->vps_len, np, nlen, &params_changed);
+                    is_param = true;
+                } else if (ntype == 33) {
+                    vt_replace_buf(&ctx->sps, &ctx->sps_len, np, nlen, &params_changed);
+                    is_param = true;
+                } else if (ntype == 34) {
+                    vt_replace_buf(&ctx->pps, &ctx->pps_len, np, nlen, &params_changed);
+                    is_param = true;
+                }
             }
 
             if (!is_param && avcc_len + 4 + nlen <= ctx->avcc_cap) {
@@ -577,16 +551,14 @@ static void vt_dec_reset(void *backend_ctx) {
     VTDecompressionSessionWaitForAsynchronousFrames(ctx->session);
 }
 
-static const avx_video_decoder_ops_t s_vt_decoder_ops = {
-    .name = "videotoolbox",
-    .priority = 90,
-    .is_hardware = true,
-    .supports_fourcc = vt_dec_supports_fourcc,
-    .create = vt_dec_create,
-    .decode = vt_dec_decode,
-    .reset = vt_dec_reset,
-    .destroy = vt_dec_destroy
-};
+static const avx_video_decoder_ops_t s_vt_decoder_ops = {.name = "videotoolbox",
+                                                         .priority = 90,
+                                                         .is_hardware = true,
+                                                         .supports_fourcc = vt_dec_supports_fourcc,
+                                                         .create = vt_dec_create,
+                                                         .decode = vt_dec_decode,
+                                                         .reset = vt_dec_reset,
+                                                         .destroy = vt_dec_destroy};
 
 const avx_video_decoder_ops_t *avx_video_vt_get_ops(void) {
     return &s_vt_decoder_ops;
@@ -597,35 +569,30 @@ const avx_video_decoder_ops_t *avx_video_vt_get_ops(void) {
 /* ========================================================================= */
 
 typedef struct {
-    uint32_t                target_fourcc;
-    uint32_t                width;
-    uint32_t                height;
-    int32_t                 fps_num;
-    int32_t                 fps_den;
-    uint32_t                bitrate_kbps;
-    uint8_t                 quality;
-    int64_t                 frame_count;
+    uint32_t target_fourcc;
+    uint32_t width;
+    uint32_t height;
+    int32_t fps_num;
+    int32_t fps_den;
+    uint32_t bitrate_kbps;
+    uint8_t quality;
+    int64_t frame_count;
 
     VTCompressionSessionRef session;
-    bool                    force_keyframe;
+    bool force_keyframe;
 
-    uint8_t                *out_buf;
-    size_t                  out_cap;
-    size_t                  out_size;
-    bool                    out_is_keyframe;
-    bool                    encode_error;
+    uint8_t *out_buf;
+    size_t out_cap;
+    size_t out_size;
+    bool out_is_keyframe;
+    bool encode_error;
 
-    uint8_t                *tmp_buf;
-    size_t                  tmp_cap;
+    uint8_t *tmp_buf;
+    size_t tmp_cap;
 } avx_vt_enc_ctx_t;
 
-static void vt_compression_output_callback(
-    void *outputCallbackRefCon,
-    void *sourceFrameRefCon,
-    OSStatus status,
-    VTEncodeInfoFlags infoFlags,
-    CMSampleBufferRef sampleBuffer)
-{
+static void vt_compression_output_callback(void *outputCallbackRefCon, void *sourceFrameRefCon, OSStatus status,
+                                           VTEncodeInfoFlags infoFlags, CMSampleBufferRef sampleBuffer) {
     (void)sourceFrameRefCon;
     (void)infoFlags;
     avx_vt_enc_ctx_t *ctx = (avx_vt_enc_ctx_t *)outputCallbackRefCon;
@@ -654,7 +621,9 @@ static void vt_compression_output_callback(
                 size_t sps_size = 0;
                 const uint8_t *pps = NULL;
                 size_t pps_size = 0;
-                if (CMVideoFormatDescriptionGetH264ParameterSetAtIndex(fmt, 0, &sps, &sps_size, &sps_count, NULL) == noErr && sps && sps_size > 0) {
+                if (CMVideoFormatDescriptionGetH264ParameterSetAtIndex(fmt, 0, &sps, &sps_size, &sps_count, NULL) ==
+                        noErr &&
+                    sps && sps_size > 0) {
                     if (write_pos + 4 + sps_size <= ctx->out_cap) {
                         ctx->out_buf[write_pos++] = 0;
                         ctx->out_buf[write_pos++] = 0;
@@ -664,7 +633,9 @@ static void vt_compression_output_callback(
                         write_pos += sps_size;
                     }
                 }
-                if (CMVideoFormatDescriptionGetH264ParameterSetAtIndex(fmt, 1, &pps, &pps_size, &sps_count, NULL) == noErr && pps && pps_size > 0) {
+                if (CMVideoFormatDescriptionGetH264ParameterSetAtIndex(fmt, 1, &pps, &pps_size, &sps_count, NULL) ==
+                        noErr &&
+                    pps && pps_size > 0) {
                     if (write_pos + 4 + pps_size <= ctx->out_cap) {
                         ctx->out_buf[write_pos++] = 0;
                         ctx->out_buf[write_pos++] = 0;
@@ -676,11 +647,14 @@ static void vt_compression_output_callback(
                 }
             } else if (ctx->target_fourcc == OAVX_FOURCC_VIDEO_TYPE_HEVC) {
                 size_t param_count = 0;
-                if (CMVideoFormatDescriptionGetHEVCParameterSetAtIndex(fmt, 0, NULL, NULL, &param_count, NULL) == noErr) {
+                if (CMVideoFormatDescriptionGetHEVCParameterSetAtIndex(fmt, 0, NULL, NULL, &param_count, NULL) ==
+                    noErr) {
                     for (size_t i = 0; i < param_count; ++i) {
                         const uint8_t *param_ptr = NULL;
                         size_t param_size = 0;
-                        if (CMVideoFormatDescriptionGetHEVCParameterSetAtIndex(fmt, i, &param_ptr, &param_size, NULL, NULL) == noErr && param_ptr && param_size > 0) {
+                        if (CMVideoFormatDescriptionGetHEVCParameterSetAtIndex(fmt, i, &param_ptr, &param_size, NULL,
+                                                                               NULL) == noErr &&
+                            param_ptr && param_size > 0) {
                             if (write_pos + 4 + param_size <= ctx->out_cap) {
                                 ctx->out_buf[write_pos++] = 0;
                                 ctx->out_buf[write_pos++] = 0;
@@ -703,7 +677,8 @@ static void vt_compression_output_callback(
         char *data_ptr = NULL;
         CMBlockBufferRef contig_buf = NULL;
         if (CMBlockBufferGetDataPointer(block_buf, 0, NULL, NULL, &data_ptr) != noErr || !data_ptr) {
-            if (CMBlockBufferCreateContiguous(kCFAllocatorDefault, block_buf, kCFAllocatorDefault, NULL, 0, 0, 0, &contig_buf) == noErr) {
+            if (CMBlockBufferCreateContiguous(kCFAllocatorDefault, block_buf, kCFAllocatorDefault, NULL, 0, 0, 0,
+                                              &contig_buf) == noErr) {
                 CMBlockBufferGetDataPointer(contig_buf, 0, NULL, NULL, &data_ptr);
             }
         }
@@ -711,10 +686,9 @@ static void vt_compression_output_callback(
         if (data_ptr) {
             size_t offset = 0;
             while (offset + 4 <= total_len) {
-                uint32_t nal_len = ((uint32_t)(uint8_t)data_ptr[offset + 0] << 24) |
-                                   ((uint32_t)(uint8_t)data_ptr[offset + 1] << 16) |
-                                   ((uint32_t)(uint8_t)data_ptr[offset + 2] << 8)  |
-                                   ((uint32_t)(uint8_t)data_ptr[offset + 3]);
+                uint32_t nal_len =
+                    ((uint32_t)(uint8_t)data_ptr[offset + 0] << 24) | ((uint32_t)(uint8_t)data_ptr[offset + 1] << 16) |
+                    ((uint32_t)(uint8_t)data_ptr[offset + 2] << 8) | ((uint32_t)(uint8_t)data_ptr[offset + 3]);
                 offset += 4;
                 if (offset + nal_len > total_len) break;
 
@@ -737,15 +711,13 @@ static void vt_compression_output_callback(
 }
 
 static bool vt_enc_supports_fourcc(uint32_t target_fourcc) {
-    return (target_fourcc == OAVX_FOURCC_VIDEO_TYPE_H264 ||
-            target_fourcc == OAVX_FOURCC_VIDEO_TYPE_HEVC);
+    return (target_fourcc == OAVX_FOURCC_VIDEO_TYPE_H264 || target_fourcc == OAVX_FOURCC_VIDEO_TYPE_HEVC);
 }
 
 /* Configures Apple VTCompressionSession for real-time low-latency hardware H.264/HEVC encoding. */
 static int vt_enc_create(const avx_video_enc_cfg_t *cfg, void **backend_ctx) {
     if (!cfg || !backend_ctx || !vt_enc_supports_fourcc(cfg->fourcc)) return -1;
-    if (cfg->width == 0 || cfg->height == 0 ||
-        cfg->width > AVX_MAX_VIDEO_WIDTH || cfg->height > AVX_MAX_VIDEO_HEIGHT) {
+    if (cfg->width == 0 || cfg->height == 0 || cfg->width > AVX_MAX_VIDEO_WIDTH || cfg->height > AVX_MAX_VIDEO_HEIGHT) {
         return -1;
     }
 
@@ -760,22 +732,12 @@ static int vt_enc_create(const avx_video_enc_cfg_t *cfg, void **backend_ctx) {
     ctx->bitrate_kbps = cfg->bitrate_kbps;
     ctx->quality = cfg->quality;
 
-    CMVideoCodecType codec_type = (cfg->fourcc == OAVX_FOURCC_VIDEO_TYPE_HEVC)
-                                  ? kCMVideoCodecType_HEVC
-                                  : kCMVideoCodecType_H264;
+    CMVideoCodecType codec_type =
+        (cfg->fourcc == OAVX_FOURCC_VIDEO_TYPE_HEVC) ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264;
 
-    OSStatus status = VTCompressionSessionCreate(
-        kCFAllocatorDefault,
-        (int32_t)cfg->width,
-        (int32_t)cfg->height,
-        codec_type,
-        NULL,
-        NULL,
-        kCFAllocatorDefault,
-        vt_compression_output_callback,
-        ctx,
-        &ctx->session
-    );
+    OSStatus status =
+        VTCompressionSessionCreate(kCFAllocatorDefault, (int32_t)cfg->width, (int32_t)cfg->height, codec_type, NULL,
+                                   NULL, kCFAllocatorDefault, vt_compression_output_callback, ctx, &ctx->session);
     if (status != noErr || !ctx->session) {
         free(ctx);
         return -1;
@@ -787,8 +749,7 @@ static int vt_enc_create(const avx_video_enc_cfg_t *cfg, void **backend_ctx) {
 
     if (cfg->fourcc == OAVX_FOURCC_VIDEO_TYPE_H264) {
         VTSessionSetProperty(ctx->session, kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_High_AutoLevel);
-    } else if (cfg->src_fourcc == OAVX_FOURCC_VIDEO_TYPE_P216 ||
-               cfg->src_fourcc == OAVX_FOURCC_VIDEO_TYPE_PA16) {
+    } else if (cfg->src_fourcc == OAVX_FOURCC_VIDEO_TYPE_P216 || cfg->src_fourcc == OAVX_FOURCC_VIDEO_TYPE_PA16) {
         VTSessionSetProperty(ctx->session, kVTCompressionPropertyKey_ProfileLevel,
                              kVTProfileLevel_HEVC_Main10_AutoLevel);
     } else {
@@ -809,9 +770,12 @@ static int vt_enc_create(const avx_video_enc_cfg_t *cfg, void **backend_ctx) {
         br_bps = (int32_t)(cfg->bitrate_kbps * 1000U);
     } else {
         uint64_t pixels = (uint64_t)cfg->width * cfg->height;
-        if (pixels >= 3840ULL * 2160ULL) br_bps = 35000000;
-        else if (pixels >= 1920ULL * 1080ULL) br_bps = 12000000;
-        else br_bps = 6000000;
+        if (pixels >= 3840ULL * 2160ULL)
+            br_bps = 35000000;
+        else if (pixels >= 1920ULL * 1080ULL)
+            br_bps = 12000000;
+        else
+            br_bps = 6000000;
     }
     CFNumberRef br_num = CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &br_bps);
     if (br_num) {
@@ -833,33 +797,22 @@ static int vt_enc_create(const avx_video_enc_cfg_t *cfg, void **backend_ctx) {
     return 0;
 }
 
-static CVPixelBufferRef vt_enc_wrap_pixel_buffer(avx_vt_enc_ctx_t *ctx, const oavx_video_frame_t *in, uint32_t w, uint32_t h) {
+static CVPixelBufferRef vt_enc_wrap_pixel_buffer(avx_vt_enc_ctx_t *ctx, const oavx_video_frame_t *in, uint32_t w,
+                                                 uint32_t h) {
     if (!in || !in->planes[0]) return NULL;
 
     CVPixelBufferRef px_buf = NULL;
     if (in->fourcc == OAVX_FOURCC_VIDEO_TYPE_UYVY) {
         size_t stride = in->strides[0] ? in->strides[0] : (size_t)w * 2ULL;
-        CVPixelBufferCreateWithBytes(
-            kCFAllocatorDefault, w, h,
-            kCVPixelFormatType_422YpCbCr8,
-            in->planes[0], stride,
-            NULL, NULL, NULL, &px_buf
-        );
+        CVPixelBufferCreateWithBytes(kCFAllocatorDefault, w, h, kCVPixelFormatType_422YpCbCr8, in->planes[0], stride,
+                                     NULL, NULL, NULL, &px_buf);
     } else if (in->fourcc == OAVX_FOURCC_VIDEO_TYPE_NV12) {
-        void *ptrs[2] = { in->planes[0], in->planes[1] ? in->planes[1] : (in->planes[0] + (size_t)w * h) };
-        size_t widths[2] = { w, (w + 1U) / 2U };
-        size_t heights[2] = { h, (h + 1U) / 2U };
-        size_t strides[2] = {
-            in->strides[0] ? in->strides[0] : (size_t)w,
-            in->strides[1] ? in->strides[1] : (size_t)w
-        };
-        CVPixelBufferCreateWithPlanarBytes(
-            kCFAllocatorDefault, w, h,
-            kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-            NULL, 0,
-            2, ptrs, widths, heights, strides,
-            NULL, NULL, NULL, &px_buf
-        );
+        void *ptrs[2] = {in->planes[0], in->planes[1] ? in->planes[1] : (in->planes[0] + (size_t)w * h)};
+        size_t widths[2] = {w, (w + 1U) / 2U};
+        size_t heights[2] = {h, (h + 1U) / 2U};
+        size_t strides[2] = {in->strides[0] ? in->strides[0] : (size_t)w, in->strides[1] ? in->strides[1] : (size_t)w};
+        CVPixelBufferCreateWithPlanarBytes(kCFAllocatorDefault, w, h, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                           NULL, 0, 2, ptrs, widths, heights, strides, NULL, NULL, NULL, &px_buf);
     } else if (in->fourcc == OAVX_FOURCC_VIDEO_TYPE_P216) {
         if (ctx && ctx->target_fourcc == OAVX_FOURCC_VIDEO_TYPE_H264) {
             size_t needed = (size_t)w * (size_t)h * 2ULL;
@@ -870,36 +823,22 @@ static CVPixelBufferRef vt_enc_wrap_pixel_buffer(avx_vt_enc_ctx_t *ctx, const oa
                 ctx->tmp_cap = needed;
             }
             avx_color_p216_to_uyvy(in->planes[0], ctx->tmp_buf, (int)w, (int)h);
-            CVPixelBufferCreateWithBytes(
-                kCFAllocatorDefault, w, h,
-                kCVPixelFormatType_422YpCbCr8,
-                ctx->tmp_buf, (size_t)w * 2ULL,
-                NULL, NULL, NULL, &px_buf
-            );
+            CVPixelBufferCreateWithBytes(kCFAllocatorDefault, w, h, kCVPixelFormatType_422YpCbCr8, ctx->tmp_buf,
+                                         (size_t)w * 2ULL, NULL, NULL, NULL, &px_buf);
         } else {
-            void *ptrs[2] = { in->planes[0], in->planes[1] ? in->planes[1] : (in->planes[0] + (size_t)w * h * 2ULL) };
-            size_t widths[2] = { w, (w + 1U) / 2U };
-            size_t heights[2] = { h, h };
-            size_t strides[2] = {
-                in->strides[0] ? in->strides[0] : (size_t)w * 2ULL,
-                in->strides[1] ? in->strides[1] : (size_t)w * 2ULL
-            };
-            CVPixelBufferCreateWithPlanarBytes(
-                kCFAllocatorDefault, w, h,
-                kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange,
-                NULL, 0,
-                2, ptrs, widths, heights, strides,
-                NULL, NULL, NULL, &px_buf
-            );
+            void *ptrs[2] = {in->planes[0], in->planes[1] ? in->planes[1] : (in->planes[0] + (size_t)w * h * 2ULL)};
+            size_t widths[2] = {w, (w + 1U) / 2U};
+            size_t heights[2] = {h, h};
+            size_t strides[2] = {in->strides[0] ? in->strides[0] : (size_t)w * 2ULL,
+                                 in->strides[1] ? in->strides[1] : (size_t)w * 2ULL};
+            CVPixelBufferCreateWithPlanarBytes(kCFAllocatorDefault, w, h,
+                                               kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, NULL, 0, 2, ptrs,
+                                               widths, heights, strides, NULL, NULL, NULL, &px_buf);
         }
     } else if (in->fourcc == OAVX_FOURCC_VIDEO_TYPE_BGRA || in->fourcc == OAVX_FOURCC_VIDEO_TYPE_BGRX) {
         size_t stride = in->strides[0] ? in->strides[0] : (size_t)w * 4ULL;
-        CVPixelBufferCreateWithBytes(
-            kCFAllocatorDefault, w, h,
-            kCVPixelFormatType_32BGRA,
-            in->planes[0], stride,
-            NULL, NULL, NULL, &px_buf
-        );
+        CVPixelBufferCreateWithBytes(kCFAllocatorDefault, w, h, kCVPixelFormatType_32BGRA, in->planes[0], stride, NULL,
+                                     NULL, NULL, &px_buf);
     } else if (in->fourcc == OAVX_FOURCC_VIDEO_TYPE_RGBA || in->fourcc == OAVX_FOURCC_VIDEO_TYPE_RGBX) {
         if (ctx) {
             size_t needed = (size_t)w * (size_t)h * 4ULL;
@@ -910,45 +849,27 @@ static CVPixelBufferRef vt_enc_wrap_pixel_buffer(avx_vt_enc_ctx_t *ctx, const oa
                 ctx->tmp_cap = needed;
             }
             avx_color_rgba_to_bgra(in->planes[0], ctx->tmp_buf, (int)w, (int)h);
-            CVPixelBufferCreateWithBytes(
-                kCFAllocatorDefault, w, h,
-                kCVPixelFormatType_32BGRA,
-                ctx->tmp_buf, (size_t)w * 4ULL,
-                NULL, NULL, NULL, &px_buf
-            );
+            CVPixelBufferCreateWithBytes(kCFAllocatorDefault, w, h, kCVPixelFormatType_32BGRA, ctx->tmp_buf,
+                                         (size_t)w * 4ULL, NULL, NULL, NULL, &px_buf);
         }
     } else if (in->fourcc == OAVX_FOURCC_VIDEO_TYPE_I420 || in->fourcc == OAVX_FOURCC_VIDEO_TYPE_YV12) {
         uint32_t cw = (w + 1U) / 2U;
         uint32_t ch = (h + 1U) / 2U;
-        void *ptrs[3] = {
-            in->planes[0],
-            in->planes[1] ? in->planes[1] : (in->planes[0] + (size_t)w * h),
-            in->planes[2] ? in->planes[2] : (in->planes[0] + (size_t)w * h + (size_t)cw * ch)
-        };
-        size_t widths[3] = { w, cw, cw };
-        size_t heights[3] = { h, ch, ch };
-        size_t strides[3] = {
-            in->strides[0] ? in->strides[0] : (size_t)w,
-            in->strides[1] ? in->strides[1] : (size_t)cw,
-            in->strides[2] ? in->strides[2] : (size_t)cw
-        };
-        CVPixelBufferCreateWithPlanarBytes(
-            kCFAllocatorDefault, w, h,
-            kCVPixelFormatType_420YpCbCr8Planar,
-            NULL, 0,
-            3, ptrs, widths, heights, strides,
-            NULL, NULL, NULL, &px_buf
-        );
+        void *ptrs[3] = {in->planes[0], in->planes[1] ? in->planes[1] : (in->planes[0] + (size_t)w * h),
+                         in->planes[2] ? in->planes[2] : (in->planes[0] + (size_t)w * h + (size_t)cw * ch)};
+        size_t widths[3] = {w, cw, cw};
+        size_t heights[3] = {h, ch, ch};
+        size_t strides[3] = {in->strides[0] ? in->strides[0] : (size_t)w, in->strides[1] ? in->strides[1] : (size_t)cw,
+                             in->strides[2] ? in->strides[2] : (size_t)cw};
+        CVPixelBufferCreateWithPlanarBytes(kCFAllocatorDefault, w, h, kCVPixelFormatType_420YpCbCr8Planar, NULL, 0, 3,
+                                           ptrs, widths, heights, strides, NULL, NULL, NULL, &px_buf);
     }
     return px_buf;
 }
 
 /* Wraps input frame in CVPixelBufferRef, submits to VTCompressionSession, and drains NAL packets. */
-static int vt_enc_encode(void *backend_ctx,
-                         const oavx_video_frame_t *in_frame,
-                         uint8_t *out_buf, size_t out_cap,
-                         size_t *out_size, bool *out_is_keyframe)
-{
+static int vt_enc_encode(void *backend_ctx, const oavx_video_frame_t *in_frame, uint8_t *out_buf, size_t out_cap,
+                         size_t *out_size, bool *out_is_keyframe) {
     avx_vt_enc_ctx_t *ctx = (avx_vt_enc_ctx_t *)backend_ctx;
     if (!ctx || !ctx->session || !in_frame || !out_buf || !out_size || out_cap < 16) {
         return AVX_VIDEO_CODEC_ERROR;
@@ -975,25 +896,15 @@ static int vt_enc_encode(void *backend_ctx,
 
     CFDictionaryRef frame_props = NULL;
     if (ctx->force_keyframe) {
-        const void *keys[] = { kVTEncodeFrameOptionKey_ForceKeyFrame };
-        const void *vals[] = { kCFBooleanTrue };
-        frame_props = CFDictionaryCreate(
-            kCFAllocatorDefault, keys, vals, 1,
-            &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks
-        );
+        const void *keys[] = {kVTEncodeFrameOptionKey_ForceKeyFrame};
+        const void *vals[] = {kCFBooleanTrue};
+        frame_props = CFDictionaryCreate(kCFAllocatorDefault, keys, vals, 1, &kCFTypeDictionaryKeyCallBacks,
+                                         &kCFTypeDictionaryValueCallBacks);
         ctx->force_keyframe = false;
     }
 
     VTEncodeInfoFlags flags = 0;
-    OSStatus st = VTCompressionSessionEncodeFrame(
-        ctx->session,
-        px_buf,
-        pts,
-        kCMTimeInvalid,
-        frame_props,
-        NULL,
-        &flags
-    );
+    OSStatus st = VTCompressionSessionEncodeFrame(ctx->session, px_buf, pts, kCMTimeInvalid, frame_props, NULL, &flags);
     if (frame_props) CFRelease(frame_props);
     CVPixelBufferRelease(px_buf);
 
@@ -1046,17 +957,15 @@ static void vt_enc_destroy(void *backend_ctx) {
     free(ctx);
 }
 
-static const avx_video_encoder_ops_t s_vt_encoder_ops = {
-    .name = "videotoolbox",
-    .priority = 90,
-    .is_hardware = true,
-    .supports_fourcc = vt_enc_supports_fourcc,
-    .create = vt_enc_create,
-    .encode = vt_enc_encode,
-    .set_quality = vt_enc_set_quality,
-    .request_keyframe = vt_enc_request_keyframe,
-    .destroy = vt_enc_destroy
-};
+static const avx_video_encoder_ops_t s_vt_encoder_ops = {.name = "videotoolbox",
+                                                         .priority = 90,
+                                                         .is_hardware = true,
+                                                         .supports_fourcc = vt_enc_supports_fourcc,
+                                                         .create = vt_enc_create,
+                                                         .encode = vt_enc_encode,
+                                                         .set_quality = vt_enc_set_quality,
+                                                         .request_keyframe = vt_enc_request_keyframe,
+                                                         .destroy = vt_enc_destroy};
 
 const avx_video_encoder_ops_t *avx_video_vt_get_encoder_ops(void) {
     return &s_vt_encoder_ops;

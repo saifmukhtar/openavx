@@ -15,10 +15,10 @@
 #include "monocypher.h"
 
 #if defined(AVX_OS_POSIX)
-    #include <fcntl.h>
-    #include <unistd.h>
+#include <fcntl.h>
+#include <unistd.h>
 #elif defined(AVX_OS_WINDOWS)
-    #include <bcrypt.h>
+#include <bcrypt.h>
 #endif
 
 static inline void store_le16(uint8_t *p, uint16_t v) {
@@ -86,7 +86,8 @@ int avx_crypto_x25519_keypair(uint8_t sk[AVX_CRYPTO_KEY_SIZE], uint8_t pk[AVX_CR
 
 static bool is_all_zero_32(const uint8_t buf[32]) {
     uint8_t acc = 0;
-    for (int i = 0; i < 32; ++i) acc |= buf[i];
+    for (int i = 0; i < 32; ++i)
+        acc |= buf[i];
     return acc == 0;
 }
 
@@ -122,8 +123,7 @@ int avx_crypto_derive_psk(uint8_t psk_out[AVX_CRYPTO_KEY_SIZE], const char *pass
     return 0;
 }
 
-void avx_crypto_hello_auth_r(uint8_t auth_out[AVX_CRYPTO_KEY_SIZE],
-                             const uint8_t psk[AVX_CRYPTO_KEY_SIZE],
+void avx_crypto_hello_auth_r(uint8_t auth_out[AVX_CRYPTO_KEY_SIZE], const uint8_t psk[AVX_CRYPTO_KEY_SIZE],
                              const uint8_t pk_r[AVX_CRYPTO_PK_SIZE]) {
     crypto_blake2b_ctx bctx;
     const char dom[] = "OAVX_E2EE_v2_R_HELLO";
@@ -134,10 +134,8 @@ void avx_crypto_hello_auth_r(uint8_t auth_out[AVX_CRYPTO_KEY_SIZE],
     crypto_wipe(&bctx, sizeof(bctx));
 }
 
-bool avx_crypto_hello_verify_r(const uint8_t auth[AVX_CRYPTO_KEY_SIZE],
-                               bool has_psk,
-                               const uint8_t psk[AVX_CRYPTO_KEY_SIZE],
-                               const uint8_t pk_r[AVX_CRYPTO_PK_SIZE]) {
+bool avx_crypto_hello_verify_r(const uint8_t auth[AVX_CRYPTO_KEY_SIZE], bool has_psk,
+                               const uint8_t psk[AVX_CRYPTO_KEY_SIZE], const uint8_t pk_r[AVX_CRYPTO_PK_SIZE]) {
     if (!has_psk) {
         return is_all_zero_32(auth);
     }
@@ -148,10 +146,8 @@ bool avx_crypto_hello_verify_r(const uint8_t auth[AVX_CRYPTO_KEY_SIZE],
     return ok;
 }
 
-void avx_crypto_hello_auth_s(uint8_t auth_out[AVX_CRYPTO_KEY_SIZE],
-                             const uint8_t psk[AVX_CRYPTO_KEY_SIZE],
-                             const uint8_t pk_s[AVX_CRYPTO_PK_SIZE],
-                             const uint8_t pk_r[AVX_CRYPTO_PK_SIZE]) {
+void avx_crypto_hello_auth_s(uint8_t auth_out[AVX_CRYPTO_KEY_SIZE], const uint8_t psk[AVX_CRYPTO_KEY_SIZE],
+                             const uint8_t pk_s[AVX_CRYPTO_PK_SIZE], const uint8_t pk_r[AVX_CRYPTO_PK_SIZE]) {
     crypto_blake2b_ctx bctx;
     const char dom[] = "OAVX_E2EE_v2_S_HELLO";
     crypto_blake2b_keyed_init(&bctx, AVX_CRYPTO_KEY_SIZE, psk, AVX_CRYPTO_KEY_SIZE);
@@ -162,10 +158,8 @@ void avx_crypto_hello_auth_s(uint8_t auth_out[AVX_CRYPTO_KEY_SIZE],
     crypto_wipe(&bctx, sizeof(bctx));
 }
 
-bool avx_crypto_hello_verify_s(const uint8_t auth[AVX_CRYPTO_KEY_SIZE],
-                               bool has_psk,
-                               const uint8_t psk[AVX_CRYPTO_KEY_SIZE],
-                               const uint8_t pk_s[AVX_CRYPTO_PK_SIZE],
+bool avx_crypto_hello_verify_s(const uint8_t auth[AVX_CRYPTO_KEY_SIZE], bool has_psk,
+                               const uint8_t psk[AVX_CRYPTO_KEY_SIZE], const uint8_t pk_s[AVX_CRYPTO_PK_SIZE],
                                const uint8_t pk_r[AVX_CRYPTO_PK_SIZE]) {
     if (!has_psk) {
         return is_all_zero_32(auth);
@@ -177,10 +171,8 @@ bool avx_crypto_hello_verify_s(const uint8_t auth[AVX_CRYPTO_KEY_SIZE],
     return ok;
 }
 
-int avx_crypto_tcp_derive(avx_crypto_tcp_ctx_t *ctx, bool is_sender,
-                          const uint8_t sk[AVX_CRYPTO_KEY_SIZE],
-                          const uint8_t pk_local[AVX_CRYPTO_PK_SIZE],
-                          const uint8_t pk_remote[AVX_CRYPTO_PK_SIZE],
+int avx_crypto_tcp_derive(avx_crypto_tcp_ctx_t *ctx, bool is_sender, const uint8_t sk[AVX_CRYPTO_KEY_SIZE],
+                          const uint8_t pk_local[AVX_CRYPTO_PK_SIZE], const uint8_t pk_remote[AVX_CRYPTO_PK_SIZE],
                           const uint8_t psk[AVX_CRYPTO_KEY_SIZE]) {
     if (!ctx || !sk || !pk_local || !pk_remote) return -1;
     memset(ctx, 0, sizeof(*ctx));
@@ -326,9 +318,8 @@ static void build_tcp_nonce(uint8_t nonce[AVX_CRYPTO_NONCE_SIZE], uint64_t seq, 
     memcpy(nonce + 16, "OAVX_TCP", 8);
 }
 
-bool avx_crypto_tcp_sendv(avx_crypto_tcp_ctx_t *ctx, avx_socket_t fd,
-                          const void *p1, size_t l1,
-                          const void *p2, size_t l2) {
+bool avx_crypto_tcp_sendv(avx_crypto_tcp_ctx_t *ctx, avx_socket_t fd, const void *p1, size_t l1, const void *p2,
+                          size_t l2) {
     if (fd == AVX_INVALID_SOCKET) return false;
     size_t total = l1 + l2;
     if (total == 0) return true;
@@ -360,9 +351,7 @@ bool avx_crypto_tcp_sendv(avx_crypto_tcp_ctx_t *ctx, avx_socket_t fd,
     ctx->tx_seq++;
 
     uint8_t *mac = plain_tmp + total;
-    crypto_aead_lock(plain_tmp, mac, ctx->tx_key, nonce,
-                     (const uint8_t *)&hdr, sizeof(hdr),
-                     plain_tmp, total);
+    crypto_aead_lock(plain_tmp, mac, ctx->tx_key, nonce, (const uint8_t *)&hdr, sizeof(hdr), plain_tmp, total);
     crypto_wipe(nonce, sizeof(nonce));
 
     bool ok = tcp_send_raw_all(fd, wire, wire_len);
@@ -375,8 +364,7 @@ bool avx_crypto_tcp_sendv(avx_crypto_tcp_ctx_t *ctx, avx_socket_t fd,
     return ok;
 }
 
-ssize_t avx_crypto_tcp_recv_all(avx_crypto_tcp_ctx_t *ctx, avx_socket_t fd,
-                                void *buf, size_t len, int timeout_ms) {
+ssize_t avx_crypto_tcp_recv_all(avx_crypto_tcp_ctx_t *ctx, avx_socket_t fd, void *buf, size_t len, int timeout_ms) {
     if (fd == AVX_INVALID_SOCKET || (!buf && len > 0)) return -1;
     if (len == 0) return 0;
 
@@ -421,8 +409,7 @@ ssize_t avx_crypto_tcp_recv_all(avx_crypto_tcp_ctx_t *ctx, avx_socket_t fd,
         uint8_t nonce[AVX_CRYPTO_NONCE_SIZE];
         build_tcp_nonce(nonce, ctx->rx_seq, !ctx->is_sender);
         const uint8_t *mac = ctx->rx_buf + hdr.plain_len;
-        int dec_ok = crypto_aead_unlock(ctx->rx_buf, mac, ctx->rx_key, nonce,
-                                        (const uint8_t *)&hdr, sizeof(hdr),
+        int dec_ok = crypto_aead_unlock(ctx->rx_buf, mac, ctx->rx_key, nonce, (const uint8_t *)&hdr, sizeof(hdr),
                                         ctx->rx_buf, hdr.plain_len);
         crypto_wipe(nonce, sizeof(nonce));
         if (dec_ok != 0) {
@@ -437,8 +424,7 @@ ssize_t avx_crypto_tcp_recv_all(avx_crypto_tcp_ctx_t *ctx, avx_socket_t fd,
     return (ssize_t)copied;
 }
 
-static void build_rudp_nonce(uint8_t nonce[AVX_CRYPTO_NONCE_SIZE],
-                             const uint8_t salt[AVX_CRYPTO_SALT_SIZE],
+static void build_rudp_nonce(uint8_t nonce[AVX_CRYPTO_NONCE_SIZE], const uint8_t salt[AVX_CRYPTO_SALT_SIZE],
                              uint32_t frame_seq, uint16_t frag_idx, uint16_t frag_count) {
     memcpy(nonce, salt, AVX_CRYPTO_SALT_SIZE);
     store_le32(nonce + 8, frame_seq);
@@ -459,8 +445,7 @@ int avx_crypto_rudp_init_random(avx_crypto_rudp_ctx_t *ctx) {
     return 0;
 }
 
-int avx_crypto_rudp_set_key(avx_crypto_rudp_ctx_t *ctx,
-                            const uint8_t key[AVX_CRYPTO_KEY_SIZE],
+int avx_crypto_rudp_set_key(avx_crypto_rudp_ctx_t *ctx, const uint8_t key[AVX_CRYPTO_KEY_SIZE],
                             const uint8_t salt[AVX_CRYPTO_SALT_SIZE]) {
     if (!ctx) return -1;
     if (!key || !salt) {
@@ -478,10 +463,8 @@ void avx_crypto_rudp_wipe(avx_crypto_rudp_ctx_t *ctx) {
     crypto_wipe(ctx, sizeof(*ctx));
 }
 
-int avx_crypto_rudp_encrypt(const avx_crypto_rudp_ctx_t *ctx,
-                            uint32_t frame_seq, uint16_t frag_idx, uint16_t frag_count,
-                            const void *ad, size_t ad_len,
-                            const void *plain, size_t plain_len,
+int avx_crypto_rudp_encrypt(const avx_crypto_rudp_ctx_t *ctx, uint32_t frame_seq, uint16_t frag_idx,
+                            uint16_t frag_count, const void *ad, size_t ad_len, const void *plain, size_t plain_len,
                             void *out_buf, size_t *out_len) {
     if (!ctx || !ctx->enabled || !out_buf || !out_len) return -1;
     if (plain_len > 0 && !plain) return -1;
@@ -497,18 +480,14 @@ int avx_crypto_rudp_encrypt(const avx_crypto_rudp_ctx_t *ctx,
 
     uint8_t *cipher = (uint8_t *)out_buf;
     uint8_t *mac = cipher + plain_len;
-    crypto_aead_lock(cipher, mac, ctx->key, nonce,
-                     (const uint8_t *)ad, ad_len,
-                     (const uint8_t *)plain, plain_len);
+    crypto_aead_lock(cipher, mac, ctx->key, nonce, (const uint8_t *)ad, ad_len, (const uint8_t *)plain, plain_len);
     crypto_wipe(nonce, sizeof(nonce));
     *out_len = required;
     return 0;
 }
 
-int avx_crypto_rudp_decrypt(const avx_crypto_rudp_ctx_t *ctx,
-                            uint32_t frame_seq, uint16_t frag_idx, uint16_t frag_count,
-                            const void *ad, size_t ad_len,
-                            const void *in_buf, size_t in_len,
+int avx_crypto_rudp_decrypt(const avx_crypto_rudp_ctx_t *ctx, uint32_t frame_seq, uint16_t frag_idx,
+                            uint16_t frag_count, const void *ad, size_t ad_len, const void *in_buf, size_t in_len,
                             void *plain_out, size_t *out_plain_len) {
     if (!ctx || !ctx->enabled || !in_buf || !plain_out || !out_plain_len) return -1;
     if (in_len < AVX_CRYPTO_RUDP_OVERHEAD) return -1;
@@ -520,9 +499,8 @@ int avx_crypto_rudp_decrypt(const avx_crypto_rudp_ctx_t *ctx,
     uint8_t nonce[AVX_CRYPTO_NONCE_SIZE];
     build_rudp_nonce(nonce, ctx->session_salt, frame_seq, frag_idx, frag_count);
 
-    int ret = crypto_aead_unlock((uint8_t *)plain_out, mac, ctx->key, nonce,
-                                 (const uint8_t *)ad, ad_len,
-                                 cipher, cipher_len);
+    int ret =
+        crypto_aead_unlock((uint8_t *)plain_out, mac, ctx->key, nonce, (const uint8_t *)ad, ad_len, cipher, cipher_len);
     crypto_wipe(nonce, sizeof(nonce));
     if (ret != 0) return -1;
 

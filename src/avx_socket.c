@@ -14,18 +14,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 #if defined(AVX_OS_POSIX)
-    #include <netinet/tcp.h>
-    #include <sys/ioctl.h>
-    #include <ifaddrs.h>
-    #include <net/if.h>
-    #include <netdb.h>
-    #if defined(__linux__)
-        #include <linux/sockios.h>
-    #endif
+#include <netinet/tcp.h>
+#include <sys/ioctl.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netdb.h>
+#if defined(__linux__)
+#include <linux/sockios.h>
+#endif
 #endif
 
 /* Resolves network interface name (e.g. eth0) or IP literal to active unicast IPv4/IPv6 address. */
-bool avx_net_resolve_interface_or_ip(const char* iface_or_ip, char* out_ip, size_t out_len) {
+bool avx_net_resolve_interface_or_ip(const char *iface_or_ip, char *out_ip, size_t out_len) {
     if (!iface_or_ip || iface_or_ip[0] == '\0' || !out_ip || out_len == 0) return false;
 
     /* 1. Direct IPv4 literal validation */
@@ -37,10 +37,10 @@ bool avx_net_resolve_interface_or_ip(const char* iface_or_ip, char* out_ip, size
     }
 
     /* 2. Direct IPv6 literal validation (handles "[::1]" or "::1") */
-    const char* ip_ptr = iface_or_ip;
+    const char *ip_ptr = iface_or_ip;
     char unbracketed[128];
     if (iface_or_ip[0] == '[') {
-        const char* end = strchr(iface_or_ip, ']');
+        const char *end = strchr(iface_or_ip, ']');
         if (end) {
             size_t len = (size_t)(end - (iface_or_ip + 1));
             if (len >= sizeof(unbracketed)) len = sizeof(unbracketed) - 1;
@@ -59,7 +59,8 @@ bool avx_net_resolve_interface_or_ip(const char* iface_or_ip, char* out_ip, size
 
     /* 3. Match by interface name (e.g., "eth0", "lo", "enp47s0", "wlp46s0") */
 #if defined(AVX_OS_WINDOWS) || defined(_WIN32)
-    if (strcmp(iface_or_ip, "lo") == 0 || strcasecmp(iface_or_ip, "loopback") == 0 || strcasecmp(iface_or_ip, "localhost") == 0) {
+    if (strcmp(iface_or_ip, "lo") == 0 || strcasecmp(iface_or_ip, "loopback") == 0 ||
+        strcasecmp(iface_or_ip, "localhost") == 0) {
         strncpy(out_ip, "127.0.0.1", out_len - 1);
         out_ip[out_len - 1] = '\0';
         return true;
@@ -84,13 +85,13 @@ bool avx_net_resolve_interface_or_ip(const char* iface_or_ip, char* out_ip, size
 #endif
         if (match) {
             if (ifa->ifa_addr->sa_family == AF_INET) {
-                struct sockaddr_in *s4 = (struct sockaddr_in*)ifa->ifa_addr;
+                struct sockaddr_in *s4 = (struct sockaddr_in *)ifa->ifa_addr;
                 if (inet_ntop(AF_INET, &s4->sin_addr, out_ip, (socklen_t)out_len) != NULL) {
                     found = true;
                     break;
                 }
             } else if (ifa->ifa_addr->sa_family == AF_INET6) {
-                struct sockaddr_in6 *s6 = (struct sockaddr_in6*)ifa->ifa_addr;
+                struct sockaddr_in6 *s6 = (struct sockaddr_in6 *)ifa->ifa_addr;
                 if (!IN6_IS_ADDR_LINKLOCAL(&s6->sin6_addr)) {
                     if (inet_ntop(AF_INET6, &s6->sin6_addr, out_ip, (socklen_t)out_len) != NULL) {
                         found = true;
@@ -108,7 +109,7 @@ bool avx_net_resolve_interface_or_ip(const char* iface_or_ip, char* out_ip, size
 }
 
 /* Discovers local default outbound IP by querying kernel routing table via unconnected UDP probe. */
-bool avx_net_get_default_ip(char* out_ip, size_t out_len) {
+bool avx_net_get_default_ip(char *out_ip, size_t out_len) {
     if (!out_ip || out_len == 0) return false;
     avx_platform_sockets_init();
 
@@ -120,10 +121,10 @@ bool avx_net_get_default_ip(char* out_ip, size_t out_len) {
         dest.sin_family = AF_INET;
         dest.sin_port = htons(53);
         if (inet_pton(AF_INET, "8.8.8.8", &dest.sin_addr) > 0) {
-            if (connect(sock, (struct sockaddr*)&dest, sizeof(dest)) == 0) {
+            if (connect(sock, (struct sockaddr *)&dest, sizeof(dest)) == 0) {
                 struct sockaddr_in local;
                 avx_socklen_t len = sizeof(local);
-                if (getsockname(sock, (struct sockaddr*)&local, &len) == 0) {
+                if (getsockname(sock, (struct sockaddr *)&local, &len) == 0) {
                     if (local.sin_addr.s_addr != 0 && local.sin_addr.s_addr != htonl(INADDR_LOOPBACK)) {
                         if (inet_ntop(AF_INET, &local.sin_addr, out_ip, (socklen_t)out_len) != NULL) {
                             avx_socket_close(sock);
@@ -147,11 +148,10 @@ bool avx_net_get_default_ip(char* out_ip, size_t out_len) {
             if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) continue;
             if (!(ifa->ifa_flags & IFF_UP) || (ifa->ifa_flags & IFF_LOOPBACK)) continue;
 
-            struct sockaddr_in *s4 = (struct sockaddr_in*)ifa->ifa_addr;
+            struct sockaddr_in *s4 = (struct sockaddr_in *)ifa->ifa_addr;
             char cur_ip[64];
             if (inet_ntop(AF_INET, &s4->sin_addr, cur_ip, sizeof(cur_ip)) != NULL) {
-                bool is_virtual = (strncmp(ifa->ifa_name, "docker", 6) == 0 ||
-                                   strncmp(ifa->ifa_name, "br-", 3) == 0 ||
+                bool is_virtual = (strncmp(ifa->ifa_name, "docker", 6) == 0 || strncmp(ifa->ifa_name, "br-", 3) == 0 ||
                                    strncmp(ifa->ifa_name, "veth", 4) == 0);
                 if (candidate[0] == '\0' || (candidate_is_virtual && !is_virtual)) {
                     snprintf(candidate, sizeof(candidate), "%s", cur_ip);
@@ -184,14 +184,14 @@ bool avx_net_get_default_ip(char* out_ip, size_t out_len) {
 static void avx_socket_set_server_bind_opts(avx_socket_t fd) {
     int opt = 1;
 #if defined(AVX_OS_WINDOWS)
-    setsockopt(fd, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char*)&opt, sizeof(opt));
+    setsockopt(fd, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&opt, sizeof(opt));
 #else
-    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (const char*)&opt, sizeof(opt));
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (const char *)&opt, sizeof(opt));
 #endif
 }
 
 /* Binds non-blocking TCP server socket with exclusive/reuse bind opts and tuned buffers. */
-avx_socket_t avx_socket_create_tcp_server_bind(const char* bind_ip, uint16_t port) {
+avx_socket_t avx_socket_create_tcp_server_bind(const char *bind_ip, uint16_t port) {
     avx_platform_sockets_init();
     int buf_size = 16 * 1024 * 1024; /* 16 MB buffer for video streaming */
 
@@ -203,8 +203,8 @@ avx_socket_t avx_socket_create_tcp_server_bind(const char* bind_ip, uint16_t por
 
         avx_socket_set_server_bind_opts(fd);
         avx_socket_set_nosigpipe(fd);
-        setsockopt(fd, SOL_SOCKET, SO_SNDBUF, (const char*)&buf_size, sizeof(buf_size));
-        setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (const char*)&buf_size, sizeof(buf_size));
+        setsockopt(fd, SOL_SOCKET, SO_SNDBUF, (const char *)&buf_size, sizeof(buf_size));
+        setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (const char *)&buf_size, sizeof(buf_size));
 
         struct sockaddr_in6 addr6;
         memset(&addr6, 0, sizeof(addr6));
@@ -212,7 +212,7 @@ avx_socket_t avx_socket_create_tcp_server_bind(const char* bind_ip, uint16_t por
         addr6.sin6_port = htons(port);
         addr6.sin6_addr = in6;
 
-        if (bind(fd, (struct sockaddr*)&addr6, sizeof(addr6)) < 0 || listen(fd, 8) < 0) {
+        if (bind(fd, (struct sockaddr *)&addr6, sizeof(addr6)) < 0 || listen(fd, 8) < 0) {
             avx_socket_close(fd);
             return AVX_INVALID_SOCKET;
         }
@@ -228,8 +228,8 @@ avx_socket_t avx_socket_create_tcp_server_bind(const char* bind_ip, uint16_t por
 
             avx_socket_set_server_bind_opts(fd);
             avx_socket_set_nosigpipe(fd);
-            setsockopt(fd, SOL_SOCKET, SO_SNDBUF, (const char*)&buf_size, sizeof(buf_size));
-            setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (const char*)&buf_size, sizeof(buf_size));
+            setsockopt(fd, SOL_SOCKET, SO_SNDBUF, (const char *)&buf_size, sizeof(buf_size));
+            setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (const char *)&buf_size, sizeof(buf_size));
 
             struct sockaddr_in addr4;
             memset(&addr4, 0, sizeof(addr4));
@@ -237,7 +237,7 @@ avx_socket_t avx_socket_create_tcp_server_bind(const char* bind_ip, uint16_t por
             addr4.sin_port = htons(port);
             addr4.sin_addr = in4;
 
-            if (bind(fd, (struct sockaddr*)&addr4, sizeof(addr4)) < 0 || listen(fd, 8) < 0) {
+            if (bind(fd, (struct sockaddr *)&addr4, sizeof(addr4)) < 0 || listen(fd, 8) < 0) {
                 avx_socket_close(fd);
                 return AVX_INVALID_SOCKET;
             }
@@ -250,11 +250,11 @@ avx_socket_t avx_socket_create_tcp_server_bind(const char* bind_ip, uint16_t por
     avx_socket_t fd = socket(AF_INET6, SOCK_STREAM, 0);
     if (fd != AVX_INVALID_SOCKET) {
         int no = 0;
-        setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, (const char*)&no, sizeof(no));
+        setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, (const char *)&no, sizeof(no));
         avx_socket_set_server_bind_opts(fd);
         avx_socket_set_nosigpipe(fd);
-        setsockopt(fd, SOL_SOCKET, SO_SNDBUF, (const char*)&buf_size, sizeof(buf_size));
-        setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (const char*)&buf_size, sizeof(buf_size));
+        setsockopt(fd, SOL_SOCKET, SO_SNDBUF, (const char *)&buf_size, sizeof(buf_size));
+        setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (const char *)&buf_size, sizeof(buf_size));
 
         struct sockaddr_in6 addr6;
         memset(&addr6, 0, sizeof(addr6));
@@ -262,7 +262,7 @@ avx_socket_t avx_socket_create_tcp_server_bind(const char* bind_ip, uint16_t por
         addr6.sin6_port = htons(port);
         addr6.sin6_addr = in6addr_any;
 
-        if (bind(fd, (struct sockaddr*)&addr6, sizeof(addr6)) == 0 && listen(fd, 8) == 0) {
+        if (bind(fd, (struct sockaddr *)&addr6, sizeof(addr6)) == 0 && listen(fd, 8) == 0) {
             return fd;
         }
         avx_socket_close(fd);
@@ -274,8 +274,8 @@ avx_socket_t avx_socket_create_tcp_server_bind(const char* bind_ip, uint16_t por
 
     avx_socket_set_server_bind_opts(fd);
     avx_socket_set_nosigpipe(fd);
-    setsockopt(fd, SOL_SOCKET, SO_SNDBUF, (const char*)&buf_size, sizeof(buf_size));
-    setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (const char*)&buf_size, sizeof(buf_size));
+    setsockopt(fd, SOL_SOCKET, SO_SNDBUF, (const char *)&buf_size, sizeof(buf_size));
+    setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (const char *)&buf_size, sizeof(buf_size));
 
     struct sockaddr_in addr4;
     memset(&addr4, 0, sizeof(addr4));
@@ -283,7 +283,7 @@ avx_socket_t avx_socket_create_tcp_server_bind(const char* bind_ip, uint16_t por
     addr4.sin_port = htons(port);
     addr4.sin_addr.s_addr = INADDR_ANY;
 
-    if (bind(fd, (struct sockaddr*)&addr4, sizeof(addr4)) < 0 || listen(fd, 8) < 0) {
+    if (bind(fd, (struct sockaddr *)&addr4, sizeof(addr4)) < 0 || listen(fd, 8) < 0) {
         avx_socket_close(fd);
         return AVX_INVALID_SOCKET;
     }
@@ -294,12 +294,12 @@ avx_socket_t avx_socket_create_tcp_server(uint16_t port) {
     return avx_socket_create_tcp_server_bind(NULL, port);
 }
 
-static struct addrinfo* avx_socket_resolve_tcp(const char* host, uint16_t port) {
+static struct addrinfo *avx_socket_resolve_tcp(const char *host, uint16_t port) {
     if (!host || host[0] == '\0') return NULL;
 
     /* Strip brackets if host is formatted as "[::1]" -> "::1" */
     char clean_host[128];
-    const char* h = host;
+    const char *h = host;
     if (h[0] == '[') {
         h++;
         size_t len = strlen(h);
@@ -317,7 +317,7 @@ static struct addrinfo* avx_socket_resolve_tcp(const char* host, uint16_t port) 
 
     struct addrinfo hints;
     memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_UNSPEC;     /* IPv4 or IPv6 dual-stack */
+    hints.ai_family = AF_UNSPEC; /* IPv4 or IPv6 dual-stack */
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_flags = AI_NUMERICSERV;
 
@@ -336,15 +336,15 @@ static avx_socket_t avx_socket_open_tuned_tcp(const struct addrinfo *rp, bool no
     avx_socket_set_nosigpipe(fd);
 
     int buf_size = 16 * 1024 * 1024;
-    setsockopt(fd, SOL_SOCKET, SO_SNDBUF, (const char*)&buf_size, sizeof(buf_size));
-    setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (const char*)&buf_size, sizeof(buf_size));
+    setsockopt(fd, SOL_SOCKET, SO_SNDBUF, (const char *)&buf_size, sizeof(buf_size));
+    setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (const char *)&buf_size, sizeof(buf_size));
     if (nonblocking) {
         avx_socket_set_nonblocking(fd, true);
     }
     return fd;
 }
 
-avx_socket_t avx_socket_start_nonblocking_connect(const char* host, uint16_t port, bool* connected_now) {
+avx_socket_t avx_socket_start_nonblocking_connect(const char *host, uint16_t port, bool *connected_now) {
     if (connected_now) *connected_now = false;
     struct addrinfo *res = avx_socket_resolve_tcp(host, port);
     if (!res) return AVX_INVALID_SOCKET;
@@ -381,7 +381,7 @@ avx_socket_t avx_socket_start_nonblocking_connect(const char* host, uint16_t por
 }
 
 /* Initiates non-blocking TCP connection with polling deadline to prevent thread hangs. */
-avx_socket_t avx_socket_connect_tcp_timeout(const char* host, uint16_t port, uint32_t timeout_ms) {
+avx_socket_t avx_socket_connect_tcp_timeout(const char *host, uint16_t port, uint32_t timeout_ms) {
     struct addrinfo *res = avx_socket_resolve_tcp(host, port);
     if (!res) return AVX_INVALID_SOCKET;
     struct addrinfo *rp = NULL;
@@ -416,7 +416,7 @@ avx_socket_t avx_socket_connect_tcp_timeout(const char* host, uint16_t port, uin
                 if (sret > 0 && FD_ISSET(fd, &wset) && !FD_ISSET(fd, &eset)) {
                     int sock_err = 0;
                     socklen_t elen = sizeof(sock_err);
-                    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, (char*)&sock_err, &elen) == 0 && sock_err == 0) {
+                    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, (char *)&sock_err, &elen) == 0 && sock_err == 0) {
                         avx_socket_set_nonblocking(fd, false);
                         avx_socket_set_keepalive(fd, 2, 1, 3);
                         avx_socket_set_tcp_nodelay(fd, true);
@@ -461,7 +461,7 @@ avx_socket_t avx_socket_connect_tcp_timeout(const char* host, uint16_t port, uin
     return fd;
 }
 
-avx_socket_t avx_socket_connect_tcp(const char* host, uint16_t port) {
+avx_socket_t avx_socket_connect_tcp(const char *host, uint16_t port) {
     return avx_socket_connect_tcp_timeout(host, port, 3000);
 }
 
@@ -471,7 +471,7 @@ avx_socket_t avx_socket_create_mdns_multicast(void) {
     if (fd == AVX_INVALID_SOCKET) return AVX_INVALID_SOCKET;
 
     int opt = 1;
-    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (const char*)&opt, sizeof(opt));
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (const char *)&opt, sizeof(opt));
     avx_socket_set_nosigpipe(fd);
 
     struct sockaddr_in addr;
@@ -480,7 +480,7 @@ avx_socket_t avx_socket_create_mdns_multicast(void) {
     addr.sin_port = htons(AVX_MDNS_PORT);
     addr.sin_addr.s_addr = INADDR_ANY;
 
-    if (bind(fd, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
+    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
         avx_socket_close(fd);
         return AVX_INVALID_SOCKET;
     }
@@ -490,25 +490,25 @@ avx_socket_t avx_socket_create_mdns_multicast(void) {
     memset(&mreq, 0, sizeof(mreq));
     inet_pton(AF_INET, AVX_MDNS_MCAST_ADDR, &mreq.imr_multiaddr.s_addr);
     mreq.imr_interface.s_addr = htonl(INADDR_ANY);
-    setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, (const char*)&mreq, sizeof(mreq));
+    setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, (const char *)&mreq, sizeof(mreq));
 
     return fd;
 }
 
 /* Zero-Sudo PCAP File Generation (Standard Ethernet DLT_EN10MB = 1) */
-static FILE* g_pcap_file = NULL;
+static FILE *g_pcap_file = NULL;
 static avx_mutex_t g_pcap_lock = AVX_MUTEX_INITIALIZER;
 static uint16_t g_pcap_ip_id = 1;
 
 AVX_PACKED_START
 struct AVX_PACKED pcap_hdr_s {
-    uint32_t magic_number;   /* 0xa1b2c3d4 */
-    uint16_t version_major;  /* 2 */
-    uint16_t version_minor;  /* 4 */
-    int32_t  thiszone;       /* 0 */
-    uint32_t sigfigs;        /* 0 */
-    uint32_t snaplen;        /* 65535 */
-    uint32_t network;        /* 1 = DLT_EN10MB (Standard Ethernet) */
+    uint32_t magic_number;  /* 0xa1b2c3d4 */
+    uint16_t version_major; /* 2 */
+    uint16_t version_minor; /* 4 */
+    int32_t thiszone;       /* 0 */
+    uint32_t sigfigs;       /* 0 */
+    uint32_t snaplen;       /* 65535 */
+    uint32_t network;       /* 1 = DLT_EN10MB (Standard Ethernet) */
 };
 
 struct AVX_PACKED pcaprec_hdr_s {
@@ -519,15 +519,15 @@ struct AVX_PACKED pcaprec_hdr_s {
 };
 AVX_PACKED_END
 
-static uint16_t avx_pcap_ip_checksum(const void* buf, size_t len) {
-    const uint16_t* p = (const uint16_t*)buf;
+static uint16_t avx_pcap_ip_checksum(const void *buf, size_t len) {
+    const uint16_t *p = (const uint16_t *)buf;
     uint32_t sum = 0;
     while (len > 1) {
         sum += *p++;
         len -= 2;
     }
     if (len == 1) {
-        sum += *(const uint8_t*)p;
+        sum += *(const uint8_t *)p;
     }
     while (sum >> 16) {
         sum = (sum & 0xffff) + (sum >> 16);
@@ -535,7 +535,7 @@ static uint16_t avx_pcap_ip_checksum(const void* buf, size_t len) {
     return (uint16_t)(~sum);
 }
 
-void avx_pcap_init(const char* filepath) {
+void avx_pcap_init(const char *filepath) {
     avx_mutex_lock(&g_pcap_lock);
     if (!g_pcap_file && filepath) {
         FILE *check = fopen(filepath, "rb");
@@ -571,7 +571,8 @@ void avx_pcap_init(const char* filepath) {
 }
 
 /* Synthesizes raw Ethernet/IPv4/UDP packets for Wireshark PCAP capture of live stream traffic. */
-void avx_pcap_write_udp(uint32_t src_ip_net, uint16_t src_port_host, uint32_t dst_ip_net, uint16_t dst_port_host, const void* payload, size_t len) {
+void avx_pcap_write_udp(uint32_t src_ip_net, uint16_t src_port_host, uint32_t dst_ip_net, uint16_t dst_port_host,
+                        const void *payload, size_t len) {
     avx_mutex_lock(&g_pcap_lock);
     if (!g_pcap_file) {
         const char *pcap_env = getenv("OPENAVX_DUMP_PCAP");
@@ -588,7 +589,7 @@ void avx_pcap_write_udp(uint32_t src_ip_net, uint16_t src_port_host, uint32_t ds
 
     size_t clamped_len = len > 65000 ? 65000 : len;
     size_t total_frame_len = 14 + 20 + 8 + clamped_len;
-    uint8_t *frame = (uint8_t*)malloc(total_frame_len);
+    uint8_t *frame = (uint8_t *)malloc(total_frame_len);
     if (!frame) {
         avx_mutex_unlock(&g_pcap_lock);
         return;
@@ -643,12 +644,10 @@ void avx_pcap_write_udp(uint32_t src_ip_net, uint16_t src_port_host, uint32_t ds
 
     struct timeval tv;
     avx_gettimeofday(&tv, NULL);
-    struct pcaprec_hdr_s rec = {
-        .ts_sec = (uint32_t)tv.tv_sec,
-        .ts_usec = (uint32_t)tv.tv_usec,
-        .incl_len = (uint32_t)total_frame_len,
-        .orig_len = (uint32_t)(14 + 20 + 8 + len)
-    };
+    struct pcaprec_hdr_s rec = {.ts_sec = (uint32_t)tv.tv_sec,
+                                .ts_usec = (uint32_t)tv.tv_usec,
+                                .incl_len = (uint32_t)total_frame_len,
+                                .orig_len = (uint32_t)(14 + 20 + 8 + len)};
     fwrite(&rec, sizeof(rec), 1, g_pcap_file);
     fwrite(frame, total_frame_len, 1, g_pcap_file);
     fflush(g_pcap_file);
@@ -662,7 +661,8 @@ bool avx_pcap_is_enabled(void) {
     return (pcap_env && pcap_env[0] != '\0');
 }
 
-void avx_pcap_write_tcp(uint32_t src_ip_net, uint16_t src_port_host, uint32_t dst_ip_net, uint16_t dst_port_host, uint32_t seq, uint32_t ack, uint8_t flags, const void* payload, size_t len) {
+void avx_pcap_write_tcp(uint32_t src_ip_net, uint16_t src_port_host, uint32_t dst_ip_net, uint16_t dst_port_host,
+                        uint32_t seq, uint32_t ack, uint8_t flags, const void *payload, size_t len) {
     avx_mutex_lock(&g_pcap_lock);
     if (!g_pcap_file) {
         const char *pcap_env = getenv("OPENAVX_DUMP_PCAP");
@@ -679,7 +679,7 @@ void avx_pcap_write_tcp(uint32_t src_ip_net, uint16_t src_port_host, uint32_t ds
 
     size_t clamped_len = len > 65000 ? 65000 : len;
     size_t total_frame_len = 14 + 20 + 20 + clamped_len;
-    uint8_t *frame = (uint8_t*)malloc(total_frame_len);
+    uint8_t *frame = (uint8_t *)malloc(total_frame_len);
     if (!frame) {
         avx_mutex_unlock(&g_pcap_lock);
         return;
@@ -736,12 +736,10 @@ void avx_pcap_write_tcp(uint32_t src_ip_net, uint16_t src_port_host, uint32_t ds
 
     struct timeval tv;
     avx_gettimeofday(&tv, NULL);
-    struct pcaprec_hdr_s rec = {
-        .ts_sec = (uint32_t)tv.tv_sec,
-        .ts_usec = (uint32_t)tv.tv_usec,
-        .incl_len = (uint32_t)total_frame_len,
-        .orig_len = (uint32_t)(14 + 20 + 20 + len)
-    };
+    struct pcaprec_hdr_s rec = {.ts_sec = (uint32_t)tv.tv_sec,
+                                .ts_usec = (uint32_t)tv.tv_usec,
+                                .incl_len = (uint32_t)total_frame_len,
+                                .orig_len = (uint32_t)(14 + 20 + 20 + len)};
     fwrite(&rec, sizeof(rec), 1, g_pcap_file);
     fwrite(frame, total_frame_len, 1, g_pcap_file);
     fflush(g_pcap_file);
@@ -749,7 +747,7 @@ void avx_pcap_write_tcp(uint32_t src_ip_net, uint16_t src_port_host, uint32_t ds
     avx_mutex_unlock(&g_pcap_lock);
 }
 
-void avx_pcap_write_packet(const void* data, size_t len) {
+void avx_pcap_write_packet(const void *data, size_t len) {
     avx_pcap_write_udp(htonl(0x7F000001), AVX_DEFAULT_PORT, htonl(0x7F000001), AVX_DEFAULT_PORT, data, len);
 }
 
@@ -763,8 +761,8 @@ void avx_pcap_close(void) {
 }
 
 /* Live Terminal Packet Tracer */
-void avx_trace_packet(const char* direction, const char* tag, const void* data, size_t len) {
-    const char* trace_env = getenv("OPENAVX_PACKET_TRACE");
+void avx_trace_packet(const char *direction, const char *tag, const void *data, size_t len) {
+    const char *trace_env = getenv("OPENAVX_PACKET_TRACE");
     if (!trace_env || strcmp(trace_env, "0") == 0) return;
 
     bool use_color = false;
@@ -778,7 +776,7 @@ void avx_trace_packet(const char* direction, const char* tag, const void* data, 
         fprintf(stderr, "[openavx:wire] [debug] %s %s (%zu bytes)\n", direction, tag, len);
     }
 
-    const uint8_t* p = (const uint8_t*)data;
+    const uint8_t *p = (const uint8_t *)data;
     size_t preview_len = len > 64 ? 64 : len;
 
     fprintf(stderr, "  hex : ");
@@ -792,7 +790,10 @@ void avx_trace_packet(const char* direction, const char* tag, const void* data, 
     /* Print ASCII if printable characters detected */
     bool has_ascii = false;
     for (size_t i = 0; i < preview_len; ++i) {
-        if (p[i] >= 32 && p[i] <= 126) { has_ascii = true; break; }
+        if (p[i] >= 32 && p[i] <= 126) {
+            has_ascii = true;
+            break;
+        }
     }
     if (has_ascii) {
         fprintf(stderr, "  asc : \"");
@@ -805,7 +806,8 @@ void avx_trace_packet(const char* direction, const char* tag, const void* data, 
 }
 
 /* Reads kernel socket diagnostics (TCP_INFO / queue ioctls) for RTT, retransmissions, and buffer backlog. */
-void avx_socket_get_diagnostics(avx_socket_t sock, float *out_rtt_ms, uint32_t *out_retrans, uint32_t *out_send_q, uint32_t *out_recv_q) {
+void avx_socket_get_diagnostics(avx_socket_t sock, float *out_rtt_ms, uint32_t *out_retrans, uint32_t *out_send_q,
+                                uint32_t *out_recv_q) {
     if (out_rtt_ms) *out_rtt_ms = 0.0f;
     if (out_retrans) *out_retrans = 0;
     if (out_send_q) *out_send_q = 0;
@@ -829,14 +831,14 @@ void avx_socket_get_diagnostics(avx_socket_t sock, float *out_rtt_ms, uint32_t *
         if (out_recv_q) *out_recv_q = (uint32_t)recv_q;
     }
 #elif defined(AVX_OS_MACOS)
-    #if defined(TCP_CONNECTION_INFO)
+#if defined(TCP_CONNECTION_INFO)
     struct tcp_connection_info info;
     socklen_t len = sizeof(info);
     if (getsockopt(sock, IPPROTO_TCP, TCP_CONNECTION_INFO, &info, &len) == 0) {
         if (out_rtt_ms) *out_rtt_ms = (float)info.tcpi_srtt;
         if (out_retrans) *out_retrans = (uint32_t)info.tcpi_txretransmitpackets;
     }
-    #endif
+#endif
     int recv_q = 0;
     if (ioctl(sock, FIONREAD, &recv_q) == 0 && recv_q > 0) {
         if (out_recv_q) *out_recv_q = (uint32_t)recv_q;

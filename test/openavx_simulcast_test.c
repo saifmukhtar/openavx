@@ -173,7 +173,7 @@ static void test_lazy_simulcast_lifecycle(void) {
     uint32_t xml_len = 0;
     size_t len_read = 0;
     while (len_read < sizeof(xml_len)) {
-        ssize_t r1 = recv(client_fd, (char*)&xml_len + len_read, sizeof(xml_len) - len_read, 0);
+        ssize_t r1 = recv(client_fd, (char *)&xml_len + len_read, sizeof(xml_len) - len_read, 0);
         assert(r1 > 0);
         len_read += (size_t)r1;
     }
@@ -206,7 +206,7 @@ static void test_lazy_simulcast_lifecycle(void) {
     mhdr.timecode = 0;
     mhdr.payload_len = (uint32_t)rev_len;
 
-    send(client_fd, (const char*)&mhdr, sizeof(mhdr), 0);
+    send(client_fd, (const char *)&mhdr, sizeof(mhdr), 0);
     send(client_fd, rev_xml, rev_len, 0);
 
     /* Allow reverse receiver worker thread to process client XML */
@@ -345,7 +345,8 @@ static void test_inflight_profile_migration(void) {
     assert(req_ok == true);
 
     /* Allow reverse worker to process demotion */
-    for (int retry = 0; retry < 50 && (avx_tx_get_wan_client_count(tx) != 0 || avx_tx_is_wan_encoder_active(tx)); ++retry) {
+    for (int retry = 0; retry < 50 && (avx_tx_get_wan_client_count(tx) != 0 || avx_tx_is_wan_encoder_active(tx));
+         ++retry) {
         avx_sleep_ms(20);
     }
 

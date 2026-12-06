@@ -24,29 +24,29 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef HRESULT (WINAPI *pfn_CoInitializeEx)(LPVOID, DWORD);
-typedef void    (WINAPI *pfn_CoTaskMemFree)(LPVOID);
-typedef HRESULT (WINAPI *pfn_MFStartup)(ULONG, DWORD);
-typedef HRESULT (WINAPI *pfn_MFShutdown)(void);
-typedef HRESULT (WINAPI *pfn_MFTEnumEx)(GUID, UINT32, const MFT_REGISTER_TYPE_INFO *,
-                                        const MFT_REGISTER_TYPE_INFO *, IMFActivate ***, UINT32 *);
-typedef HRESULT (WINAPI *pfn_MFCreateMediaType)(IMFMediaType **);
-typedef HRESULT (WINAPI *pfn_MFCreateSample)(IMFSample **);
-typedef HRESULT (WINAPI *pfn_MFCreateMemoryBuffer)(DWORD, IMFMediaBuffer **);
+typedef HRESULT(WINAPI *pfn_CoInitializeEx)(LPVOID, DWORD);
+typedef void(WINAPI *pfn_CoTaskMemFree)(LPVOID);
+typedef HRESULT(WINAPI *pfn_MFStartup)(ULONG, DWORD);
+typedef HRESULT(WINAPI *pfn_MFShutdown)(void);
+typedef HRESULT(WINAPI *pfn_MFTEnumEx)(GUID, UINT32, const MFT_REGISTER_TYPE_INFO *, const MFT_REGISTER_TYPE_INFO *,
+                                       IMFActivate ***, UINT32 *);
+typedef HRESULT(WINAPI *pfn_MFCreateMediaType)(IMFMediaType **);
+typedef HRESULT(WINAPI *pfn_MFCreateSample)(IMFSample **);
+typedef HRESULT(WINAPI *pfn_MFCreateMemoryBuffer)(DWORD, IMFMediaBuffer **);
 
 static avx_mutex_t s_mf_lock = AVX_MUTEX_INITIALIZER;
-static bool        s_mf_loaded = false;
-static bool        s_mf_failed = false;
-static HMODULE     s_ole32_dll = NULL;
-static HMODULE     s_mfplat_dll = NULL;
+static bool s_mf_loaded = false;
+static bool s_mf_failed = false;
+static HMODULE s_ole32_dll = NULL;
+static HMODULE s_mfplat_dll = NULL;
 
-static pfn_CoInitializeEx     p_CoInitializeEx = NULL;
-static pfn_CoTaskMemFree      p_CoTaskMemFree = NULL;
-static pfn_MFStartup          p_MFStartup = NULL;
-static pfn_MFShutdown         p_MFShutdown = NULL;
-static pfn_MFTEnumEx          p_MFTEnumEx = NULL;
-static pfn_MFCreateMediaType  p_MFCreateMediaType = NULL;
-static pfn_MFCreateSample     p_MFCreateSample = NULL;
+static pfn_CoInitializeEx p_CoInitializeEx = NULL;
+static pfn_CoTaskMemFree p_CoTaskMemFree = NULL;
+static pfn_MFStartup p_MFStartup = NULL;
+static pfn_MFShutdown p_MFShutdown = NULL;
+static pfn_MFTEnumEx p_MFTEnumEx = NULL;
+static pfn_MFCreateMediaType p_MFCreateMediaType = NULL;
+static pfn_MFCreateSample p_MFCreateSample = NULL;
 static pfn_MFCreateMemoryBuffer p_MFCreateMemoryBuffer = NULL;
 
 /* Dynamically binds Windows COM and Media Foundation runtime DLLs (ole32.dll, mfplat.dll). */
@@ -69,17 +69,17 @@ static bool mf_load_runtime(void) {
         return false;
     }
 
-    p_CoInitializeEx       = (pfn_CoInitializeEx)(void *)GetProcAddress(s_ole32_dll, "CoInitializeEx");
-    p_CoTaskMemFree        = (pfn_CoTaskMemFree)(void *)GetProcAddress(s_ole32_dll, "CoTaskMemFree");
-    p_MFStartup            = (pfn_MFStartup)(void *)GetProcAddress(s_mfplat_dll, "MFStartup");
-    p_MFShutdown           = (pfn_MFShutdown)(void *)GetProcAddress(s_mfplat_dll, "MFShutdown");
-    p_MFTEnumEx            = (pfn_MFTEnumEx)(void *)GetProcAddress(s_mfplat_dll, "MFTEnumEx");
-    p_MFCreateMediaType    = (pfn_MFCreateMediaType)(void *)GetProcAddress(s_mfplat_dll, "MFCreateMediaType");
-    p_MFCreateSample       = (pfn_MFCreateSample)(void *)GetProcAddress(s_mfplat_dll, "MFCreateSample");
+    p_CoInitializeEx = (pfn_CoInitializeEx)(void *)GetProcAddress(s_ole32_dll, "CoInitializeEx");
+    p_CoTaskMemFree = (pfn_CoTaskMemFree)(void *)GetProcAddress(s_ole32_dll, "CoTaskMemFree");
+    p_MFStartup = (pfn_MFStartup)(void *)GetProcAddress(s_mfplat_dll, "MFStartup");
+    p_MFShutdown = (pfn_MFShutdown)(void *)GetProcAddress(s_mfplat_dll, "MFShutdown");
+    p_MFTEnumEx = (pfn_MFTEnumEx)(void *)GetProcAddress(s_mfplat_dll, "MFTEnumEx");
+    p_MFCreateMediaType = (pfn_MFCreateMediaType)(void *)GetProcAddress(s_mfplat_dll, "MFCreateMediaType");
+    p_MFCreateSample = (pfn_MFCreateSample)(void *)GetProcAddress(s_mfplat_dll, "MFCreateSample");
     p_MFCreateMemoryBuffer = (pfn_MFCreateMemoryBuffer)(void *)GetProcAddress(s_mfplat_dll, "MFCreateMemoryBuffer");
 
-    if (!p_CoInitializeEx || !p_CoTaskMemFree || !p_MFStartup || !p_MFTEnumEx ||
-        !p_MFCreateMediaType || !p_MFCreateSample || !p_MFCreateMemoryBuffer) {
+    if (!p_CoInitializeEx || !p_CoTaskMemFree || !p_MFStartup || !p_MFTEnumEx || !p_MFCreateMediaType ||
+        !p_MFCreateSample || !p_MFCreateMemoryBuffer) {
         s_mf_failed = true;
         avx_mutex_unlock(&s_mf_lock);
         return false;
@@ -104,19 +104,19 @@ static bool mf_load_runtime(void) {
 }
 
 typedef struct {
-    IMFTransform         *mft;
+    IMFTransform *mft;
     IMFMediaEventGenerator *evgen;
-    bool                  is_async;
-    bool                  provider_allocs;
-    uint32_t              src_fourcc;
-    uint32_t              width;
-    uint32_t              height;
-    uint32_t              stride;
-    GUID                  out_subtype;
-    DWORD                 out_buf_size;
-    int                   pending_inputs;
-    uint8_t              *frame_buf;
-    size_t                frame_buf_size;
+    bool is_async;
+    bool provider_allocs;
+    uint32_t src_fourcc;
+    uint32_t width;
+    uint32_t height;
+    uint32_t stride;
+    GUID out_subtype;
+    DWORD out_buf_size;
+    int pending_inputs;
+    uint8_t *frame_buf;
+    size_t frame_buf_size;
 } avx_mf_dec_ctx_t;
 
 static bool mf_fourcc_to_guid(uint32_t fourcc, GUID *out_guid) {
@@ -158,15 +158,15 @@ static int mf_try_set_output_type(avx_mf_dec_ctx_t *ctx, IMFMediaType *mt, const
     memset(&osi, 0, sizeof(osi));
     if (SUCCEEDED(IMFTransform_GetOutputStreamInfo(ctx->mft, 0, &osi))) {
         ctx->out_buf_size = osi.cbSize;
-        ctx->provider_allocs = ((osi.dwFlags & (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES |
-                                                MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES)) != 0);
+        ctx->provider_allocs =
+            ((osi.dwFlags & (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES | MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES)) != 0);
     }
     return 0;
 }
 
 static int mf_select_output_type(avx_mf_dec_ctx_t *ctx) {
     for (int pass = 0; pass < 3; ++pass) {
-        for (DWORD idx = 0; ; ++idx) {
+        for (DWORD idx = 0;; ++idx) {
             if (pass == 0 && idx > 0) break;
             IMFMediaType *mt = NULL;
             HRESULT hr = IMFTransform_GetOutputAvailableType(ctx->mft, 0, idx, &mt);
@@ -175,8 +175,8 @@ static int mf_select_output_type(avx_mf_dec_ctx_t *ctx) {
             GUID sub = {0};
             if (SUCCEEDED(IMFMediaType_GetGUID(mt, &MF_MT_SUBTYPE, &sub))) {
                 bool match = (pass == 1)
-                    ? (IsEqualGUID(&sub, &MFVideoFormat_NV12) || IsEqualGUID(&sub, &MFVideoFormat_I420))
-                    : IsEqualGUID(&sub, &MFVideoFormat_P010);
+                                 ? (IsEqualGUID(&sub, &MFVideoFormat_NV12) || IsEqualGUID(&sub, &MFVideoFormat_I420))
+                                 : IsEqualGUID(&sub, &MFVideoFormat_P010);
                 if (match && mf_try_set_output_type(ctx, mt, &sub) == 0) {
                     IMFMediaType_Release(mt);
                     return 0;
@@ -194,11 +194,11 @@ static bool mf_dec_supports_fourcc(uint32_t src_fourcc) {
         return false;
     }
 
-    MFT_REGISTER_TYPE_INFO in_info = { MFMediaType_Video, in_sub };
+    MFT_REGISTER_TYPE_INFO in_info = {MFMediaType_Video, in_sub};
     IMFActivate **acts = NULL;
     UINT32 count = 0;
-    UINT32 flags = MFT_ENUM_FLAG_HARDWARE | MFT_ENUM_FLAG_SYNCMFT |
-                   MFT_ENUM_FLAG_ASYNCMFT | MFT_ENUM_FLAG_SORTANDFILTER;
+    UINT32 flags =
+        MFT_ENUM_FLAG_HARDWARE | MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_ASYNCMFT | MFT_ENUM_FLAG_SORTANDFILTER;
     HRESULT hr = p_MFTEnumEx(MFT_CATEGORY_VIDEO_DECODER, flags, &in_info, NULL, &acts, &count);
     if (SUCCEEDED(hr) && acts) {
         for (UINT32 i = 0; i < count; ++i) {
@@ -230,7 +230,7 @@ static void mf_dec_destroy(void *backend_ctx) {
 
 /* Enumerates and activates Media Foundation Transforms (MFTEnumEx), preferring hardware decoders. */
 static int mf_try_activate_mft(avx_mf_dec_ctx_t *ctx, const GUID *in_sub, UINT32 flags) {
-    MFT_REGISTER_TYPE_INFO in_info = { MFMediaType_Video, *in_sub };
+    MFT_REGISTER_TYPE_INFO in_info = {MFMediaType_Video, *in_sub};
     IMFActivate **acts = NULL;
     UINT32 count = 0;
     if (FAILED(p_MFTEnumEx(MFT_CATEGORY_VIDEO_DECODER, flags, &in_info, NULL, &acts, &count)) || !acts) {
@@ -327,8 +327,7 @@ static int mf_dec_create(const avx_video_dec_cfg_t *cfg, void **backend_ctx) {
 
     if (mf_try_activate_mft(ctx, &in_sub,
                             MFT_ENUM_FLAG_HARDWARE | MFT_ENUM_FLAG_ASYNCMFT | MFT_ENUM_FLAG_SORTANDFILTER) != 0 &&
-        mf_try_activate_mft(ctx, &in_sub,
-                            MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_SORTANDFILTER) != 0) {
+        mf_try_activate_mft(ctx, &in_sub, MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_SORTANDFILTER) != 0) {
         mf_dec_destroy(ctx);
         return -1;
     }
@@ -394,24 +393,25 @@ static int mf_copy_sample_to_frame(avx_mf_dec_ctx_t *ctx, IMFSample *sample, oav
     size_t min_stride = is_p010 ? ((size_t)w * 2U) : (size_t)w;
     if (w == 0 || h == 0 || w > AVX_MAX_VIDEO_WIDTH || h > AVX_MAX_VIDEO_HEIGHT ||
         need_u64 > AVX_MAX_DECOMPRESSED_FRAME_SIZE || s < min_stride) {
-        if (locked_2d) { IMF2DBuffer_Unlock2D(buf2d); IMF2DBuffer_Release(buf2d); }
-        else           { IMFMediaBuffer_Unlock(buf); }
+        if (locked_2d) {
+            IMF2DBuffer_Unlock2D(buf2d);
+            IMF2DBuffer_Release(buf2d);
+        } else {
+            IMFMediaBuffer_Unlock(buf);
+        }
         IMFMediaBuffer_Release(buf);
         return AVX_VIDEO_CODEC_ERROR;
     }
 
     uint32_t cw = (w + 1U) / 2U;
     uint32_t ch = (h + 1U) / 2U;
-    size_t need = is_p010
-        ? ((size_t)w * (size_t)h * 4U)
-        : (is_nv12
-            ? ((size_t)w * (size_t)h + (size_t)w * (size_t)ch)
-            : ((size_t)w * (size_t)h + 2ULL * (size_t)cw * (size_t)ch));
+    size_t need = is_p010 ? ((size_t)w * (size_t)h * 4U)
+                          : (is_nv12 ? ((size_t)w * (size_t)h + (size_t)w * (size_t)ch)
+                                     : ((size_t)w * (size_t)h + 2ULL * (size_t)cw * (size_t)ch));
 
     if (!locked_2d) {
-        size_t min_src = (is_nv12 || is_p010)
-            ? ((size_t)h * s + (size_t)ch * s)
-            : ((size_t)h * s + 2ULL * (size_t)ch * (s / 2U));
+        size_t min_src =
+            (is_nv12 || is_p010) ? ((size_t)h * s + (size_t)ch * s) : ((size_t)h * s + 2ULL * (size_t)ch * (s / 2U));
         if ((size_t)src_len < min_src) {
             IMFMediaBuffer_Unlock(buf);
             IMFMediaBuffer_Release(buf);
@@ -422,8 +422,12 @@ static int mf_copy_sample_to_frame(avx_mf_dec_ctx_t *ctx, IMFSample *sample, oav
     if (ctx->frame_buf_size < need) {
         uint8_t *nb = (uint8_t *)realloc(ctx->frame_buf, need);
         if (!nb) {
-            if (locked_2d) { IMF2DBuffer_Unlock2D(buf2d); IMF2DBuffer_Release(buf2d); }
-            else           { IMFMediaBuffer_Unlock(buf); }
+            if (locked_2d) {
+                IMF2DBuffer_Unlock2D(buf2d);
+                IMF2DBuffer_Release(buf2d);
+            } else {
+                IMFMediaBuffer_Unlock(buf);
+            }
             IMFMediaBuffer_Release(buf);
             return AVX_VIDEO_CODEC_ERROR;
         }
@@ -465,8 +469,10 @@ static int mf_copy_sample_to_frame(avx_mf_dec_ctx_t *ctx, IMFSample *sample, oav
             const uint8_t *src_v = src_u + (size_t)ch * cs;
             uint8_t *dst_u = ctx->frame_buf + (size_t)w * h;
             uint8_t *dst_v = dst_u + (size_t)cw * ch;
-            for (uint32_t y = 0; y < ch; ++y) memcpy(dst_u + (size_t)y * cw, src_u + (size_t)y * cs, cw);
-            for (uint32_t y = 0; y < ch; ++y) memcpy(dst_v + (size_t)y * cw, src_v + (size_t)y * cs, cw);
+            for (uint32_t y = 0; y < ch; ++y)
+                memcpy(dst_u + (size_t)y * cw, src_u + (size_t)y * cs, cw);
+            for (uint32_t y = 0; y < ch; ++y)
+                memcpy(dst_v + (size_t)y * cw, src_v + (size_t)y * cs, cw);
             out_frame->fourcc = OAVX_FOURCC_VIDEO_TYPE_I420;
             out_frame->planes[0] = ctx->frame_buf;
             out_frame->strides[0] = w;
@@ -481,20 +487,20 @@ static int mf_copy_sample_to_frame(avx_mf_dec_ctx_t *ctx, IMFSample *sample, oav
     out_frame->planes[3] = NULL;
     out_frame->strides[3] = 0;
 
-    if (locked_2d) { IMF2DBuffer_Unlock2D(buf2d); IMF2DBuffer_Release(buf2d); }
-    else           { IMFMediaBuffer_Unlock(buf); }
+    if (locked_2d) {
+        IMF2DBuffer_Unlock2D(buf2d);
+        IMF2DBuffer_Release(buf2d);
+    } else {
+        IMFMediaBuffer_Unlock(buf);
+    }
     IMFMediaBuffer_Release(buf);
     return AVX_VIDEO_CODEC_OK;
 }
 
 /* Submits compressed packet to MFT via ProcessInput and drains decoded pictures via ProcessOutput. */
-static int mf_dec_decode(void *backend_ctx,
-                         const uint8_t *pkt_data, size_t pkt_size,
-                         oavx_video_frame_t *out_frame)
-{
+static int mf_dec_decode(void *backend_ctx, const uint8_t *pkt_data, size_t pkt_size, oavx_video_frame_t *out_frame) {
     avx_mf_dec_ctx_t *ctx = (avx_mf_dec_ctx_t *)backend_ctx;
-    if (!ctx || !ctx->mft || !pkt_data || pkt_size == 0 ||
-        pkt_size > (size_t)0xFFFFFFFFU || !out_frame) {
+    if (!ctx || !ctx->mft || !pkt_data || pkt_size == 0 || pkt_size > (size_t)0xFFFFFFFFU || !out_frame) {
         return AVX_VIDEO_CODEC_ERROR;
     }
 
@@ -558,8 +564,7 @@ static int mf_dec_decode(void *backend_ctx,
         if (!ctx->provider_allocs) {
             DWORD alloc_sz = ctx->out_buf_size ? ctx->out_buf_size : (ctx->width * ctx->height * 2U);
             IMFMediaBuffer *ob = NULL;
-            if (SUCCEEDED(p_MFCreateSample(&caller_sample)) &&
-                SUCCEEDED(p_MFCreateMemoryBuffer(alloc_sz, &ob))) {
+            if (SUCCEEDED(p_MFCreateSample(&caller_sample)) && SUCCEEDED(p_MFCreateMemoryBuffer(alloc_sz, &ob))) {
                 IMFSample_AddBuffer(caller_sample, ob);
                 IMFMediaBuffer_Release(ob);
                 out_data.pSample = caller_sample;
@@ -633,16 +638,14 @@ static void mf_dec_reset(void *backend_ctx) {
     IMFTransform_ProcessMessage(ctx->mft, MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);
 }
 
-static const avx_video_decoder_ops_t s_mf_decoder_ops = {
-    .name = "mediafoundation",
-    .priority = 90,
-    .is_hardware = true,
-    .supports_fourcc = mf_dec_supports_fourcc,
-    .create = mf_dec_create,
-    .decode = mf_dec_decode,
-    .reset = mf_dec_reset,
-    .destroy = mf_dec_destroy
-};
+static const avx_video_decoder_ops_t s_mf_decoder_ops = {.name = "mediafoundation",
+                                                         .priority = 90,
+                                                         .is_hardware = true,
+                                                         .supports_fourcc = mf_dec_supports_fourcc,
+                                                         .create = mf_dec_create,
+                                                         .decode = mf_dec_decode,
+                                                         .reset = mf_dec_reset,
+                                                         .destroy = mf_dec_destroy};
 
 const avx_video_decoder_ops_t *avx_video_mf_get_ops(void) {
     return &s_mf_decoder_ops;

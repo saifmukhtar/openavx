@@ -17,90 +17,68 @@
 #include "avx_platform.h"
 #include "avx_video_codec.h"
 
-#define TEST_CHECK(cond) do { \
-    if (!(cond)) { \
-        fprintf(stderr, "CHECK FAILED at %s:%d: %s\n", __FILE__, __LINE__, #cond); \
-        abort(); \
-    } \
-} while (0)
+#define TEST_CHECK(cond)                                                                                               \
+    do {                                                                                                               \
+        if (!(cond)) {                                                                                                 \
+            fprintf(stderr, "CHECK FAILED at %s:%d: %s\n", __FILE__, __LINE__, #cond);                                 \
+            abort();                                                                                                   \
+        }                                                                                                              \
+    } while (0)
 
 /* Valid 128x128 H.264 Baseline Annex-B bitstream:
  * - Frame 0: SPS (0..26) + PPS (26..35) + IDR slices (35..132)
  * - Frame 1: P-frame slices (132..154)
  */
 static const uint8_t k_h264_f0[132] = {
-    0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0xC0, 0x0B, 0xD9, 0x02, 0x04, 0x6C,
-    0x04, 0x40, 0x00, 0x00, 0x03, 0x00, 0x40, 0x00, 0x00, 0x0F, 0x23, 0xC5,
-    0x0A, 0x92, 0x00, 0x00, 0x00, 0x01, 0x68, 0xCB, 0x83, 0xCB, 0x20, 0x00,
-    0x00, 0x01, 0x65, 0x88, 0x84, 0x04, 0xAF, 0x11, 0x8A, 0x00, 0x02, 0x71,
-    0x31, 0xC0, 0x00, 0x43, 0x5E, 0x38, 0x00, 0x09, 0x46, 0xC9, 0xC9, 0xC9,
-    0xC9, 0xC9, 0xC9, 0xC9, 0xD7, 0x5D, 0x75, 0xD7, 0x5D, 0x75, 0xD7, 0x5D,
-    0x75, 0xD7, 0x5D, 0x75, 0xD7, 0x5D, 0x75, 0xD7, 0x5D, 0x75, 0xE0, 0x00,
-    0x00, 0x01, 0x65, 0x04, 0x22, 0x21, 0x01, 0x2B, 0xC4, 0x62, 0x80, 0x00,
-    0x9C, 0x4C, 0x70, 0x00, 0x10, 0xD7, 0x8E, 0x00, 0x02, 0x51, 0xB2, 0x72,
-    0x72, 0x72, 0x72, 0x72, 0x72, 0x75, 0xD7, 0x5D, 0x75, 0xD7, 0x5D, 0x75,
-    0xD7, 0x5D, 0x75, 0xD7, 0x5D, 0x75, 0xD7, 0x5D, 0x75, 0xD7, 0x5D, 0x78
-};
+    0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0xC0, 0x0B, 0xD9, 0x02, 0x04, 0x6C, 0x04, 0x40, 0x00, 0x00, 0x03, 0x00, 0x40,
+    0x00, 0x00, 0x0F, 0x23, 0xC5, 0x0A, 0x92, 0x00, 0x00, 0x00, 0x01, 0x68, 0xCB, 0x83, 0xCB, 0x20, 0x00, 0x00, 0x01,
+    0x65, 0x88, 0x84, 0x04, 0xAF, 0x11, 0x8A, 0x00, 0x02, 0x71, 0x31, 0xC0, 0x00, 0x43, 0x5E, 0x38, 0x00, 0x09, 0x46,
+    0xC9, 0xC9, 0xC9, 0xC9, 0xC9, 0xC9, 0xC9, 0xD7, 0x5D, 0x75, 0xD7, 0x5D, 0x75, 0xD7, 0x5D, 0x75, 0xD7, 0x5D, 0x75,
+    0xD7, 0x5D, 0x75, 0xD7, 0x5D, 0x75, 0xE0, 0x00, 0x00, 0x01, 0x65, 0x04, 0x22, 0x21, 0x01, 0x2B, 0xC4, 0x62, 0x80,
+    0x00, 0x9C, 0x4C, 0x70, 0x00, 0x10, 0xD7, 0x8E, 0x00, 0x02, 0x51, 0xB2, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x75,
+    0xD7, 0x5D, 0x75, 0xD7, 0x5D, 0x75, 0xD7, 0x5D, 0x75, 0xD7, 0x5D, 0x75, 0xD7, 0x5D, 0x75, 0xD7, 0x5D, 0x78};
 static const size_t k_h264_sps_pps_len = 35;
 
-static const uint8_t k_h264_f1[22] = {
-    0x00, 0x00, 0x00, 0x01, 0x41, 0x9A, 0x38, 0x09, 0xDE, 0x08, 0x60, 0x00,
-    0x00, 0x01, 0x41, 0x04, 0x26, 0x8E, 0x02, 0x77, 0x82, 0x18
-};
+static const uint8_t k_h264_f1[22] = {0x00, 0x00, 0x00, 0x01, 0x41, 0x9A, 0x38, 0x09, 0xDE, 0x08, 0x60,
+                                      0x00, 0x00, 0x01, 0x41, 0x04, 0x26, 0x8E, 0x02, 0x77, 0x82, 0x18};
 
 /* Valid 128x128 HEVC Main Annex-B bitstream:
  * - Frame 0: VPS + SPS + PPS + IDR (0..111)
  * - Frame 1: TRAIL_R (111..127)
  */
 static const uint8_t k_hevc_f0[111] = {
-    0x00, 0x00, 0x00, 0x01, 0x40, 0x01, 0x0C, 0x01, 0xFF, 0xFF, 0x01, 0x60,
-    0x00, 0x00, 0x03, 0x00, 0x90, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00,
-    0x1E, 0x92, 0x80, 0x90, 0x00, 0x00, 0x00, 0x01, 0x42, 0x01, 0x01, 0x01,
-    0x60, 0x00, 0x00, 0x03, 0x00, 0x90, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03,
-    0x00, 0x1E, 0xA0, 0x10, 0x20, 0x20, 0x59, 0x64, 0xA9, 0x24, 0xCA, 0xF0,
-    0x16, 0x80, 0x80, 0x00, 0x00, 0x03, 0x00, 0x80, 0x00, 0x00, 0x0F, 0x04,
-    0x00, 0x00, 0x00, 0x01, 0x44, 0x01, 0xC1, 0x72, 0xB4, 0x22, 0x40, 0x00,
-    0x00, 0x01, 0x28, 0x01, 0xAF, 0x08, 0x60, 0xF9, 0xEE, 0xAD, 0x5F, 0xFD,
-    0x24, 0x5F, 0x89, 0x27, 0xED, 0x10, 0xBF, 0x9F, 0xCA, 0xEA, 0x4D, 0x9B,
-    0x60, 0x25, 0x20
-};
+    0x00, 0x00, 0x00, 0x01, 0x40, 0x01, 0x0C, 0x01, 0xFF, 0xFF, 0x01, 0x60, 0x00, 0x00, 0x03, 0x00, 0x90, 0x00, 0x00,
+    0x03, 0x00, 0x00, 0x03, 0x00, 0x1E, 0x92, 0x80, 0x90, 0x00, 0x00, 0x00, 0x01, 0x42, 0x01, 0x01, 0x01, 0x60, 0x00,
+    0x00, 0x03, 0x00, 0x90, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00, 0x1E, 0xA0, 0x10, 0x20, 0x20, 0x59, 0x64, 0xA9,
+    0x24, 0xCA, 0xF0, 0x16, 0x80, 0x80, 0x00, 0x00, 0x03, 0x00, 0x80, 0x00, 0x00, 0x0F, 0x04, 0x00, 0x00, 0x00, 0x01,
+    0x44, 0x01, 0xC1, 0x72, 0xB4, 0x22, 0x40, 0x00, 0x00, 0x01, 0x28, 0x01, 0xAF, 0x08, 0x60, 0xF9, 0xEE, 0xAD, 0x5F,
+    0xFD, 0x24, 0x5F, 0x89, 0x27, 0xED, 0x10, 0xBF, 0x9F, 0xCA, 0xEA, 0x4D, 0x9B, 0x60, 0x25, 0x20};
 
-static const uint8_t k_hevc_f1[16] = {
-    0x00, 0x00, 0x00, 0x01, 0x02, 0x01, 0xD0, 0x09, 0x7E, 0x10, 0xC6, 0x10,
-    0xC0, 0xFA, 0xA1, 0x28
-};
+static const uint8_t k_hevc_f1[16] = {0x00, 0x00, 0x00, 0x01, 0x02, 0x01, 0xD0, 0x09,
+                                      0x7E, 0x10, 0xC6, 0x10, 0xC0, 0xFA, 0xA1, 0x28};
 
 /* Valid 128x128 AV1 OBU bitstream:
  * - Frame 0: Sequence Header OBU + Frame Header OBU + Tile Group (0..40)
  * - Frame 1: Frame Header OBU + Tile Group (40..62)
  */
-static const uint8_t k_av1_f0[40] = {
-    0x12, 0x00, 0x0A, 0x0A, 0x00, 0x00, 0x00, 0x03, 0x37, 0xFF, 0xE3, 0x57,
-    0xCC, 0x02, 0x32, 0x18, 0x10, 0x00, 0x8C, 0x20, 0x81, 0x45, 0x08, 0x20,
-    0x40, 0x00, 0x02, 0x00, 0x95, 0xCE, 0x9B, 0x15, 0xDB, 0x1A, 0x45, 0x90,
-    0x10, 0x72, 0x83, 0x8F
-};
+static const uint8_t k_av1_f0[40] = {0x12, 0x00, 0x0A, 0x0A, 0x00, 0x00, 0x00, 0x03, 0x37, 0xFF, 0xE3, 0x57, 0xCC, 0x02,
+                                     0x32, 0x18, 0x10, 0x00, 0x8C, 0x20, 0x81, 0x45, 0x08, 0x20, 0x40, 0x00, 0x02, 0x00,
+                                     0x95, 0xCE, 0x9B, 0x15, 0xDB, 0x1A, 0x45, 0x90, 0x10, 0x72, 0x83, 0x8F};
 
-static const uint8_t k_av1_f1[22] = {
-    0x12, 0x00, 0x32, 0x12, 0x30, 0x02, 0x04, 0x09, 0x24, 0x92, 0x3A, 0x46,
-    0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x95, 0x9F, 0x80
-};
+static const uint8_t k_av1_f1[22] = {0x12, 0x00, 0x32, 0x12, 0x30, 0x02, 0x04, 0x09, 0x24, 0x92, 0x3A,
+                                     0x46, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x95, 0x9F, 0x80};
 
 /* Valid 128x128 10-Bit AV1 OBU bitstream (yuv420p10le):
  * - Frame 0: Sequence Header OBU (high 10-bit profile) + Frame Header + Tile Group (43 bytes)
  * - Frame 1: Frame Header OBU + Tile Group (22 bytes)
  */
-static const uint8_t k_av1_10bit_f0[43] = {
-    0x12, 0x00, 0x0A, 0x0A, 0x00, 0x00, 0x00, 0x03, 0x37, 0xFF, 0xE3, 0x57,
-    0xCE, 0x02, 0x32, 0x1B, 0x10, 0x00, 0x8C, 0x20, 0x82, 0x08, 0x10, 0x40,
-    0x40, 0x3C, 0x02, 0x00, 0x95, 0xCE, 0x9E, 0x61, 0xFB, 0x1B, 0x5B, 0x9B,
-    0x63, 0x7D, 0xD1, 0x74, 0xC0, 0x31, 0xC0
-};
+static const uint8_t k_av1_10bit_f0[43] = {0x12, 0x00, 0x0A, 0x0A, 0x00, 0x00, 0x00, 0x03, 0x37, 0xFF, 0xE3,
+                                           0x57, 0xCE, 0x02, 0x32, 0x1B, 0x10, 0x00, 0x8C, 0x20, 0x82, 0x08,
+                                           0x10, 0x40, 0x40, 0x3C, 0x02, 0x00, 0x95, 0xCE, 0x9E, 0x61, 0xFB,
+                                           0x1B, 0x5B, 0x9B, 0x63, 0x7D, 0xD1, 0x74, 0xC0, 0x31, 0xC0};
 
-static const uint8_t k_av1_10bit_f1[22] = {
-    0x12, 0x00, 0x32, 0x12, 0x30, 0x02, 0x04, 0x09, 0x24, 0x92, 0x3A, 0x46,
-    0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x9D, 0x9D, 0xC0
-};
+static const uint8_t k_av1_10bit_f1[22] = {0x12, 0x00, 0x32, 0x12, 0x30, 0x02, 0x04, 0x09, 0x24, 0x92, 0x3A,
+                                           0x46, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x9D, 0x9D, 0xC0};
 
 /* ========================================================================= */
 /* Deterministic Test Decoder (Tests Transport -> Decode -> Color Pipeline)  */
@@ -109,7 +87,7 @@ static const uint8_t k_av1_10bit_f1[22] = {
 typedef struct {
     uint32_t w;
     uint32_t h;
-    int      calls;
+    int calls;
     uint8_t *nv12;
 } mock_hx_ctx_t;
 
@@ -174,36 +152,26 @@ static void mock_hx_destroy(void *vctx) {
     }
 }
 
-static const avx_video_decoder_ops_t g_mock_hx_ops = {
-    .name = "mock-compressed-pipeline",
-    .priority = 250,
-    .is_hardware = false,
-    .supports_fourcc = mock_hx_supports,
-    .create = mock_hx_create,
-    .decode = mock_hx_decode,
-    .reset = mock_hx_reset,
-    .destroy = mock_hx_destroy
-};
+static const avx_video_decoder_ops_t g_mock_hx_ops = {.name = "mock-compressed-pipeline",
+                                                      .priority = 250,
+                                                      .is_hardware = false,
+                                                      .supports_fourcc = mock_hx_supports,
+                                                      .create = mock_hx_create,
+                                                      .decode = mock_hx_decode,
+                                                      .reset = mock_hx_reset,
+                                                      .destroy = mock_hx_destroy};
 
-static oavx_frame_type_t send_and_recv_video(
-    oavx_stream_t *tx,
-    oavx_stream_t *rx,
-    const uint8_t *pkt,
-    size_t pkt_len,
-    int64_t pts_ns,
-    oavx_video_frame_t *out_vf)
-{
-    oavx_video_frame_t tx_v = {
-        .width = 128,
-        .height = 128,
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_H264,
-        .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .planes = { (uint8_t *)(uintptr_t)pkt, NULL, NULL, NULL },
-        .strides = { pkt_len, 0, 0, 0 },
-        .framerate = { .num = 30000, .den = 1000 },
-        .aspect_ratio = { .num = 1, .den = 1 },
-        .pts_ns = pts_ns
-    };
+static oavx_frame_type_t send_and_recv_video(oavx_stream_t *tx, oavx_stream_t *rx, const uint8_t *pkt, size_t pkt_len,
+                                             int64_t pts_ns, oavx_video_frame_t *out_vf) {
+    oavx_video_frame_t tx_v = {.width = 128,
+                               .height = 128,
+                               .fourcc = OAVX_FOURCC_VIDEO_TYPE_H264,
+                               .scan_type = OAVX_SCAN_PROGRESSIVE,
+                               .planes = {(uint8_t *)(uintptr_t)pkt, NULL, NULL, NULL},
+                               .strides = {pkt_len, 0, 0, 0},
+                               .framerate = {.num = 30000, .den = 1000},
+                               .aspect_ratio = {.num = 1, .den = 1},
+                               .pts_ns = pts_ns};
     TEST_CHECK(oavx_stream_send_video(tx, &tx_v) == OAVX_SUCCESS);
 
     for (int attempt = 0; attempt < 20; ++attempt) {
@@ -215,33 +183,25 @@ static oavx_frame_type_t send_and_recv_video(
     return OAVX_FRAME_TYPE_NONE;
 }
 
-static void test_transport_hx_decode_and_color_convert(oavx_context_t *ctx,
-                                                       oavx_transport_e mode,
+static void test_transport_hx_decode_and_color_convert(oavx_context_t *ctx, oavx_transport_e mode,
                                                        oavx_color_format_e color_fmt,
-                                                       oavx_fourcc_video_type_e expect_fourcc)
-{
+                                                       oavx_fourcc_video_type_e expect_fourcc) {
     printf("[*] Testing compressed video decode pipeline (transport=%d, color_fmt=%d)...\n", (int)mode, (int)color_fmt);
 
     oavx_stream_config_t tx_cfg = {
-        .name = "COMPRESSED_TX_TEST",
-        .direction = OAVX_DIR_TRANSMIT,
-        .transport = mode,
-        .groups = "Public"
-    };
+        .name = "COMPRESSED_TX_TEST", .direction = OAVX_DIR_TRANSMIT, .transport = mode, .groups = "Public"};
     oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
     TEST_CHECK(tx != NULL);
 
     const oavx_endpoint_t *ep = oavx_stream_get_endpoint(tx);
     TEST_CHECK(ep && ep->address);
 
-    oavx_stream_config_t rx_cfg = {
-        .name = "COMPRESSED_RX_TEST",
-        .endpoint = ep->address,
-        .direction = OAVX_DIR_RECEIVE,
-        .transport = mode,
-        .color_format = color_fmt,
-        .groups = "Public"
-    };
+    oavx_stream_config_t rx_cfg = {.name = "COMPRESSED_RX_TEST",
+                                   .endpoint = ep->address,
+                                   .direction = OAVX_DIR_RECEIVE,
+                                   .transport = mode,
+                                   .color_format = color_fmt,
+                                   .groups = "Public"};
     oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
     TEST_CHECK(rx != NULL);
 
@@ -263,8 +223,8 @@ static void test_transport_hx_decode_and_color_convert(oavx_context_t *ctx,
     } else {
         /* Priming packet consumed silently — NOT leaked as compressed bytes */
         if (ft1 != OAVX_FRAME_TYPE_NONE || g_mock_calls != base_calls + 1) {
-            fprintf(stderr, "FAIL: ft1=%d fourcc=0x%08X calls=%d base=%d\n",
-                    (int)ft1, (unsigned)vf1.fourcc, (int)g_mock_calls, base_calls);
+            fprintf(stderr, "FAIL: ft1=%d fourcc=0x%08X calls=%d base=%d\n", (int)ft1, (unsigned)vf1.fourcc,
+                    (int)g_mock_calls, base_calls);
         }
         TEST_CHECK(ft1 == OAVX_FRAME_TYPE_NONE);
         TEST_CHECK(g_mock_calls == base_calls + 1);
@@ -275,8 +235,7 @@ static void test_transport_hx_decode_and_color_convert(oavx_context_t *ctx,
         TEST_CHECK(vf2.width == 128 && vf2.height == 128);
         TEST_CHECK(vf2.fourcc == expect_fourcc);
         TEST_CHECK(vf2.planes[0] != NULL);
-        if (expect_fourcc == OAVX_FOURCC_VIDEO_TYPE_BGRA ||
-            expect_fourcc == OAVX_FOURCC_VIDEO_TYPE_RGBA) {
+        if (expect_fourcc == OAVX_FOURCC_VIDEO_TYPE_BGRA || expect_fourcc == OAVX_FOURCC_VIDEO_TYPE_RGBA) {
             TEST_CHECK(vf2.strides[0] == 128U * 4U);
             /* NV12 Y=145,U=54,V=34 -> green dominant, alpha 255 */
             TEST_CHECK(vf2.planes[0][1] > vf2.planes[0][0]);
@@ -291,21 +250,17 @@ static void test_transport_hx_decode_and_color_convert(oavx_context_t *ctx,
     oavx_stream_close(tx);
 }
 
-static void exercise_native_decoder(uint32_t fourcc, const char *label,
-                                    const uint8_t *priming_pkt, size_t priming_len,
-                                    const uint8_t *pkt0, size_t len0,
-                                    const uint8_t *pkt1, size_t len1)
-{
+static void exercise_native_decoder(uint32_t fourcc, const char *label, const uint8_t *priming_pkt, size_t priming_len,
+                                    const uint8_t *pkt0, size_t len0, const uint8_t *pkt1, size_t len1) {
     if (!avx_video_decoder_has_backend(fourcc)) {
         printf("  [SKIP] No native %s decoder backend on this host\n", label);
         return;
     }
 
-    avx_video_dec_cfg_t cfg = { .fourcc = fourcc, .width = 128, .height = 128 };
+    avx_video_dec_cfg_t cfg = {.fourcc = fourcc, .width = 128, .height = 128};
     avx_video_decoder_t *dec = avx_video_decoder_create(&cfg);
     TEST_CHECK(dec != NULL);
-    printf("[*] Testing real %s bitstream decode on backend '%s'...\n",
-           label, avx_video_decoder_get_backend_name(dec));
+    printf("[*] Testing real %s bitstream decode on backend '%s'...\n", label, avx_video_decoder_get_backend_name(dec));
 
     oavx_video_frame_t out = {0};
     if (priming_pkt && priming_len > 0) {
@@ -314,8 +269,8 @@ static void exercise_native_decoder(uint32_t fourcc, const char *label,
     }
 
     int got_frame = 0;
-    const uint8_t *pkts[4] = { pkt0, pkt1, pkt0, pkt1 };
-    size_t lens[4] = { len0, len1, len0, len1 };
+    const uint8_t *pkts[4] = {pkt0, pkt1, pkt0, pkt1};
+    size_t lens[4] = {len0, len1, len0, len1};
     for (int i = 0; i < 4; ++i) {
         int rc = avx_video_decoder_decode(dec, pkts[i], lens[i], &out);
         TEST_CHECK(rc == AVX_VIDEO_CODEC_OK || rc == AVX_VIDEO_CODEC_NEED_MORE_DATA);
@@ -347,8 +302,10 @@ static size_t convert_annexb_to_avcc(const uint8_t *src, size_t src_len, uint8_t
     while (pos + 3 <= src_len) {
         size_t sc_len = 0;
         if (src[pos] == 0 && src[pos + 1] == 0) {
-            if (src[pos + 2] == 1) sc_len = 3;
-            else if (pos + 4 <= src_len && src[pos + 2] == 0 && src[pos + 3] == 1) sc_len = 4;
+            if (src[pos + 2] == 1)
+                sc_len = 3;
+            else if (pos + 4 <= src_len && src[pos + 2] == 0 && src[pos + 3] == 1)
+                sc_len = 4;
         }
         if (sc_len > 0) {
             pos += sc_len;
@@ -377,10 +334,8 @@ static size_t convert_annexb_to_avcc(const uint8_t *src, size_t src_len, uint8_t
     return out_len;
 }
 
-static void exercise_avcc_decoder(uint32_t fourcc, const char *label,
-                                  const uint8_t *annexb_f0, size_t len0,
-                                  const uint8_t *annexb_f1, size_t len1)
-{
+static void exercise_avcc_decoder(uint32_t fourcc, const char *label, const uint8_t *annexb_f0, size_t len0,
+                                  const uint8_t *annexb_f1, size_t len1) {
     if (!avx_video_decoder_has_backend(fourcc)) {
         return;
     }
@@ -391,16 +346,16 @@ static void exercise_avcc_decoder(uint32_t fourcc, const char *label,
     size_t avcc_len1 = convert_annexb_to_avcc(annexb_f1, len1, avcc_f1, sizeof(avcc_f1));
     TEST_CHECK(avcc_len0 > 4 && avcc_len1 > 4);
 
-    avx_video_dec_cfg_t cfg = { .fourcc = fourcc, .width = 128, .height = 128 };
+    avx_video_dec_cfg_t cfg = {.fourcc = fourcc, .width = 128, .height = 128};
     avx_video_decoder_t *dec = avx_video_decoder_create(&cfg);
     TEST_CHECK(dec != NULL);
-    printf("[*] Testing 4-byte length-prefixed AVCC/HVCC %s decode on backend '%s'...\n",
-           label, avx_video_decoder_get_backend_name(dec));
+    printf("[*] Testing 4-byte length-prefixed AVCC/HVCC %s decode on backend '%s'...\n", label,
+           avx_video_decoder_get_backend_name(dec));
 
     oavx_video_frame_t out = {0};
     int got_frame = 0;
-    const uint8_t *pkts[4] = { avcc_f0, avcc_f1, avcc_f0, avcc_f1 };
-    size_t lens[4] = { avcc_len0, avcc_len1, avcc_len0, avcc_len1 };
+    const uint8_t *pkts[4] = {avcc_f0, avcc_f1, avcc_f0, avcc_f1};
+    size_t lens[4] = {avcc_len0, avcc_len1, avcc_len0, avcc_len1};
     for (int i = 0; i < 4; ++i) {
         int rc = avx_video_decoder_decode(dec, pkts[i], lens[i], &out);
         TEST_CHECK(rc == AVX_VIDEO_CODEC_OK || rc == AVX_VIDEO_CODEC_NEED_MORE_DATA);
@@ -421,7 +376,7 @@ static void exercise_10bit_decoder(void) {
         return;
     }
 
-    avx_video_dec_cfg_t cfg = { .fourcc = OAVX_FOURCC_VIDEO_TYPE_AV01, .width = 128, .height = 128 };
+    avx_video_dec_cfg_t cfg = {.fourcc = OAVX_FOURCC_VIDEO_TYPE_AV01, .width = 128, .height = 128};
     avx_video_decoder_t *dec = avx_video_decoder_create(&cfg);
     TEST_CHECK(dec != NULL);
     printf("[*] Testing 10-bit AV1 bitstream decode to native P216 on backend '%s'...\n",
@@ -461,52 +416,42 @@ static void exercise_10bit_decoder(void) {
     printf("  [+] AV1 10-bit -> native P216 decode passed!\n");
 }
 
-static void test_transport_10bit_pipeline(oavx_context_t *ctx,
-                                          oavx_color_format_e color_fmt,
-                                          oavx_fourcc_video_type_e expect_fourcc)
-{
+static void test_transport_10bit_pipeline(oavx_context_t *ctx, oavx_color_format_e color_fmt,
+                                          oavx_fourcc_video_type_e expect_fourcc) {
     if (!avx_video_decoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_AV01)) {
         return;
     }
-    printf("[*] Testing 10-bit transport pipeline (color_fmt=%d, expect=0x%08X)...\n",
-           (int)color_fmt, (unsigned)expect_fourcc);
+    printf("[*] Testing 10-bit transport pipeline (color_fmt=%d, expect=0x%08X)...\n", (int)color_fmt,
+           (unsigned)expect_fourcc);
 
     oavx_stream_config_t tx_cfg = {
-        .name = "10BIT_TX_TEST",
-        .direction = OAVX_DIR_TRANSMIT,
-        .transport = OAVX_TRANSPORT_TCP,
-        .groups = "Public"
-    };
+        .name = "10BIT_TX_TEST", .direction = OAVX_DIR_TRANSMIT, .transport = OAVX_TRANSPORT_TCP, .groups = "Public"};
     oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
     TEST_CHECK(tx != NULL);
 
     const oavx_endpoint_t *ep = oavx_stream_get_endpoint(tx);
     TEST_CHECK(ep && ep->address);
 
-    oavx_stream_config_t rx_cfg = {
-        .name = "10BIT_RX_TEST",
-        .endpoint = ep->address,
-        .direction = OAVX_DIR_RECEIVE,
-        .transport = OAVX_TRANSPORT_TCP,
-        .color_format = color_fmt,
-        .groups = "Public"
-    };
+    oavx_stream_config_t rx_cfg = {.name = "10BIT_RX_TEST",
+                                   .endpoint = ep->address,
+                                   .direction = OAVX_DIR_RECEIVE,
+                                   .transport = OAVX_TRANSPORT_TCP,
+                                   .color_format = color_fmt,
+                                   .groups = "Public"};
     oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
     TEST_CHECK(rx != NULL);
 
     avx_sleep_ms(80);
 
-    oavx_video_frame_t tx_v = {
-        .width = 128,
-        .height = 128,
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_AV01,
-        .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .planes = { (uint8_t *)(uintptr_t)k_av1_10bit_f0, NULL, NULL, NULL },
-        .strides = { sizeof(k_av1_10bit_f0), 0, 0, 0 },
-        .framerate = { .num = 30000, .den = 1000 },
-        .aspect_ratio = { .num = 1, .den = 1 },
-        .pts_ns = 1000
-    };
+    oavx_video_frame_t tx_v = {.width = 128,
+                               .height = 128,
+                               .fourcc = OAVX_FOURCC_VIDEO_TYPE_AV01,
+                               .scan_type = OAVX_SCAN_PROGRESSIVE,
+                               .planes = {(uint8_t *)(uintptr_t)k_av1_10bit_f0, NULL, NULL, NULL},
+                               .strides = {sizeof(k_av1_10bit_f0), 0, 0, 0},
+                               .framerate = {.num = 30000, .den = 1000},
+                               .aspect_ratio = {.num = 1, .den = 1},
+                               .pts_ns = 1000};
     TEST_CHECK(oavx_stream_send_video(tx, &tx_v) == OAVX_SUCCESS);
 
     oavx_video_frame_t vf = {0};
@@ -543,26 +488,19 @@ static void exercise_encoder_roundtrip(uint32_t fourcc, const char *label) {
 
     printf("[*] Testing real %s video encode & decode round-trip...\n", label);
 
-    avx_video_enc_cfg_t enc_cfg = {
-        .fourcc = fourcc,
-        .width = 128,
-        .height = 128,
-        .fps_num = 30,
-        .fps_den = 1,
-        .bitrate_kbps = 2000,
-        .keyframe_interval = 30
-    };
+    avx_video_enc_cfg_t enc_cfg = {.fourcc = fourcc,
+                                   .width = 128,
+                                   .height = 128,
+                                   .fps_num = 30,
+                                   .fps_den = 1,
+                                   .bitrate_kbps = 2000,
+                                   .keyframe_interval = 30};
     avx_video_encoder_t *enc = avx_video_encoder_create(&enc_cfg);
     TEST_CHECK(enc != NULL);
-    printf("  [+] Encoder initialized using backend: '%s'\n",
-           avx_video_encoder_get_backend_name(enc));
+    printf("  [+] Encoder initialized using backend: '%s'\n", avx_video_encoder_get_backend_name(enc));
 
     avx_video_dec_cfg_t dec_cfg = {
-        .fourcc = fourcc,
-        .width = 128,
-        .height = 128,
-        .preferred_fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY
-    };
+        .fourcc = fourcc, .width = 128, .height = 128, .preferred_fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY};
     avx_video_decoder_t *dec = avx_video_decoder_create(&dec_cfg);
     TEST_CHECK(dec != NULL);
 
@@ -574,13 +512,11 @@ static void exercise_encoder_roundtrip(uint32_t fourcc, const char *label) {
         uyvy[i + 2] = 128;
         uyvy[i + 3] = (uint8_t)(16 + (i % 220));
     }
-    oavx_video_frame_t in_frame = {
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
-        .width = 128,
-        .height = 128,
-        .planes = { uyvy, NULL, NULL, NULL },
-        .strides = { 128 * 2, 0, 0, 0 }
-    };
+    oavx_video_frame_t in_frame = {.fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
+                                   .width = 128,
+                                   .height = 128,
+                                   .planes = {uyvy, NULL, NULL, NULL},
+                                   .strides = {128 * 2, 0, 0, 0}};
 
     uint8_t pkt_buf[512 * 1024];
     size_t pkt_size = 0;
@@ -618,13 +554,11 @@ static void exercise_encoder_roundtrip(uint32_t fourcc, const char *label) {
     /* 2. Test RGBA input format */
     uint8_t rgba[128 * 128 * 4];
     memset(rgba, 0xAA, sizeof(rgba));
-    oavx_video_frame_t rgba_frame = {
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_RGBA,
-        .width = 128,
-        .height = 128,
-        .planes = { rgba, NULL, NULL, NULL },
-        .strides = { 128 * 4, 0, 0, 0 }
-    };
+    oavx_video_frame_t rgba_frame = {.fourcc = OAVX_FOURCC_VIDEO_TYPE_RGBA,
+                                     .width = 128,
+                                     .height = 128,
+                                     .planes = {rgba, NULL, NULL, NULL},
+                                     .strides = {128 * 4, 0, 0, 0}};
     rc = avx_video_encoder_encode(enc, &rgba_frame, pkt_buf, sizeof(pkt_buf), &pkt_size, &is_key);
     TEST_CHECK(rc == AVX_VIDEO_CODEC_OK);
     TEST_CHECK(pkt_size > 0);
@@ -638,13 +572,11 @@ static void exercise_encoder_roundtrip(uint32_t fourcc, const char *label) {
         p216_y[i] = (uint16_t)((16 + (i % 220)) << 6);
         p216_uv[i] = (uint16_t)(128 << 6);
     }
-    oavx_video_frame_t p216_frame = {
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_P216,
-        .width = 128,
-        .height = 128,
-        .planes = { (uint8_t *)p216_y, (uint8_t *)p216_uv, NULL, NULL },
-        .strides = { 128 * 2, 128 * 2, 0, 0 }
-    };
+    oavx_video_frame_t p216_frame = {.fourcc = OAVX_FOURCC_VIDEO_TYPE_P216,
+                                     .width = 128,
+                                     .height = 128,
+                                     .planes = {(uint8_t *)p216_y, (uint8_t *)p216_uv, NULL, NULL},
+                                     .strides = {128 * 2, 128 * 2, 0, 0}};
     rc = avx_video_encoder_encode(enc, &p216_frame, pkt_buf, sizeof(pkt_buf), &pkt_size, &is_key);
     TEST_CHECK(rc == AVX_VIDEO_CODEC_OK);
     TEST_CHECK(pkt_size > 0);
@@ -668,27 +600,21 @@ static void exercise_encoder_hd_roundtrip(uint32_t fourcc, const char *label) {
 
     const uint32_t w = 1280;
     const uint32_t h = 720;
-    avx_video_enc_cfg_t enc_cfg = {
-        .fourcc = fourcc,
-        .width = w,
-        .height = h,
-        .bitrate_kbps = 4000,
-        .fps_num = 30,
-        .fps_den = 1,
-        .quality = 80,
-        .keyframe_interval = 30
-    };
+    avx_video_enc_cfg_t enc_cfg = {.fourcc = fourcc,
+                                   .width = w,
+                                   .height = h,
+                                   .bitrate_kbps = 4000,
+                                   .fps_num = 30,
+                                   .fps_den = 1,
+                                   .quality = 80,
+                                   .keyframe_interval = 30};
     avx_video_encoder_t *enc = avx_video_encoder_create(&enc_cfg);
     TEST_CHECK(enc != NULL);
     const char *bname = avx_video_encoder_get_backend_name(enc);
     printf("  [+] HD Encoder initialized using backend: '%s'\n", bname);
 
     avx_video_dec_cfg_t dec_cfg = {
-        .fourcc = fourcc,
-        .width = w,
-        .height = h,
-        .preferred_fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY
-    };
+        .fourcc = fourcc, .width = w, .height = h, .preferred_fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY};
     avx_video_decoder_t *dec = avx_video_decoder_create(&dec_cfg);
     TEST_CHECK(dec != NULL);
 
@@ -701,13 +627,11 @@ static void exercise_encoder_hd_roundtrip(uint32_t fourcc, const char *label) {
         uyvy[i + 2] = 128;
         uyvy[i + 3] = (uint8_t)(16 + (i % 220));
     }
-    oavx_video_frame_t in_frame = {
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
-        .width = w,
-        .height = h,
-        .planes = { uyvy, NULL, NULL, NULL },
-        .strides = { w * 2, 0, 0, 0 }
-    };
+    oavx_video_frame_t in_frame = {.fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
+                                   .width = w,
+                                   .height = h,
+                                   .planes = {uyvy, NULL, NULL, NULL},
+                                   .strides = {w * 2, 0, 0, 0}};
 
     size_t pkt_buf_size = 2 * 1024 * 1024;
     uint8_t *pkt_buf = (uint8_t *)malloc(pkt_buf_size);
@@ -734,26 +658,21 @@ static void exercise_encoder_hd_roundtrip(uint32_t fourcc, const char *label) {
     printf("  [+] %s HD 720p encode & decode round-trip passed!\n", label);
 }
 
-static void test_transport_encoding_pipeline(oavx_context_t *ctx,
-                                             oavx_transport_e transport,
-                                             uint32_t codec_fourcc,
-                                             const char *label)
-{
+static void test_transport_encoding_pipeline(oavx_context_t *ctx, oavx_transport_e transport, uint32_t codec_fourcc,
+                                             const char *label) {
     if (!avx_video_encoder_has_backend(codec_fourcc) || !avx_video_decoder_has_backend(codec_fourcc)) {
         printf("  [*] Skipping %s transport encode/decode test (missing encoder or decoder backend)\n", label);
         return;
     }
     printf("[*] Testing live transport %s encoding pipeline (transport=%d)...\n", label, (int)transport);
 
-    oavx_stream_config_t tx_cfg = {
-        .name = "ENC_TX_TEST",
-        .direction = OAVX_DIR_TRANSMIT,
-        .transport = transport,
-        .video_codec_fourcc = codec_fourcc,
-        .video_bitrate_kbps = 4000,
-        .keyframe_interval = 30,
-        .groups = "Public"
-    };
+    oavx_stream_config_t tx_cfg = {.name = "ENC_TX_TEST",
+                                   .direction = OAVX_DIR_TRANSMIT,
+                                   .transport = transport,
+                                   .video_codec_fourcc = codec_fourcc,
+                                   .video_bitrate_kbps = 4000,
+                                   .keyframe_interval = 30,
+                                   .groups = "Public"};
     oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
     TEST_CHECK(tx != NULL);
     TEST_CHECK(oavx_stream_get_video_compression(tx) == codec_fourcc);
@@ -761,14 +680,12 @@ static void test_transport_encoding_pipeline(oavx_context_t *ctx,
     const oavx_endpoint_t *ep = oavx_stream_get_endpoint(tx);
     TEST_CHECK(ep && ep->address);
 
-    oavx_stream_config_t rx_cfg = {
-        .name = "ENC_RX_TEST",
-        .endpoint = ep->address,
-        .direction = OAVX_DIR_RECEIVE,
-        .transport = transport,
-        .color_format = OAVX_COLOR_FORMAT_BEST,
-        .groups = "Public"
-    };
+    oavx_stream_config_t rx_cfg = {.name = "ENC_RX_TEST",
+                                   .endpoint = ep->address,
+                                   .direction = OAVX_DIR_RECEIVE,
+                                   .transport = transport,
+                                   .color_format = OAVX_COLOR_FORMAT_BEST,
+                                   .groups = "Public"};
     oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
     TEST_CHECK(rx != NULL);
 
@@ -783,17 +700,15 @@ static void test_transport_encoding_pipeline(oavx_context_t *ctx,
         uyvy[i + 3] = (uint8_t)(16 + (i % 220));
     }
 
-    oavx_video_frame_t tx_v = {
-        .width = 128,
-        .height = 128,
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
-        .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .planes = { uyvy, NULL, NULL, NULL },
-        .strides = { 128 * 2, 0, 0, 0 },
-        .framerate = { .num = 30000, .den = 1000 },
-        .aspect_ratio = { .num = 1, .den = 1 },
-        .pts_ns = 1000000
-    };
+    oavx_video_frame_t tx_v = {.width = 128,
+                               .height = 128,
+                               .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
+                               .scan_type = OAVX_SCAN_PROGRESSIVE,
+                               .planes = {uyvy, NULL, NULL, NULL},
+                               .strides = {128 * 2, 0, 0, 0},
+                               .framerate = {.num = 30000, .den = 1000},
+                               .aspect_ratio = {.num = 1, .den = 1},
+                               .pts_ns = 1000000};
 
     /* Send multiple frames so keyframe + inter frames are transmitted and decoded */
     bool received_frame = false;
@@ -831,44 +746,36 @@ int main(void) {
     TEST_CHECK(avx_video_decoder_register(&g_mock_hx_ops));
 
     /* 1. RUDP path: H264 priming suppression + NV12 -> BGRA/UYVY conversion */
-    test_transport_hx_decode_and_color_convert(
-        ctx, OAVX_TRANSPORT_RUDP, OAVX_COLOR_FORMAT_BGRX_BGRA, OAVX_FOURCC_VIDEO_TYPE_BGRA);
-    test_transport_hx_decode_and_color_convert(
-        ctx, OAVX_TRANSPORT_RUDP, OAVX_COLOR_FORMAT_UYVY_BGRA, OAVX_FOURCC_VIDEO_TYPE_UYVY);
+    test_transport_hx_decode_and_color_convert(ctx, OAVX_TRANSPORT_RUDP, OAVX_COLOR_FORMAT_BGRX_BGRA,
+                                               OAVX_FOURCC_VIDEO_TYPE_BGRA);
+    test_transport_hx_decode_and_color_convert(ctx, OAVX_TRANSPORT_RUDP, OAVX_COLOR_FORMAT_UYVY_BGRA,
+                                               OAVX_FOURCC_VIDEO_TYPE_UYVY);
 
     /* 2. TCP path: NV12 -> RGBA conversion + explicit COMPRESSED_V1 passthrough */
-    test_transport_hx_decode_and_color_convert(
-        ctx, OAVX_TRANSPORT_TCP, OAVX_COLOR_FORMAT_RGBX_RGBA, OAVX_FOURCC_VIDEO_TYPE_RGBA);
-    test_transport_hx_decode_and_color_convert(
-        ctx, OAVX_TRANSPORT_TCP, OAVX_COLOR_FORMAT_COMPRESSED_V1, OAVX_FOURCC_VIDEO_TYPE_H264);
+    test_transport_hx_decode_and_color_convert(ctx, OAVX_TRANSPORT_TCP, OAVX_COLOR_FORMAT_RGBX_RGBA,
+                                               OAVX_FOURCC_VIDEO_TYPE_RGBA);
+    test_transport_hx_decode_and_color_convert(ctx, OAVX_TRANSPORT_TCP, OAVX_COLOR_FORMAT_COMPRESSED_V1,
+                                               OAVX_FOURCC_VIDEO_TYPE_H264);
 
     /* 3. Destroy engine/context cleanly (clears mock backend), then re-init & probe real OS decoders */
     oavx_context_destroy(ctx);
     TEST_CHECK(avx_video_codec_init());
 
-    exercise_native_decoder(OAVX_FOURCC_VIDEO_TYPE_H264, "H.264",
-                            k_h264_f0, k_h264_sps_pps_len,
-                            k_h264_f0, sizeof(k_h264_f0),
-                            k_h264_f1, sizeof(k_h264_f1));
+    exercise_native_decoder(OAVX_FOURCC_VIDEO_TYPE_H264, "H.264", k_h264_f0, k_h264_sps_pps_len, k_h264_f0,
+                            sizeof(k_h264_f0), k_h264_f1, sizeof(k_h264_f1));
 
-    exercise_native_decoder(OAVX_FOURCC_VIDEO_TYPE_HEVC, "HEVC",
-                            NULL, 0,
-                            k_hevc_f0, sizeof(k_hevc_f0),
-                            k_hevc_f1, sizeof(k_hevc_f1));
+    exercise_native_decoder(OAVX_FOURCC_VIDEO_TYPE_HEVC, "HEVC", NULL, 0, k_hevc_f0, sizeof(k_hevc_f0), k_hevc_f1,
+                            sizeof(k_hevc_f1));
 
-    exercise_native_decoder(OAVX_FOURCC_VIDEO_TYPE_AV01, "AV1",
-                            NULL, 0,
-                            k_av1_f0, sizeof(k_av1_f0),
-                            k_av1_f1, sizeof(k_av1_f1));
+    exercise_native_decoder(OAVX_FOURCC_VIDEO_TYPE_AV01, "AV1", NULL, 0, k_av1_f0, sizeof(k_av1_f0), k_av1_f1,
+                            sizeof(k_av1_f1));
 
     /* 4. Verify 4-byte length-prefixed AVCC / HVCC container bitstream auto-conversion */
-    exercise_avcc_decoder(OAVX_FOURCC_VIDEO_TYPE_H264, "H.264",
-                          k_h264_f0, sizeof(k_h264_f0),
-                          k_h264_f1, sizeof(k_h264_f1));
+    exercise_avcc_decoder(OAVX_FOURCC_VIDEO_TYPE_H264, "H.264", k_h264_f0, sizeof(k_h264_f0), k_h264_f1,
+                          sizeof(k_h264_f1));
 
-    exercise_avcc_decoder(OAVX_FOURCC_VIDEO_TYPE_HEVC, "HEVC",
-                          k_hevc_f0, sizeof(k_hevc_f0),
-                          k_hevc_f1, sizeof(k_hevc_f1));
+    exercise_avcc_decoder(OAVX_FOURCC_VIDEO_TYPE_HEVC, "HEVC", k_hevc_f0, sizeof(k_hevc_f0), k_hevc_f1,
+                          sizeof(k_hevc_f1));
 
     /* 5. Verify 10-bit AV1 bitstream decode to native P216 */
     exercise_10bit_decoder();

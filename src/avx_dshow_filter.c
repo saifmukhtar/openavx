@@ -42,8 +42,7 @@
 /* ========================================================================= */
 
 /* CLSID_OpenAVXCam: {9C86F6B0-80E2-4AE8-B937-2E8B9915D2C1} */
-DEFINE_GUID(CLSID_OpenAVXCam,
-    0x9c86f6b0, 0x80e2, 0x4ae8, 0xb9, 0x37, 0x2e, 0x8b, 0x99, 0x15, 0xd2, 0xc1);
+DEFINE_GUID(CLSID_OpenAVXCam, 0x9c86f6b0, 0x80e2, 0x4ae8, 0xb9, 0x37, 0x2e, 0x8b, 0x99, 0x15, 0xd2, 0xc1);
 
 static volatile LONG g_cComponents = 0;
 static volatile LONG g_cServerLocks = 0;
@@ -58,17 +57,17 @@ typedef struct OpenAVXPin OpenAVXPin;
 /* ========================================================================= */
 
 struct OpenAVXPin {
-    IPin                 lpVtbl_Pin;
-    IAMStreamConfig      lpVtbl_StreamConfig;
-    IKsPropertySet       lpVtbl_KsPropertySet;
+    IPin lpVtbl_Pin;
+    IAMStreamConfig lpVtbl_StreamConfig;
+    IKsPropertySet lpVtbl_KsPropertySet;
 
-    LONG                 refCount;
-    OpenAVXFilter       *pFilter;
-    IPin                *pConnectedPin;
-    IMemInputPin        *pMemInputPin;
-    IMemAllocator       *pAllocator;
-    AM_MEDIA_TYPE        currentMediaType;
-    bool                 bConnected;
+    LONG refCount;
+    OpenAVXFilter *pFilter;
+    IPin *pConnectedPin;
+    IMemInputPin *pMemInputPin;
+    IMemAllocator *pAllocator;
+    AM_MEDIA_TYPE currentMediaType;
+    bool bConnected;
 };
 
 /* ========================================================================= */
@@ -76,59 +75,57 @@ struct OpenAVXPin {
 /* ========================================================================= */
 
 struct OpenAVXFilter {
-    IBaseFilter          lpVtbl_Filter;
-    LONG                 refCount;
+    IBaseFilter lpVtbl_Filter;
+    LONG refCount;
 
-    FILTER_STATE         state;
-    IFilterGraph        *pGraph;
-    IReferenceClock     *pClock;
-    OpenAVXPin           pin;
+    FILTER_STATE state;
+    IFilterGraph *pGraph;
+    IReferenceClock *pClock;
+    OpenAVXPin pin;
 
     /* Worker Streaming Thread */
-    HANDLE               hThread;
-    HANDLE               hStopEvent;
+    HANDLE hThread;
+    HANDLE hStopEvent;
     avx_virtcam_consumer_t *consumer;
-    CRITICAL_SECTION     lock;
+    CRITICAL_SECTION lock;
 };
 
 /* ========================================================================= */
 /* MEDIA TYPE HELPERS                                                        */
 /* ========================================================================= */
 
-static void init_video_media_type(AM_MEDIA_TYPE *pmt, DWORD width, DWORD height, DWORD fourcc_code)
-{
+static void init_video_media_type(AM_MEDIA_TYPE *pmt, DWORD width, DWORD height, DWORD fourcc_code) {
     memset(pmt, 0, sizeof(AM_MEDIA_TYPE));
     pmt->majortype = MEDIATYPE_Video;
-    pmt->subtype   = (fourcc_code == FOURCC_YUY2) ? MEDIASUBTYPE_YUY2 : MEDIASUBTYPE_UYVY;
-    pmt->bFixedSizeSamples    = TRUE;
+    pmt->subtype = (fourcc_code == FOURCC_YUY2) ? MEDIASUBTYPE_YUY2 : MEDIASUBTYPE_UYVY;
+    pmt->bFixedSizeSamples = TRUE;
     pmt->bTemporalCompression = FALSE;
-    pmt->lSampleSize          = width * height * 2;
-    pmt->formattype           = FORMAT_VideoInfo;
+    pmt->lSampleSize = width * height * 2;
+    pmt->formattype = FORMAT_VideoInfo;
 
-    VIDEOINFOHEADER *pvi = (VIDEOINFOHEADER*)CoTaskMemAlloc(sizeof(VIDEOINFOHEADER));
+    VIDEOINFOHEADER *pvi = (VIDEOINFOHEADER *)CoTaskMemAlloc(sizeof(VIDEOINFOHEADER));
     if (!pvi) return;
     memset(pvi, 0, sizeof(VIDEOINFOHEADER));
-    pvi->rcSource.right  = width;
+    pvi->rcSource.right = width;
     pvi->rcSource.bottom = height;
-    pvi->rcTarget.right  = width;
+    pvi->rcTarget.right = width;
     pvi->rcTarget.bottom = height;
     pvi->AvgTimePerFrame = 333333; /* 30 fps (100ns units) */
 
     BITMAPINFOHEADER *bmi = &pvi->bmiHeader;
-    bmi->biSize        = sizeof(BITMAPINFOHEADER);
-    bmi->biWidth       = width;
-    bmi->biHeight      = height;
-    bmi->biPlanes      = 1;
-    bmi->biBitCount    = 16;
+    bmi->biSize = sizeof(BITMAPINFOHEADER);
+    bmi->biWidth = width;
+    bmi->biHeight = height;
+    bmi->biPlanes = 1;
+    bmi->biBitCount = 16;
     bmi->biCompression = (fourcc_code == FOURCC_YUY2) ? FOURCC_YUY2 : FOURCC_UYVY;
-    bmi->biSizeImage   = width * height * 2;
+    bmi->biSizeImage = width * height * 2;
 
     pmt->cbFormat = sizeof(VIDEOINFOHEADER);
-    pmt->pbFormat = (BYTE*)pvi;
+    pmt->pbFormat = (BYTE *)pvi;
 }
 
-static void free_media_type(AM_MEDIA_TYPE *pmt)
-{
+static void free_media_type(AM_MEDIA_TYPE *pmt) {
     if (pmt->cbFormat && pmt->pbFormat) {
         CoTaskMemFree(pmt->pbFormat);
         pmt->pbFormat = NULL;
@@ -136,11 +133,10 @@ static void free_media_type(AM_MEDIA_TYPE *pmt)
     }
 }
 
-static HRESULT copy_media_type(AM_MEDIA_TYPE *pDest, const AM_MEDIA_TYPE *pSrc)
-{
+static HRESULT copy_media_type(AM_MEDIA_TYPE *pDest, const AM_MEDIA_TYPE *pSrc) {
     *pDest = *pSrc;
     if (pSrc->cbFormat > 0 && pSrc->pbFormat) {
-        pDest->pbFormat = (BYTE*)CoTaskMemAlloc(pSrc->cbFormat);
+        pDest->pbFormat = (BYTE *)CoTaskMemAlloc(pSrc->cbFormat);
         if (!pDest->pbFormat) return E_OUTOFMEMORY;
         memcpy(pDest->pbFormat, pSrc->pbFormat, pSrc->cbFormat);
     }
@@ -152,9 +148,8 @@ static HRESULT copy_media_type(AM_MEDIA_TYPE *pDest, const AM_MEDIA_TYPE *pSrc)
 /* ========================================================================= */
 
 /* Worker thread reading shared memory frames and pushing IMediaSample downstream to filter graph. */
-static DWORD WINAPI StreamingThreadProc(LPVOID lpParam)
-{
-    OpenAVXFilter *filter = (OpenAVXFilter*)lpParam;
+static DWORD WINAPI StreamingThreadProc(LPVOID lpParam) {
+    OpenAVXFilter *filter = (OpenAVXFilter *)lpParam;
     OpenAVXPin *pin = &filter->pin;
 
     if (!pin->pMemInputPin || !pin->pAllocator) return 0;
@@ -165,7 +160,7 @@ static DWORD WINAPI StreamingThreadProc(LPVOID lpParam)
         filter->consumer = avx_virtcam_consumer_create();
     }
 
-    uint8_t *frame_buf = (uint8_t*)malloc(1920 * 1080 * 2);
+    uint8_t *frame_buf = (uint8_t *)malloc(1920 * 1080 * 2);
     if (!frame_buf) return 0;
 
     /* Fill placeholder green bars if no phone is connected yet */
@@ -203,7 +198,7 @@ static DWORD WINAPI StreamingThreadProc(LPVOID lpParam)
             }
 
             REFERENCE_TIME rtStart = rtFrame;
-            REFERENCE_TIME rtEnd   = rtStart + rtDuration;
+            REFERENCE_TIME rtEnd = rtStart + rtDuration;
             rtFrame += rtDuration;
 
             IMediaSample_SetTime(pSample, &rtStart, &rtEnd);
@@ -223,12 +218,11 @@ static DWORD WINAPI StreamingThreadProc(LPVOID lpParam)
 /* PIN VTABLE METHODS                                                        */
 /* ========================================================================= */
 
-static OpenAVXPin* PinFromIPin(IPin *p) {
-    return (OpenAVXPin*)((BYTE*)p - offsetof(OpenAVXPin, lpVtbl_Pin));
+static OpenAVXPin *PinFromIPin(IPin *p) {
+    return (OpenAVXPin *)((BYTE *)p - offsetof(OpenAVXPin, lpVtbl_Pin));
 }
 
-static HRESULT STDMETHODCALLTYPE Pin_QueryInterface(IPin *This, REFIID riid, void **ppvObject)
-{
+static HRESULT STDMETHODCALLTYPE Pin_QueryInterface(IPin *This, REFIID riid, void **ppvObject) {
     if (!ppvObject) return E_POINTER;
     OpenAVXPin *pin = PinFromIPin(This);
 
@@ -258,8 +252,7 @@ static ULONG STDMETHODCALLTYPE Pin_Release(IPin *This) {
     return c;
 }
 
-static HRESULT STDMETHODCALLTYPE Pin_Connect(IPin *This, IPin *pReceivePin, const AM_MEDIA_TYPE *pmt)
-{
+static HRESULT STDMETHODCALLTYPE Pin_Connect(IPin *This, IPin *pReceivePin, const AM_MEDIA_TYPE *pmt) {
     if (!pReceivePin) return E_POINTER;
     OpenAVXPin *pin = PinFromIPin(This);
     if (pin->bConnected) return VFW_E_ALREADY_CONNECTED;
@@ -271,7 +264,7 @@ static HRESULT STDMETHODCALLTYPE Pin_Connect(IPin *This, IPin *pReceivePin, cons
         init_video_media_type(&mt, 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_UYVY);
     }
 
-    HRESULT hr = pReceivePin->lpVtbl->ReceiveConnection(pReceivePin, (IPin*)&pin->lpVtbl_Pin, &mt);
+    HRESULT hr = pReceivePin->lpVtbl->ReceiveConnection(pReceivePin, (IPin *)&pin->lpVtbl_Pin, &mt);
     if (FAILED(hr)) {
         free_media_type(&mt);
         return hr;
@@ -283,11 +276,11 @@ static HRESULT STDMETHODCALLTYPE Pin_Connect(IPin *This, IPin *pReceivePin, cons
     pin->currentMediaType = mt;
     pin->bConnected = true;
 
-    pReceivePin->lpVtbl->QueryInterface(pReceivePin, &IID_IMemInputPin, (void**)&pin->pMemInputPin);
+    pReceivePin->lpVtbl->QueryInterface(pReceivePin, &IID_IMemInputPin, (void **)&pin->pMemInputPin);
     if (pin->pMemInputPin) {
         IMemInputPin_GetAllocator(pin->pMemInputPin, &pin->pAllocator);
         if (pin->pAllocator) {
-            ALLOCATOR_PROPERTIES prop = { 1, 1920 * 1080 * 2, 0, 0 };
+            ALLOCATOR_PROPERTIES prop = {1, 1920 * 1080 * 2, 0, 0};
             ALLOCATOR_PROPERTIES actual;
             IMemAllocator_SetProperties(pin->pAllocator, &prop, &actual);
         }
@@ -296,12 +289,13 @@ static HRESULT STDMETHODCALLTYPE Pin_Connect(IPin *This, IPin *pReceivePin, cons
 }
 
 static HRESULT STDMETHODCALLTYPE Pin_ReceiveConnection(IPin *This, IPin *pConnector, const AM_MEDIA_TYPE *pmt) {
-    (void)This; (void)pConnector; (void)pmt;
+    (void)This;
+    (void)pConnector;
+    (void)pmt;
     return E_UNEXPECTED; /* Output pin does not accept input connections */
 }
 
-static HRESULT STDMETHODCALLTYPE Pin_Disconnect(IPin *This)
-{
+static HRESULT STDMETHODCALLTYPE Pin_Disconnect(IPin *This) {
     OpenAVXPin *pin = PinFromIPin(This);
     if (!pin->bConnected) return S_FALSE;
 
@@ -342,7 +336,7 @@ static HRESULT STDMETHODCALLTYPE Pin_ConnectionMediaType(IPin *This, AM_MEDIA_TY
 static HRESULT STDMETHODCALLTYPE Pin_QueryPinInfo(IPin *This, PIN_INFO *pInfo) {
     if (!pInfo) return E_POINTER;
     OpenAVXPin *pin = PinFromIPin(This);
-    pInfo->pFilter = (IBaseFilter*)&pin->pFilter->lpVtbl_Filter;
+    pInfo->pFilter = (IBaseFilter *)&pin->pFilter->lpVtbl_Filter;
     if (pInfo->pFilter) pInfo->pFilter->lpVtbl->AddRef(pInfo->pFilter);
     pInfo->dir = PINDIR_OUTPUT;
     wcscpy(pInfo->achName, L"Capture");
@@ -393,20 +387,21 @@ static HRESULT STDMETHODCALLTYPE EnumMediaTypes_QueryInterface(IEnumMediaTypes *
     return E_NOINTERFACE;
 }
 static ULONG STDMETHODCALLTYPE EnumMediaTypes_AddRef(IEnumMediaTypes *This) {
-    OpenAVXEnumMediaTypes *e = (OpenAVXEnumMediaTypes*)This;
+    OpenAVXEnumMediaTypes *e = (OpenAVXEnumMediaTypes *)This;
     return InterlockedIncrement(&e->refCount);
 }
 static ULONG STDMETHODCALLTYPE EnumMediaTypes_Release(IEnumMediaTypes *This) {
-    OpenAVXEnumMediaTypes *e = (OpenAVXEnumMediaTypes*)This;
+    OpenAVXEnumMediaTypes *e = (OpenAVXEnumMediaTypes *)This;
     LONG c = InterlockedDecrement(&e->refCount);
     if (c == 0) free(e);
     return c;
 }
-static HRESULT STDMETHODCALLTYPE EnumMediaTypes_Next(IEnumMediaTypes *This, ULONG cMediaTypes, AM_MEDIA_TYPE **ppMediaTypes, ULONG *pcFetched) {
-    OpenAVXEnumMediaTypes *e = (OpenAVXEnumMediaTypes*)This;
+static HRESULT STDMETHODCALLTYPE EnumMediaTypes_Next(IEnumMediaTypes *This, ULONG cMediaTypes,
+                                                     AM_MEDIA_TYPE **ppMediaTypes, ULONG *pcFetched) {
+    OpenAVXEnumMediaTypes *e = (OpenAVXEnumMediaTypes *)This;
     ULONG count = 0;
     while (count < cMediaTypes && e->index < 2) {
-        ppMediaTypes[count] = (AM_MEDIA_TYPE*)CoTaskMemAlloc(sizeof(AM_MEDIA_TYPE));
+        ppMediaTypes[count] = (AM_MEDIA_TYPE *)CoTaskMemAlloc(sizeof(AM_MEDIA_TYPE));
         if (e->index == 0) {
             init_video_media_type(ppMediaTypes[count], 1920, 1080, FOURCC_UYVY);
         } else {
@@ -419,88 +414,87 @@ static HRESULT STDMETHODCALLTYPE EnumMediaTypes_Next(IEnumMediaTypes *This, ULON
     return (count == cMediaTypes) ? S_OK : S_FALSE;
 }
 static HRESULT STDMETHODCALLTYPE EnumMediaTypes_Skip(IEnumMediaTypes *This, ULONG cMediaTypes) {
-    OpenAVXEnumMediaTypes *e = (OpenAVXEnumMediaTypes*)This;
+    OpenAVXEnumMediaTypes *e = (OpenAVXEnumMediaTypes *)This;
     e->index += cMediaTypes;
     return S_OK;
 }
 static HRESULT STDMETHODCALLTYPE EnumMediaTypes_Reset(IEnumMediaTypes *This) {
-    OpenAVXEnumMediaTypes *e = (OpenAVXEnumMediaTypes*)This;
+    OpenAVXEnumMediaTypes *e = (OpenAVXEnumMediaTypes *)This;
     e->index = 0;
     return S_OK;
 }
 static HRESULT STDMETHODCALLTYPE EnumMediaTypes_Clone(IEnumMediaTypes *This, IEnumMediaTypes **ppEnum) {
-    (void)This; (void)ppEnum; return E_NOTIMPL;
+    (void)This;
+    (void)ppEnum;
+    return E_NOTIMPL;
 }
 
 static const IEnumMediaTypesVtbl g_EnumMediaTypesVtbl = {
-    EnumMediaTypes_QueryInterface,
-    EnumMediaTypes_AddRef,
-    EnumMediaTypes_Release,
-    EnumMediaTypes_Next,
-    EnumMediaTypes_Skip,
-    EnumMediaTypes_Reset,
-    EnumMediaTypes_Clone
-};
+    EnumMediaTypes_QueryInterface, EnumMediaTypes_AddRef, EnumMediaTypes_Release, EnumMediaTypes_Next,
+    EnumMediaTypes_Skip,           EnumMediaTypes_Reset,  EnumMediaTypes_Clone};
 
 static HRESULT STDMETHODCALLTYPE Pin_EnumMediaTypes(IPin *This, IEnumMediaTypes **ppEnum) {
     (void)This;
     if (!ppEnum) return E_POINTER;
-    OpenAVXEnumMediaTypes *e = (OpenAVXEnumMediaTypes*)calloc(1, sizeof(OpenAVXEnumMediaTypes));
+    OpenAVXEnumMediaTypes *e = (OpenAVXEnumMediaTypes *)calloc(1, sizeof(OpenAVXEnumMediaTypes));
     if (!e) return E_OUTOFMEMORY;
-    e->lpVtbl.lpVtbl = (IEnumMediaTypesVtbl*)&g_EnumMediaTypesVtbl;
+    e->lpVtbl.lpVtbl = (IEnumMediaTypesVtbl *)&g_EnumMediaTypesVtbl;
     e->refCount = 1;
-    *ppEnum = (IEnumMediaTypes*)e;
+    *ppEnum = (IEnumMediaTypes *)e;
     return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE Pin_QueryInternalConnections(IPin *This, IPin **apPin, ULONG *nPin) {
-    (void)This; (void)apPin;
+    (void)This;
+    (void)apPin;
     if (nPin) *nPin = 0;
     return S_OK;
 }
-static HRESULT STDMETHODCALLTYPE Pin_EndOfStream(IPin *This) { (void)This; return S_OK; }
-static HRESULT STDMETHODCALLTYPE Pin_BeginFlush(IPin *This) { (void)This; return S_OK; }
-static HRESULT STDMETHODCALLTYPE Pin_EndFlush(IPin *This) { (void)This; return S_OK; }
+static HRESULT STDMETHODCALLTYPE Pin_EndOfStream(IPin *This) {
+    (void)This;
+    return S_OK;
+}
+static HRESULT STDMETHODCALLTYPE Pin_BeginFlush(IPin *This) {
+    (void)This;
+    return S_OK;
+}
+static HRESULT STDMETHODCALLTYPE Pin_EndFlush(IPin *This) {
+    (void)This;
+    return S_OK;
+}
 static HRESULT STDMETHODCALLTYPE Pin_NewSegment(IPin *This, REFERENCE_TIME tStart, REFERENCE_TIME tStop, double dRate) {
-    (void)This; (void)tStart; (void)tStop; (void)dRate; return S_OK;
+    (void)This;
+    (void)tStart;
+    (void)tStop;
+    (void)dRate;
+    return S_OK;
 }
 
-static const IPinVtbl g_PinVtbl = {
-    Pin_QueryInterface,
-    Pin_AddRef,
-    Pin_Release,
-    Pin_Connect,
-    Pin_ReceiveConnection,
-    Pin_Disconnect,
-    Pin_ConnectedTo,
-    Pin_ConnectionMediaType,
-    Pin_QueryPinInfo,
-    Pin_QueryDirection,
-    Pin_QueryId,
-    Pin_QueryAccept,
-    Pin_EnumMediaTypes,
-    Pin_QueryInternalConnections,
-    Pin_EndOfStream,
-    Pin_BeginFlush,
-    Pin_EndFlush,
-    Pin_NewSegment
-};
+static const IPinVtbl g_PinVtbl = {Pin_QueryInterface,    Pin_AddRef,
+                                   Pin_Release,           Pin_Connect,
+                                   Pin_ReceiveConnection, Pin_Disconnect,
+                                   Pin_ConnectedTo,       Pin_ConnectionMediaType,
+                                   Pin_QueryPinInfo,      Pin_QueryDirection,
+                                   Pin_QueryId,           Pin_QueryAccept,
+                                   Pin_EnumMediaTypes,    Pin_QueryInternalConnections,
+                                   Pin_EndOfStream,       Pin_BeginFlush,
+                                   Pin_EndFlush,          Pin_NewSegment};
 
 /* ========================================================================= */
 /* IAMStreamConfig & IKsPropertySet VTABLE METHODS                           */
 /* ========================================================================= */
 
-static OpenAVXPin* PinFromIStreamConfig(IAMStreamConfig *p) {
-    return (OpenAVXPin*)((BYTE*)p - offsetof(OpenAVXPin, lpVtbl_StreamConfig));
+static OpenAVXPin *PinFromIStreamConfig(IAMStreamConfig *p) {
+    return (OpenAVXPin *)((BYTE *)p - offsetof(OpenAVXPin, lpVtbl_StreamConfig));
 }
 static HRESULT STDMETHODCALLTYPE StreamConfig_QueryInterface(IAMStreamConfig *This, REFIID riid, void **ppv) {
-    return Pin_QueryInterface((IPin*)&PinFromIStreamConfig(This)->lpVtbl_Pin, riid, ppv);
+    return Pin_QueryInterface((IPin *)&PinFromIStreamConfig(This)->lpVtbl_Pin, riid, ppv);
 }
 static ULONG STDMETHODCALLTYPE StreamConfig_AddRef(IAMStreamConfig *This) {
-    return Pin_AddRef((IPin*)&PinFromIStreamConfig(This)->lpVtbl_Pin);
+    return Pin_AddRef((IPin *)&PinFromIStreamConfig(This)->lpVtbl_Pin);
 }
 static ULONG STDMETHODCALLTYPE StreamConfig_Release(IAMStreamConfig *This) {
-    return Pin_Release((IPin*)&PinFromIStreamConfig(This)->lpVtbl_Pin);
+    return Pin_Release((IPin *)&PinFromIStreamConfig(This)->lpVtbl_Pin);
 }
 static HRESULT STDMETHODCALLTYPE StreamConfig_SetFormat(IAMStreamConfig *This, AM_MEDIA_TYPE *pmt) {
     OpenAVXPin *pin = PinFromIStreamConfig(This);
@@ -511,7 +505,7 @@ static HRESULT STDMETHODCALLTYPE StreamConfig_SetFormat(IAMStreamConfig *This, A
 static HRESULT STDMETHODCALLTYPE StreamConfig_GetFormat(IAMStreamConfig *This, AM_MEDIA_TYPE **pmt) {
     OpenAVXPin *pin = PinFromIStreamConfig(This);
     if (!pmt) return E_POINTER;
-    *pmt = (AM_MEDIA_TYPE*)CoTaskMemAlloc(sizeof(AM_MEDIA_TYPE));
+    *pmt = (AM_MEDIA_TYPE *)CoTaskMemAlloc(sizeof(AM_MEDIA_TYPE));
     if (!*pmt) return E_OUTOFMEMORY;
     if (pin->currentMediaType.cbFormat > 0) {
         return copy_media_type(*pmt, &pin->currentMediaType);
@@ -519,61 +513,71 @@ static HRESULT STDMETHODCALLTYPE StreamConfig_GetFormat(IAMStreamConfig *This, A
     init_video_media_type(*pmt, 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_UYVY);
     return S_OK;
 }
-static HRESULT STDMETHODCALLTYPE StreamConfig_GetNumberOfCapabilities(IAMStreamConfig *This, int *piCount, int *piSize) {
+static HRESULT STDMETHODCALLTYPE StreamConfig_GetNumberOfCapabilities(IAMStreamConfig *This, int *piCount,
+                                                                      int *piSize) {
     (void)This;
     if (piCount) *piCount = 1;
-    if (piSize)  *piSize  = sizeof(VIDEO_STREAM_CONFIG_CAPS);
+    if (piSize) *piSize = sizeof(VIDEO_STREAM_CONFIG_CAPS);
     return S_OK;
 }
-static HRESULT STDMETHODCALLTYPE StreamConfig_GetStreamCaps(IAMStreamConfig *This, int iIndex, AM_MEDIA_TYPE **ppmt, BYTE *pSCC) {
+static HRESULT STDMETHODCALLTYPE StreamConfig_GetStreamCaps(IAMStreamConfig *This, int iIndex, AM_MEDIA_TYPE **ppmt,
+                                                            BYTE *pSCC) {
     (void)This;
     if (iIndex != 0) return S_FALSE;
     if (ppmt) {
-        *ppmt = (AM_MEDIA_TYPE*)CoTaskMemAlloc(sizeof(AM_MEDIA_TYPE));
+        *ppmt = (AM_MEDIA_TYPE *)CoTaskMemAlloc(sizeof(AM_MEDIA_TYPE));
         init_video_media_type(*ppmt, 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_UYVY);
     }
     if (pSCC) {
-        VIDEO_STREAM_CONFIG_CAPS *caps = (VIDEO_STREAM_CONFIG_CAPS*)pSCC;
+        VIDEO_STREAM_CONFIG_CAPS *caps = (VIDEO_STREAM_CONFIG_CAPS *)pSCC;
         memset(caps, 0, sizeof(VIDEO_STREAM_CONFIG_CAPS));
         caps->guid = FORMAT_VideoInfo;
-        caps->InputSize.cx = 1920; caps->InputSize.cy = 1080;
-        caps->MinOutputSize.cx = 640; caps->MinOutputSize.cy = 360;
-        caps->MaxOutputSize.cx = 3840; caps->MaxOutputSize.cy = 2160;
-        caps->MinFrameInterval = 166666; /* 60 fps */
+        caps->InputSize.cx = 1920;
+        caps->InputSize.cy = 1080;
+        caps->MinOutputSize.cx = 640;
+        caps->MinOutputSize.cy = 360;
+        caps->MaxOutputSize.cx = 3840;
+        caps->MaxOutputSize.cy = 2160;
+        caps->MinFrameInterval = 166666;   /* 60 fps */
         caps->MaxFrameInterval = 10000000; /* 1 fps */
     }
     return S_OK;
 }
 
 static const IAMStreamConfigVtbl g_StreamConfigVtbl = {
-    StreamConfig_QueryInterface,
-    StreamConfig_AddRef,
-    StreamConfig_Release,
-    StreamConfig_SetFormat,
-    StreamConfig_GetFormat,
-    StreamConfig_GetNumberOfCapabilities,
-    StreamConfig_GetStreamCaps
-};
+    StreamConfig_QueryInterface, StreamConfig_AddRef,    StreamConfig_Release,
+    StreamConfig_SetFormat,      StreamConfig_GetFormat, StreamConfig_GetNumberOfCapabilities,
+    StreamConfig_GetStreamCaps};
 
 /* IKsPropertySet */
-static OpenAVXPin* PinFromIKsPropertySet(IKsPropertySet *p) {
-    return (OpenAVXPin*)((BYTE*)p - offsetof(OpenAVXPin, lpVtbl_KsPropertySet));
+static OpenAVXPin *PinFromIKsPropertySet(IKsPropertySet *p) {
+    return (OpenAVXPin *)((BYTE *)p - offsetof(OpenAVXPin, lpVtbl_KsPropertySet));
 }
 static HRESULT STDMETHODCALLTYPE Ks_QueryInterface(IKsPropertySet *This, REFIID riid, void **ppv) {
-    return Pin_QueryInterface((IPin*)&PinFromIKsPropertySet(This)->lpVtbl_Pin, riid, ppv);
+    return Pin_QueryInterface((IPin *)&PinFromIKsPropertySet(This)->lpVtbl_Pin, riid, ppv);
 }
 static ULONG STDMETHODCALLTYPE Ks_AddRef(IKsPropertySet *This) {
-    return Pin_AddRef((IPin*)&PinFromIKsPropertySet(This)->lpVtbl_Pin);
+    return Pin_AddRef((IPin *)&PinFromIKsPropertySet(This)->lpVtbl_Pin);
 }
 static ULONG STDMETHODCALLTYPE Ks_Release(IKsPropertySet *This) {
-    return Pin_Release((IPin*)&PinFromIKsPropertySet(This)->lpVtbl_Pin);
+    return Pin_Release((IPin *)&PinFromIKsPropertySet(This)->lpVtbl_Pin);
 }
-static HRESULT STDMETHODCALLTYPE Ks_Set(IKsPropertySet *This, REFGUID guidPropSet, DWORD dwPropID, LPVOID pInstanceData, DWORD cbInstanceData, LPVOID pPropData, DWORD cbPropData) {
-    (void)This; (void)guidPropSet; (void)dwPropID; (void)pInstanceData; (void)cbInstanceData; (void)pPropData; (void)cbPropData;
+static HRESULT STDMETHODCALLTYPE Ks_Set(IKsPropertySet *This, REFGUID guidPropSet, DWORD dwPropID, LPVOID pInstanceData,
+                                        DWORD cbInstanceData, LPVOID pPropData, DWORD cbPropData) {
+    (void)This;
+    (void)guidPropSet;
+    (void)dwPropID;
+    (void)pInstanceData;
+    (void)cbInstanceData;
+    (void)pPropData;
+    (void)cbPropData;
     return E_NOTIMPL;
 }
-static HRESULT STDMETHODCALLTYPE Ks_Get(IKsPropertySet *This, REFGUID guidPropSet, DWORD dwPropID, LPVOID pInstanceData, DWORD cbInstanceData, LPVOID pPropData, DWORD cbPropData, DWORD *pcbReturned) {
-    (void)This; (void)pInstanceData; (void)cbInstanceData;
+static HRESULT STDMETHODCALLTYPE Ks_Get(IKsPropertySet *This, REFGUID guidPropSet, DWORD dwPropID, LPVOID pInstanceData,
+                                        DWORD cbInstanceData, LPVOID pPropData, DWORD cbPropData, DWORD *pcbReturned) {
+    (void)This;
+    (void)pInstanceData;
+    (void)cbInstanceData;
     if (IsEqualGUID(guidPropSet, &AMPROPSETID_Pin) && dwPropID == 0 /* AMPROPERTY_PIN_CATEGORY */) {
         if (!pPropData) {
             if (pcbReturned) *pcbReturned = sizeof(GUID);
@@ -586,7 +590,8 @@ static HRESULT STDMETHODCALLTYPE Ks_Get(IKsPropertySet *This, REFGUID guidPropSe
     }
     return E_PROP_SET_UNSUPPORTED;
 }
-static HRESULT STDMETHODCALLTYPE Ks_QuerySupported(IKsPropertySet *This, REFGUID guidPropSet, DWORD dwPropID, DWORD *pTypeSupport) {
+static HRESULT STDMETHODCALLTYPE Ks_QuerySupported(IKsPropertySet *This, REFGUID guidPropSet, DWORD dwPropID,
+                                                   DWORD *pTypeSupport) {
     (void)This;
     if (IsEqualGUID(guidPropSet, &AMPROPSETID_Pin) && dwPropID == 0) {
         if (pTypeSupport) *pTypeSupport = KSPROPERTY_SUPPORT_GET;
@@ -595,31 +600,22 @@ static HRESULT STDMETHODCALLTYPE Ks_QuerySupported(IKsPropertySet *This, REFGUID
     return E_PROP_SET_UNSUPPORTED;
 }
 
-static const IKsPropertySetVtbl g_KsPropertySetVtbl = {
-    Ks_QueryInterface,
-    Ks_AddRef,
-    Ks_Release,
-    Ks_Set,
-    Ks_Get,
-    Ks_QuerySupported
-};
+static const IKsPropertySetVtbl g_KsPropertySetVtbl = {Ks_QueryInterface, Ks_AddRef, Ks_Release, Ks_Set, Ks_Get,
+                                                       Ks_QuerySupported};
 
 /* ========================================================================= */
 /* IBASEFILTER VTABLE METHODS                                                */
 /* ========================================================================= */
 
-static OpenAVXFilter* FilterFromIBaseFilter(IBaseFilter *p) {
-    return (OpenAVXFilter*)((BYTE*)p - offsetof(OpenAVXFilter, lpVtbl_Filter));
+static OpenAVXFilter *FilterFromIBaseFilter(IBaseFilter *p) {
+    return (OpenAVXFilter *)((BYTE *)p - offsetof(OpenAVXFilter, lpVtbl_Filter));
 }
 
-static HRESULT STDMETHODCALLTYPE Filter_QueryInterface(IBaseFilter *This, REFIID riid, void **ppvObject)
-{
+static HRESULT STDMETHODCALLTYPE Filter_QueryInterface(IBaseFilter *This, REFIID riid, void **ppvObject) {
     if (!ppvObject) return E_POINTER;
     OpenAVXFilter *f = FilterFromIBaseFilter(This);
 
-    if (IsEqualIID(riid, &IID_IUnknown) ||
-        IsEqualIID(riid, &IID_IPersist) ||
-        IsEqualIID(riid, &IID_IMediaFilter) ||
+    if (IsEqualIID(riid, &IID_IUnknown) || IsEqualIID(riid, &IID_IPersist) || IsEqualIID(riid, &IID_IMediaFilter) ||
         IsEqualIID(riid, &IID_IBaseFilter)) {
         *ppvObject = &f->lpVtbl_Filter;
     } else {
@@ -657,8 +653,7 @@ static HRESULT STDMETHODCALLTYPE Filter_GetClassID(IBaseFilter *This, CLSID *pCl
     return S_OK;
 }
 
-static HRESULT STDMETHODCALLTYPE Filter_Stop(IBaseFilter *This)
-{
+static HRESULT STDMETHODCALLTYPE Filter_Stop(IBaseFilter *This) {
     OpenAVXFilter *f = FilterFromIBaseFilter(This);
     EnterCriticalSection(&f->lock);
 
@@ -683,8 +678,7 @@ static HRESULT STDMETHODCALLTYPE Filter_Stop(IBaseFilter *This)
     return S_OK;
 }
 
-static HRESULT STDMETHODCALLTYPE Filter_Pause(IBaseFilter *This)
-{
+static HRESULT STDMETHODCALLTYPE Filter_Pause(IBaseFilter *This) {
     OpenAVXFilter *f = FilterFromIBaseFilter(This);
     EnterCriticalSection(&f->lock);
     f->state = State_Paused;
@@ -692,8 +686,7 @@ static HRESULT STDMETHODCALLTYPE Filter_Pause(IBaseFilter *This)
     return S_OK;
 }
 
-static HRESULT STDMETHODCALLTYPE Filter_Run(IBaseFilter *This, REFERENCE_TIME tStart)
-{
+static HRESULT STDMETHODCALLTYPE Filter_Run(IBaseFilter *This, REFERENCE_TIME tStart) {
     (void)tStart;
     OpenAVXFilter *f = FilterFromIBaseFilter(This);
     EnterCriticalSection(&f->lock);
@@ -752,21 +745,21 @@ static HRESULT STDMETHODCALLTYPE EnumPins_QueryInterface(IEnumPins *This, REFIID
     return E_NOINTERFACE;
 }
 static ULONG STDMETHODCALLTYPE EnumPins_AddRef(IEnumPins *This) {
-    OpenAVXEnumPins *e = (OpenAVXEnumPins*)This;
+    OpenAVXEnumPins *e = (OpenAVXEnumPins *)This;
     return InterlockedIncrement(&e->refCount);
 }
 static ULONG STDMETHODCALLTYPE EnumPins_Release(IEnumPins *This) {
-    OpenAVXEnumPins *e = (OpenAVXEnumPins*)This;
+    OpenAVXEnumPins *e = (OpenAVXEnumPins *)This;
     LONG c = InterlockedDecrement(&e->refCount);
     if (c == 0) free(e);
     return c;
 }
 static HRESULT STDMETHODCALLTYPE EnumPins_Next(IEnumPins *This, ULONG cPins, IPin **ppPins, ULONG *pcFetched) {
-    OpenAVXEnumPins *e = (OpenAVXEnumPins*)This;
+    OpenAVXEnumPins *e = (OpenAVXEnumPins *)This;
     if (!ppPins) return E_POINTER;
     ULONG count = 0;
     if (cPins > 0 && e->index == 0) {
-        ppPins[0] = (IPin*)&e->pFilter->pin.lpVtbl_Pin;
+        ppPins[0] = (IPin *)&e->pFilter->pin.lpVtbl_Pin;
         ppPins[0]->lpVtbl->AddRef(ppPins[0]);
         e->index++;
         count = 1;
@@ -775,48 +768,41 @@ static HRESULT STDMETHODCALLTYPE EnumPins_Next(IEnumPins *This, ULONG cPins, IPi
     return (count == cPins) ? S_OK : S_FALSE;
 }
 static HRESULT STDMETHODCALLTYPE EnumPins_Skip(IEnumPins *This, ULONG cPins) {
-    OpenAVXEnumPins *e = (OpenAVXEnumPins*)This;
+    OpenAVXEnumPins *e = (OpenAVXEnumPins *)This;
     e->index += cPins;
     return S_OK;
 }
 static HRESULT STDMETHODCALLTYPE EnumPins_Reset(IEnumPins *This) {
-    OpenAVXEnumPins *e = (OpenAVXEnumPins*)This;
+    OpenAVXEnumPins *e = (OpenAVXEnumPins *)This;
     e->index = 0;
     return S_OK;
 }
 static HRESULT STDMETHODCALLTYPE EnumPins_Clone(IEnumPins *This, IEnumPins **ppEnum) {
-    (void)This; (void)ppEnum; return E_NOTIMPL;
+    (void)This;
+    (void)ppEnum;
+    return E_NOTIMPL;
 }
 
-static const IEnumPinsVtbl g_EnumPinsVtbl = {
-    EnumPins_QueryInterface,
-    EnumPins_AddRef,
-    EnumPins_Release,
-    EnumPins_Next,
-    EnumPins_Skip,
-    EnumPins_Reset,
-    EnumPins_Clone
-};
+static const IEnumPinsVtbl g_EnumPinsVtbl = {EnumPins_QueryInterface, EnumPins_AddRef, EnumPins_Release, EnumPins_Next,
+                                             EnumPins_Skip,           EnumPins_Reset,  EnumPins_Clone};
 
-static HRESULT STDMETHODCALLTYPE Filter_EnumPins(IBaseFilter *This, IEnumPins **ppEnum)
-{
+static HRESULT STDMETHODCALLTYPE Filter_EnumPins(IBaseFilter *This, IEnumPins **ppEnum) {
     if (!ppEnum) return E_POINTER;
     OpenAVXFilter *f = FilterFromIBaseFilter(This);
-    OpenAVXEnumPins *e = (OpenAVXEnumPins*)calloc(1, sizeof(OpenAVXEnumPins));
+    OpenAVXEnumPins *e = (OpenAVXEnumPins *)calloc(1, sizeof(OpenAVXEnumPins));
     if (!e) return E_OUTOFMEMORY;
-    e->lpVtbl.lpVtbl = (IEnumPinsVtbl*)&g_EnumPinsVtbl;
+    e->lpVtbl.lpVtbl = (IEnumPinsVtbl *)&g_EnumPinsVtbl;
     e->refCount = 1;
     e->pFilter = f;
-    *ppEnum = (IEnumPins*)e;
+    *ppEnum = (IEnumPins *)e;
     return S_OK;
 }
 
-static HRESULT STDMETHODCALLTYPE Filter_FindPin(IBaseFilter *This, LPCWSTR Id, IPin **ppPin)
-{
+static HRESULT STDMETHODCALLTYPE Filter_FindPin(IBaseFilter *This, LPCWSTR Id, IPin **ppPin) {
     if (!ppPin) return E_POINTER;
     OpenAVXFilter *f = FilterFromIBaseFilter(This);
     if (wcscmp(Id, L"Capture") == 0) {
-        *ppPin = (IPin*)&f->pin.lpVtbl_Pin;
+        *ppPin = (IPin *)&f->pin.lpVtbl_Pin;
         (*ppPin)->lpVtbl->AddRef(*ppPin);
         return S_OK;
     }
@@ -824,8 +810,7 @@ static HRESULT STDMETHODCALLTYPE Filter_FindPin(IBaseFilter *This, LPCWSTR Id, I
     return VFW_E_NOT_FOUND;
 }
 
-static HRESULT STDMETHODCALLTYPE Filter_QueryFilterInfo(IBaseFilter *This, FILTER_INFO *pInfo)
-{
+static HRESULT STDMETHODCALLTYPE Filter_QueryFilterInfo(IBaseFilter *This, FILTER_INFO *pInfo) {
     if (!pInfo) return E_POINTER;
     OpenAVXFilter *f = FilterFromIBaseFilter(This);
     wcscpy(pInfo->achName, L"OpenAVX Virtual Camera");
@@ -834,8 +819,7 @@ static HRESULT STDMETHODCALLTYPE Filter_QueryFilterInfo(IBaseFilter *This, FILTE
     return S_OK;
 }
 
-static HRESULT STDMETHODCALLTYPE Filter_JoinFilterGraph(IBaseFilter *This, IFilterGraph *pGraph, LPCWSTR pName)
-{
+static HRESULT STDMETHODCALLTYPE Filter_JoinFilterGraph(IBaseFilter *This, IFilterGraph *pGraph, LPCWSTR pName) {
     (void)pName;
     OpenAVXFilter *f = FilterFromIBaseFilter(This);
     f->pGraph = pGraph;
@@ -852,46 +836,32 @@ static HRESULT STDMETHODCALLTYPE Filter_QueryVendorInfo(IBaseFilter *This, LPWST
 }
 
 static const IBaseFilterVtbl g_FilterVtbl = {
-    Filter_QueryInterface,
-    Filter_AddRef,
-    Filter_Release,
-    Filter_GetClassID,
-    Filter_Stop,
-    Filter_Pause,
-    Filter_Run,
-    Filter_GetState,
-    Filter_SetSyncSource,
-    Filter_GetSyncSource,
-    Filter_EnumPins,
-    Filter_FindPin,
-    Filter_QueryFilterInfo,
-    Filter_JoinFilterGraph,
-    Filter_QueryVendorInfo
-};
+    Filter_QueryInterface, Filter_AddRef,  Filter_Release,         Filter_GetClassID,      Filter_Stop,
+    Filter_Pause,          Filter_Run,     Filter_GetState,        Filter_SetSyncSource,   Filter_GetSyncSource,
+    Filter_EnumPins,       Filter_FindPin, Filter_QueryFilterInfo, Filter_JoinFilterGraph, Filter_QueryVendorInfo};
 
-static HRESULT CreateFilterInstance(REFIID riid, void **ppv)
-{
-    OpenAVXFilter *f = (OpenAVXFilter*)calloc(1, sizeof(OpenAVXFilter));
+static HRESULT CreateFilterInstance(REFIID riid, void **ppv) {
+    OpenAVXFilter *f = (OpenAVXFilter *)calloc(1, sizeof(OpenAVXFilter));
     if (!f) return E_OUTOFMEMORY;
 
-    f->lpVtbl_Filter.lpVtbl = (IBaseFilterVtbl*)&g_FilterVtbl;
+    f->lpVtbl_Filter.lpVtbl = (IBaseFilterVtbl *)&g_FilterVtbl;
     f->refCount = 1;
     f->state = State_Stopped;
     InitializeCriticalSection(&f->lock);
     f->hStopEvent = CreateEvent(NULL, TRUE, FALSE, NULL);
 
     /* Setup output pin */
-    f->pin.lpVtbl_Pin.lpVtbl = (IPinVtbl*)&g_PinVtbl;
-    f->pin.lpVtbl_StreamConfig.lpVtbl = (IAMStreamConfigVtbl*)&g_StreamConfigVtbl;
-    f->pin.lpVtbl_KsPropertySet.lpVtbl = (IKsPropertySetVtbl*)&g_KsPropertySetVtbl;
+    f->pin.lpVtbl_Pin.lpVtbl = (IPinVtbl *)&g_PinVtbl;
+    f->pin.lpVtbl_StreamConfig.lpVtbl = (IAMStreamConfigVtbl *)&g_StreamConfigVtbl;
+    f->pin.lpVtbl_KsPropertySet.lpVtbl = (IKsPropertySetVtbl *)&g_KsPropertySetVtbl;
     f->pin.refCount = 1;
     f->pin.pFilter = f;
     init_video_media_type(&f->pin.currentMediaType, 1920, 1080, OAVX_FOURCC_VIDEO_TYPE_UYVY);
 
     InterlockedIncrement(&g_cComponents);
 
-    HRESULT hr = f->lpVtbl_Filter.lpVtbl->QueryInterface((IBaseFilter*)&f->lpVtbl_Filter, riid, ppv);
-    f->lpVtbl_Filter.lpVtbl->Release((IBaseFilter*)&f->lpVtbl_Filter);
+    HRESULT hr = f->lpVtbl_Filter.lpVtbl->QueryInterface((IBaseFilter *)&f->lpVtbl_Filter, riid, ppv);
+    f->lpVtbl_Filter.lpVtbl->Release((IBaseFilter *)&f->lpVtbl_Filter);
     return hr;
 }
 
@@ -914,41 +884,38 @@ static HRESULT STDMETHODCALLTYPE Factory_QueryInterface(IClassFactory *This, REF
     return E_NOINTERFACE;
 }
 static ULONG STDMETHODCALLTYPE Factory_AddRef(IClassFactory *This) {
-    OpenAVXClassFactory *f = (OpenAVXClassFactory*)This;
+    OpenAVXClassFactory *f = (OpenAVXClassFactory *)This;
     return InterlockedIncrement(&f->refCount);
 }
 static ULONG STDMETHODCALLTYPE Factory_Release(IClassFactory *This) {
-    OpenAVXClassFactory *f = (OpenAVXClassFactory*)This;
+    OpenAVXClassFactory *f = (OpenAVXClassFactory *)This;
     LONG c = InterlockedDecrement(&f->refCount);
     if (c == 0) free(f);
     return c;
 }
-static HRESULT STDMETHODCALLTYPE Factory_CreateInstance(IClassFactory *This, IUnknown *pUnkOuter, REFIID riid, void **ppv) {
+static HRESULT STDMETHODCALLTYPE Factory_CreateInstance(IClassFactory *This, IUnknown *pUnkOuter, REFIID riid,
+                                                        void **ppv) {
     (void)This;
     if (pUnkOuter) return CLASS_E_NOAGGREGATION;
     return CreateFilterInstance(riid, ppv);
 }
 static HRESULT STDMETHODCALLTYPE Factory_LockServer(IClassFactory *This, BOOL fLock) {
     (void)This;
-    if (fLock) InterlockedIncrement(&g_cServerLocks);
-    else InterlockedDecrement(&g_cServerLocks);
+    if (fLock)
+        InterlockedIncrement(&g_cServerLocks);
+    else
+        InterlockedDecrement(&g_cServerLocks);
     return S_OK;
 }
 
-static const IClassFactoryVtbl g_ClassFactoryVtbl = {
-    Factory_QueryInterface,
-    Factory_AddRef,
-    Factory_Release,
-    Factory_CreateInstance,
-    Factory_LockServer
-};
+static const IClassFactoryVtbl g_ClassFactoryVtbl = {Factory_QueryInterface, Factory_AddRef, Factory_Release,
+                                                     Factory_CreateInstance, Factory_LockServer};
 
 /* ========================================================================= */
 /* DLL ENTRY POINTS & EXPORTS                                                */
 /* ========================================================================= */
 
-BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
-{
+BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved) {
     (void)lpvReserved;
     if (fdwReason == DLL_PROCESS_ATTACH) {
         g_hInst = hinstDLL;
@@ -968,8 +935,7 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
 #endif
 
 /* COM class factory entry point instantiating OpenAVX DirectShow source filter. */
-DSHOW_EXPORT DllGetClassObject(REFCLSID rclsid, REFIID riid, LPVOID *ppv)
-{
+DSHOW_EXPORT DllGetClassObject(REFCLSID rclsid, REFIID riid, LPVOID *ppv) {
     if (!ppv) return E_POINTER;
     *ppv = NULL;
 
@@ -977,31 +943,28 @@ DSHOW_EXPORT DllGetClassObject(REFCLSID rclsid, REFIID riid, LPVOID *ppv)
         return CLASS_E_CLASSNOTAVAILABLE;
     }
 
-    OpenAVXClassFactory *factory = (OpenAVXClassFactory*)calloc(1, sizeof(OpenAVXClassFactory));
+    OpenAVXClassFactory *factory = (OpenAVXClassFactory *)calloc(1, sizeof(OpenAVXClassFactory));
     if (!factory) return E_OUTOFMEMORY;
-    factory->lpVtbl.lpVtbl = (IClassFactoryVtbl*)&g_ClassFactoryVtbl;
+    factory->lpVtbl.lpVtbl = (IClassFactoryVtbl *)&g_ClassFactoryVtbl;
     factory->refCount = 1;
 
-    HRESULT hr = factory->lpVtbl.lpVtbl->QueryInterface((IClassFactory*)factory, riid, ppv);
-    factory->lpVtbl.lpVtbl->Release((IClassFactory*)factory);
+    HRESULT hr = factory->lpVtbl.lpVtbl->QueryInterface((IClassFactory *)factory, riid, ppv);
+    factory->lpVtbl.lpVtbl->Release((IClassFactory *)factory);
     return hr;
 }
 
-DSHOW_EXPORT DllCanUnloadNow(void)
-{
+DSHOW_EXPORT DllCanUnloadNow(void) {
     return (g_cComponents == 0 && g_cServerLocks == 0) ? S_OK : S_FALSE;
 }
 
 /* Self-registration entry point registering filter under user DirectShow video category. */
-DSHOW_EXPORT DllRegisterServer(void)
-{
+DSHOW_EXPORT DllRegisterServer(void) {
     char dll_path[MAX_PATH] = "";
     GetModuleFileNameA(g_hInst, dll_path, MAX_PATH);
     return avx_dshow_register_filter(dll_path) ? S_OK : E_FAIL;
 }
 
-DSHOW_EXPORT DllUnregisterServer(void)
-{
+DSHOW_EXPORT DllUnregisterServer(void) {
     return avx_dshow_unregister_filter() ? S_OK : E_FAIL;
 }
 

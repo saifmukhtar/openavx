@@ -37,15 +37,15 @@ void avx_color_alpha_blend_rgba(const uint8_t *fg, const uint8_t *bg, uint8_t *o
 /* Unpacks 16-bit planar P216 to 8-bit packed UYVY, discarding lower 8 bits of precision. */
 void avx_color_p216_to_uyvy(const uint8_t *src, uint8_t *dst, int width, int height) {
     if (!src || !dst || width <= 0 || height <= 0) return;
-    const uint16_t *src_y = (const uint16_t*)src;
-    const uint16_t *src_uv = (const uint16_t*)(src + (size_t)width * height * 2);
+    const uint16_t *src_y = (const uint16_t *)src;
+    const uint16_t *src_uv = (const uint16_t *)(src + (size_t)width * height * 2);
     size_t num_pairs = ((size_t)width * height) / 2;
 
     for (size_t i = 0; i < num_pairs; ++i) {
         uint8_t y0 = (uint8_t)(src_y[2 * i + 0] >> 8);
         uint8_t y1 = (uint8_t)(src_y[2 * i + 1] >> 8);
-        uint8_t u  = (uint8_t)(src_uv[2 * i + 0] >> 8);
-        uint8_t v  = (uint8_t)(src_uv[2 * i + 1] >> 8);
+        uint8_t u = (uint8_t)(src_uv[2 * i + 0] >> 8);
+        uint8_t v = (uint8_t)(src_uv[2 * i + 1] >> 8);
 
         dst[4 * i + 0] = u;
         dst[4 * i + 1] = y0;
@@ -57,26 +57,25 @@ void avx_color_p216_to_uyvy(const uint8_t *src, uint8_t *dst, int width, int hei
 /* Expands 8-bit packed UYVY to 16-bit planar P216, replicating 8-bit values into both bytes. */
 void avx_color_uyvy_to_p216(const uint8_t *src, uint8_t *dst, int width, int height) {
     if (!src || !dst || width <= 0 || height <= 0) return;
-    uint16_t *dst_y = (uint16_t*)dst;
-    uint16_t *dst_uv = (uint16_t*)(dst + (size_t)width * height * 2);
+    uint16_t *dst_y = (uint16_t *)dst;
+    uint16_t *dst_uv = (uint16_t *)(dst + (size_t)width * height * 2);
     size_t num_pairs = ((size_t)width * height) / 2;
 
     for (size_t i = 0; i < num_pairs; ++i) {
-        uint8_t u  = src[4 * i + 0];
+        uint8_t u = src[4 * i + 0];
         uint8_t y0 = src[4 * i + 1];
-        uint8_t v  = src[4 * i + 2];
+        uint8_t v = src[4 * i + 2];
         uint8_t y1 = src[4 * i + 3];
 
-        dst_y[2 * i + 0]  = (uint16_t)((y0 << 8) | y0);
-        dst_y[2 * i + 1]  = (uint16_t)((y1 << 8) | y1);
+        dst_y[2 * i + 0] = (uint16_t)((y0 << 8) | y0);
+        dst_y[2 * i + 1] = (uint16_t)((y1 << 8) | y1);
         dst_uv[2 * i + 0] = (uint16_t)((u << 8) | u);
         dst_uv[2 * i + 1] = (uint16_t)((v << 8) | v);
     }
 }
 
 /* Converts semi-planar 10-bit 4:2:0 P010 into contiguous semi-planar 16-bit 4:2:2 P216. */
-void avx_color_p010_to_p216(const uint8_t *y_src, size_t y_stride,
-                            const uint8_t *uv_src, size_t uv_stride,
+void avx_color_p010_to_p216(const uint8_t *y_src, size_t y_stride, const uint8_t *uv_src, size_t uv_stride,
                             uint8_t *dst_p216, uint32_t width, uint32_t height) {
     if (!y_src || !uv_src || !dst_p216 || width == 0 || height == 0) return;
     size_t row_bytes = (size_t)width * 2U;
@@ -87,12 +86,10 @@ void avx_color_p010_to_p216(const uint8_t *y_src, size_t y_stride,
     }
 }
 
-static inline void avx_yuv_pixel_to_rgbx(int c, int d_u, int e_v,
-                                         bool is_bt709,
-                                         uint8_t *dst, int r_off, int b_off) {
-    const int cy  = 298;
+static inline void avx_yuv_pixel_to_rgbx(int c, int d_u, int e_v, bool is_bt709, uint8_t *dst, int r_off, int b_off) {
+    const int cy = 298;
     const int crv = is_bt709 ? 459 : 409;
-    const int cgu = is_bt709 ? 55  : 100;
+    const int cgu = is_bt709 ? 55 : 100;
     const int cgv = is_bt709 ? 136 : 208;
     const int cbu = is_bt709 ? 541 : 516;
 
@@ -101,22 +98,22 @@ static inline void avx_yuv_pixel_to_rgbx(int c, int d_u, int e_v,
     int b = (cy * c + cbu * d_u + 128) >> 8;
 
     dst[r_off] = (uint8_t)(r < 0 ? 0 : (r > 255 ? 255 : r));
-    dst[1]     = (uint8_t)(g < 0 ? 0 : (g > 255 ? 255 : g));
+    dst[1] = (uint8_t)(g < 0 ? 0 : (g > 255 ? 255 : g));
     dst[b_off] = (uint8_t)(b < 0 ? 0 : (b > 255 ? 255 : b));
-    dst[3]     = 255;
+    dst[3] = 255;
 }
 
 void avx_color_p216_to_rgba(const uint8_t *src, uint8_t *dst, int width, int height) {
     if (!src || !dst || width <= 0 || height <= 0) return;
     const bool is_bt709 = (width >= 1280 || height >= 720);
-    const uint16_t *src_y = (const uint16_t*)src;
-    const uint16_t *src_uv = (const uint16_t*)(src + (size_t)width * height * 2);
+    const uint16_t *src_y = (const uint16_t *)src;
+    const uint16_t *src_uv = (const uint16_t *)(src + (size_t)width * height * 2);
     size_t num_pairs = ((size_t)width * height) / 2;
 
     for (size_t i = 0; i < num_pairs; ++i) {
-        int u  = src_uv[2 * i + 0] >> 8;
+        int u = src_uv[2 * i + 0] >> 8;
         int y0 = src_y[2 * i + 0] >> 8;
-        int v  = src_uv[2 * i + 1] >> 8;
+        int v = src_uv[2 * i + 1] >> 8;
         int y1 = src_y[2 * i + 1] >> 8;
 
         int c0 = y0 - 16;
@@ -170,11 +167,8 @@ void avx_color_rgba_to_uyva(const uint8_t *src, uint8_t *uyvy, uint8_t *alpha, i
  * Upsamples bi-planar NV12 (4:2:0) to packed UYVY (4:2:2), vertically duplicating
  * interleaved UV chroma samples across adjacent even/odd scanlines.
  */
-void avx_color_nv12_to_uyvy(const uint8_t *y_src, size_t y_stride,
-                            const uint8_t *uv_src, size_t uv_stride,
-                            uint8_t *dst, size_t dst_stride,
-                            int width, int height)
-{
+void avx_color_nv12_to_uyvy(const uint8_t *y_src, size_t y_stride, const uint8_t *uv_src, size_t uv_stride,
+                            uint8_t *dst, size_t dst_stride, int width, int height) {
     if (!y_src || !uv_src || !dst || width <= 0 || height <= 0) return;
     if (y_stride == 0) y_stride = (size_t)width;
     if (uv_stride == 0) uv_stride = (size_t)width;
@@ -219,12 +213,8 @@ static inline uint8_t avx_clamp_u8(int val) {
     return (uint8_t)(val < 0 ? 0 : (val > 255 ? 255 : val));
 }
 
-static void avx_color_nv12_to_rgb32(const uint8_t *y_src, size_t y_stride,
-                                    const uint8_t *uv_src, size_t uv_stride,
-                                    uint8_t *dst, size_t dst_stride,
-                                    int width, int height,
-                                    bool is_bgra)
-{
+static void avx_color_nv12_to_rgb32(const uint8_t *y_src, size_t y_stride, const uint8_t *uv_src, size_t uv_stride,
+                                    uint8_t *dst, size_t dst_stride, int width, int height, bool is_bgra) {
     if (!y_src || !uv_src || !dst || width <= 0 || height <= 0) return;
     if (y_stride == 0) y_stride = (size_t)width;
     if (uv_stride == 0) uv_stride = (size_t)width;
@@ -252,42 +242,33 @@ static void avx_color_nv12_to_rgb32(const uint8_t *y_src, size_t y_stride,
             int e_v = v - 128;
 
             /* Row 0, pixel 0 */
-            avx_yuv_pixel_to_rgbx(y_row0[2 * x2 + 0] - 16, d_u, e_v, is_bt709,
-                                  dst_row0 + 8 * x2, r_off, b_off);
+            avx_yuv_pixel_to_rgbx(y_row0[2 * x2 + 0] - 16, d_u, e_v, is_bt709, dst_row0 + 8 * x2, r_off, b_off);
 
             /* Row 0, pixel 1 */
             if (2 * x2 + 1 < width) {
-                avx_yuv_pixel_to_rgbx(y_row0[2 * x2 + 1] - 16, d_u, e_v, is_bt709,
-                                      dst_row0 + 8 * x2 + 4, r_off, b_off);
+                avx_yuv_pixel_to_rgbx(y_row0[2 * x2 + 1] - 16, d_u, e_v, is_bt709, dst_row0 + 8 * x2 + 4, r_off, b_off);
             }
 
             /* Row 1, pixels 0 and 1 */
             if (dst_row1) {
-                avx_yuv_pixel_to_rgbx(y_row1[2 * x2 + 0] - 16, d_u, e_v, is_bt709,
-                                      dst_row1 + 8 * x2, r_off, b_off);
+                avx_yuv_pixel_to_rgbx(y_row1[2 * x2 + 0] - 16, d_u, e_v, is_bt709, dst_row1 + 8 * x2, r_off, b_off);
 
                 if (2 * x2 + 1 < width) {
-                    avx_yuv_pixel_to_rgbx(y_row1[2 * x2 + 1] - 16, d_u, e_v, is_bt709,
-                                          dst_row1 + 8 * x2 + 4, r_off, b_off);
+                    avx_yuv_pixel_to_rgbx(y_row1[2 * x2 + 1] - 16, d_u, e_v, is_bt709, dst_row1 + 8 * x2 + 4, r_off,
+                                          b_off);
                 }
             }
         }
     }
 }
 
-void avx_color_nv12_to_rgba(const uint8_t *y_src, size_t y_stride,
-                            const uint8_t *uv_src, size_t uv_stride,
-                            uint8_t *dst, size_t dst_stride,
-                            int width, int height)
-{
+void avx_color_nv12_to_rgba(const uint8_t *y_src, size_t y_stride, const uint8_t *uv_src, size_t uv_stride,
+                            uint8_t *dst, size_t dst_stride, int width, int height) {
     avx_color_nv12_to_rgb32(y_src, y_stride, uv_src, uv_stride, dst, dst_stride, width, height, false);
 }
 
-void avx_color_nv12_to_bgra(const uint8_t *y_src, size_t y_stride,
-                            const uint8_t *uv_src, size_t uv_stride,
-                            uint8_t *dst, size_t dst_stride,
-                            int width, int height)
-{
+void avx_color_nv12_to_bgra(const uint8_t *y_src, size_t y_stride, const uint8_t *uv_src, size_t uv_stride,
+                            uint8_t *dst, size_t dst_stride, int width, int height) {
     avx_color_nv12_to_rgb32(y_src, y_stride, uv_src, uv_stride, dst, dst_stride, width, height, true);
 }
 
@@ -295,12 +276,9 @@ void avx_color_nv12_to_bgra(const uint8_t *y_src, size_t y_stride,
  * Upsamples tri-planar I420 (4:2:0) to packed UYVY (4:2:2), vertically duplicating
  * planar U and V chroma samples across adjacent even/odd scanlines.
  */
-void avx_color_i420_to_uyvy(const uint8_t *y_src, size_t y_stride,
-                            const uint8_t *u_src, size_t u_stride,
-                            const uint8_t *v_src, size_t v_stride,
-                            uint8_t *dst, size_t dst_stride,
-                            int width, int height)
-{
+void avx_color_i420_to_uyvy(const uint8_t *y_src, size_t y_stride, const uint8_t *u_src, size_t u_stride,
+                            const uint8_t *v_src, size_t v_stride, uint8_t *dst, size_t dst_stride, int width,
+                            int height) {
     if (!y_src || !u_src || !v_src || !dst || width <= 0 || height <= 0) return;
     if (y_stride == 0) y_stride = (size_t)width;
     if (u_stride == 0) u_stride = (size_t)(width + 1) / 2;
@@ -343,12 +321,9 @@ void avx_color_i420_to_uyvy(const uint8_t *y_src, size_t y_stride,
     }
 }
 
-void avx_color_i420_to_rgba(const uint8_t *y_src, size_t y_stride,
-                            const uint8_t *u_src, size_t u_stride,
-                            const uint8_t *v_src, size_t v_stride,
-                            uint8_t *dst, size_t dst_stride,
-                            int width, int height)
-{
+void avx_color_i420_to_rgba(const uint8_t *y_src, size_t y_stride, const uint8_t *u_src, size_t u_stride,
+                            const uint8_t *v_src, size_t v_stride, uint8_t *dst, size_t dst_stride, int width,
+                            int height) {
     if (!y_src || !u_src || !v_src || !dst || width <= 0 || height <= 0) return;
     if (y_stride == 0) y_stride = (size_t)width;
     if (u_stride == 0) u_stride = (size_t)(width + 1) / 2;
@@ -376,23 +351,19 @@ void avx_color_i420_to_rgba(const uint8_t *y_src, size_t y_stride,
             int e_v = v - 128;
 
             /* Row 0, pixel 0 */
-            avx_yuv_pixel_to_rgbx(y_row0[2 * x2 + 0] - 16, d_u, e_v, is_bt709,
-                                  dst_row0 + 8 * x2, 0, 2);
+            avx_yuv_pixel_to_rgbx(y_row0[2 * x2 + 0] - 16, d_u, e_v, is_bt709, dst_row0 + 8 * x2, 0, 2);
 
             /* Row 0, pixel 1 */
             if (2 * x2 + 1 < width) {
-                avx_yuv_pixel_to_rgbx(y_row0[2 * x2 + 1] - 16, d_u, e_v, is_bt709,
-                                      dst_row0 + 8 * x2 + 4, 0, 2);
+                avx_yuv_pixel_to_rgbx(y_row0[2 * x2 + 1] - 16, d_u, e_v, is_bt709, dst_row0 + 8 * x2 + 4, 0, 2);
             }
 
             /* Row 1, pixels 0 and 1 */
             if (dst_row1) {
-                avx_yuv_pixel_to_rgbx(y_row1[2 * x2 + 0] - 16, d_u, e_v, is_bt709,
-                                      dst_row1 + 8 * x2, 0, 2);
+                avx_yuv_pixel_to_rgbx(y_row1[2 * x2 + 0] - 16, d_u, e_v, is_bt709, dst_row1 + 8 * x2, 0, 2);
 
                 if (2 * x2 + 1 < width) {
-                    avx_yuv_pixel_to_rgbx(y_row1[2 * x2 + 1] - 16, d_u, e_v, is_bt709,
-                                          dst_row1 + 8 * x2 + 4, 0, 2);
+                    avx_yuv_pixel_to_rgbx(y_row1[2 * x2 + 1] - 16, d_u, e_v, is_bt709, dst_row1 + 8 * x2 + 4, 0, 2);
                 }
             }
         }
@@ -403,11 +374,8 @@ void avx_color_i420_to_rgba(const uint8_t *y_src, size_t y_stride,
  * Downsamples packed UYVY (4:2:2) to bi-planar NV12 (4:2:0), vertically averaging
  * chroma pairs across two scanlines into interleaved UV planes.
  */
-void avx_color_uyvy_to_nv12(const uint8_t *src, size_t src_stride,
-                            uint8_t *y_dst, size_t y_stride,
-                            uint8_t *uv_dst, size_t uv_stride,
-                            int width, int height)
-{
+void avx_color_uyvy_to_nv12(const uint8_t *src, size_t src_stride, uint8_t *y_dst, size_t y_stride, uint8_t *uv_dst,
+                            size_t uv_stride, int width, int height) {
     if (!src || !y_dst || !uv_dst || width <= 0 || height <= 0) return;
     if (src_stride == 0) src_stride = (size_t)width * 2;
     if (y_stride == 0) y_stride = (size_t)width;
@@ -452,12 +420,8 @@ void avx_color_uyvy_to_nv12(const uint8_t *src, size_t src_stride,
     }
 }
 
-void avx_color_uyvy_to_i420(const uint8_t *src, size_t src_stride,
-                            uint8_t *y_dst, size_t y_stride,
-                            uint8_t *u_dst, size_t u_stride,
-                            uint8_t *v_dst, size_t v_stride,
-                            int width, int height)
-{
+void avx_color_uyvy_to_i420(const uint8_t *src, size_t src_stride, uint8_t *y_dst, size_t y_stride, uint8_t *u_dst,
+                            size_t u_stride, uint8_t *v_dst, size_t v_stride, int width, int height) {
     if (!src || !y_dst || !u_dst || !v_dst || width <= 0 || height <= 0) return;
     if (src_stride == 0) src_stride = (size_t)width * 2;
     if (y_stride == 0) y_stride = (size_t)width;
@@ -504,32 +468,22 @@ void avx_color_uyvy_to_i420(const uint8_t *src, size_t src_stride,
     }
 }
 
-void avx_color_uyvy_to_yv12(const uint8_t *src, size_t src_stride,
-                            uint8_t *y_dst, size_t y_stride,
-                            uint8_t *v_dst, size_t v_stride,
-                            uint8_t *u_dst, size_t u_stride,
-                            int width, int height)
-{
+void avx_color_uyvy_to_yv12(const uint8_t *src, size_t src_stride, uint8_t *y_dst, size_t y_stride, uint8_t *v_dst,
+                            size_t v_stride, uint8_t *u_dst, size_t u_stride, int width, int height) {
     /* YV12 is identical to I420 with U and V destinations swapped */
     avx_color_uyvy_to_i420(src, src_stride, y_dst, y_stride, u_dst, u_stride, v_dst, v_stride, width, height);
 }
 
-void avx_color_yv12_to_uyvy(const uint8_t *y_src, size_t y_stride,
-                            const uint8_t *v_src, size_t v_stride,
-                            const uint8_t *u_src, size_t u_stride,
-                            uint8_t *dst, size_t dst_stride,
-                            int width, int height)
-{
+void avx_color_yv12_to_uyvy(const uint8_t *y_src, size_t y_stride, const uint8_t *v_src, size_t v_stride,
+                            const uint8_t *u_src, size_t u_stride, uint8_t *dst, size_t dst_stride, int width,
+                            int height) {
     /* YV12 has V as plane 1 and U as plane 2 */
     avx_color_i420_to_uyvy(y_src, y_stride, u_src, u_stride, v_src, v_stride, dst, dst_stride, width, height);
 }
 
-void avx_color_yv12_to_rgba(const uint8_t *y_src, size_t y_stride,
-                            const uint8_t *v_src, size_t v_stride,
-                            const uint8_t *u_src, size_t u_stride,
-                            uint8_t *dst, size_t dst_stride,
-                            int width, int height)
-{
+void avx_color_yv12_to_rgba(const uint8_t *y_src, size_t y_stride, const uint8_t *v_src, size_t v_stride,
+                            const uint8_t *u_src, size_t u_stride, uint8_t *dst, size_t dst_stride, int width,
+                            int height) {
     /* YV12 has V as plane 1 and U as plane 2 */
     avx_color_i420_to_rgba(y_src, y_stride, u_src, u_stride, v_src, v_stride, dst, dst_stride, width, height);
 }
@@ -539,27 +493,23 @@ void avx_color_yv12_to_rgba(const uint8_t *y_src, size_t y_stride,
  * I420 tri-planar when u_dst/v_dst != NULL) with 2x2 box filtering and
  * BT.709 (HD) / BT.601 (SD) studio swing clamping.
  */
-static void avx_rgba_to_yuv420_internal(const uint8_t *src, size_t src_stride,
-                                        uint8_t *y_dst, size_t y_stride,
-                                        uint8_t *uv_dst, size_t uv_stride,
-                                        uint8_t *u_dst, size_t u_stride,
-                                        uint8_t *v_dst, size_t v_stride,
-                                        int width, int height)
-{
+static void avx_rgba_to_yuv420_internal(const uint8_t *src, size_t src_stride, uint8_t *y_dst, size_t y_stride,
+                                        uint8_t *uv_dst, size_t uv_stride, uint8_t *u_dst, size_t u_stride,
+                                        uint8_t *v_dst, size_t v_stride, int width, int height) {
     if (!src || !y_dst || width <= 0 || height <= 0) return;
     if (src_stride == 0) src_stride = (size_t)width * 4;
     if (y_stride == 0) y_stride = (size_t)width;
 
     const bool is_bt709 = (width >= 1280 || height >= 720);
-    const int yr = is_bt709 ? 47  : 66;
+    const int yr = is_bt709 ? 47 : 66;
     const int yg = is_bt709 ? 157 : 129;
-    const int yb = is_bt709 ? 16  : 25;
-    const int ur = is_bt709 ? 26  : 38;
-    const int ug = is_bt709 ? 86  : 74;
+    const int yb = is_bt709 ? 16 : 25;
+    const int ur = is_bt709 ? 26 : 38;
+    const int ug = is_bt709 ? 86 : 74;
     const int ub = 112;
     const int vr = 112;
     const int vg = is_bt709 ? 102 : 94;
-    const int vb = is_bt709 ? 10  : 18;
+    const int vb = is_bt709 ? 10 : 18;
 
     int half_h = (height + 1) / 2;
     int half_w = (width + 1) / 2;
@@ -601,7 +551,9 @@ static void avx_rgba_to_yuv420_internal(const uint8_t *src, size_t src_stride,
                     g11 = src_row1[4 * x1 + 1];
                     b11 = src_row1[4 * x1 + 2];
                 } else {
-                    r11 = r10; g11 = g10; b11 = b10;
+                    r11 = r10;
+                    g11 = g10;
+                    b11 = b10;
                 }
             }
 
@@ -635,38 +587,24 @@ static void avx_rgba_to_yuv420_internal(const uint8_t *src, size_t src_stride,
     }
 }
 
-void avx_color_rgba_to_nv12(const uint8_t *src, size_t src_stride,
-                            uint8_t *y_dst, size_t y_stride,
-                            uint8_t *uv_dst, size_t uv_stride,
-                            int width, int height)
-{
+void avx_color_rgba_to_nv12(const uint8_t *src, size_t src_stride, uint8_t *y_dst, size_t y_stride, uint8_t *uv_dst,
+                            size_t uv_stride, int width, int height) {
     if (!uv_dst) return;
     if (uv_stride == 0) uv_stride = (size_t)width;
-    avx_rgba_to_yuv420_internal(src, src_stride, y_dst, y_stride,
-                                uv_dst, uv_stride, NULL, 0, NULL, 0,
-                                width, height);
+    avx_rgba_to_yuv420_internal(src, src_stride, y_dst, y_stride, uv_dst, uv_stride, NULL, 0, NULL, 0, width, height);
 }
 
-void avx_color_rgba_to_i420(const uint8_t *src, size_t src_stride,
-                            uint8_t *y_dst, size_t y_stride,
-                            uint8_t *u_dst, size_t u_stride,
-                            uint8_t *v_dst, size_t v_stride,
-                            int width, int height)
-{
+void avx_color_rgba_to_i420(const uint8_t *src, size_t src_stride, uint8_t *y_dst, size_t y_stride, uint8_t *u_dst,
+                            size_t u_stride, uint8_t *v_dst, size_t v_stride, int width, int height) {
     if (!u_dst || !v_dst) return;
     if (u_stride == 0) u_stride = (size_t)(width + 1) / 2;
     if (v_stride == 0) v_stride = (size_t)(width + 1) / 2;
-    avx_rgba_to_yuv420_internal(src, src_stride, y_dst, y_stride,
-                                NULL, 0, u_dst, u_stride, v_dst, v_stride,
-                                width, height);
+    avx_rgba_to_yuv420_internal(src, src_stride, y_dst, y_stride, NULL, 0, u_dst, u_stride, v_dst, v_stride, width,
+                                height);
 }
 
-void avx_color_rgba_to_yv12(const uint8_t *src, size_t src_stride,
-                            uint8_t *y_dst, size_t y_stride,
-                            uint8_t *v_dst, size_t v_stride,
-                            uint8_t *u_dst, size_t u_stride,
-                            int width, int height)
-{
+void avx_color_rgba_to_yv12(const uint8_t *src, size_t src_stride, uint8_t *y_dst, size_t y_stride, uint8_t *v_dst,
+                            size_t v_stride, uint8_t *u_dst, size_t u_stride, int width, int height) {
     /* YV12 has V as plane 1 and U as plane 2 */
     avx_color_rgba_to_i420(src, src_stride, y_dst, y_stride, u_dst, u_stride, v_dst, v_stride, width, height);
 }

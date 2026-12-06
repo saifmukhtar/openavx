@@ -17,13 +17,13 @@
 #include "avx_internal.h"
 
 #if defined(AVX_OS_POSIX)
-    #include <unistd.h>
-    #include <sys/wait.h>
+#include <unistd.h>
+#include <sys/wait.h>
 #endif
 
-static int run_cmd_capture(const char* cmd, char* out_buf, size_t out_sz) {
+static int run_cmd_capture(const char *cmd, char *out_buf, size_t out_sz) {
     if (out_buf && out_sz > 0) out_buf[0] = '\0';
-    FILE* fp = popen(cmd, "r");
+    FILE *fp = popen(cmd, "r");
     if (!fp) return -1;
     if (out_buf && out_sz > 0) {
         size_t n = fread(out_buf, 1, out_sz - 1, fp);
@@ -36,36 +36,24 @@ static int run_cmd_capture(const char* cmd, char* out_buf, size_t out_sz) {
     return status;
 }
 
-static const char* find_tally_binary(bool symlink) {
+static const char *find_tally_binary(bool symlink) {
     static char found_cli[256];
     static char found_sym[256];
-    char* found = symlink ? found_sym : found_cli;
-    const char* symlink_candidates[] = {
-        "./bin/openavx-tally",
-        "./bin/openavx_tally",
-        "./openavx-tally",
-        "./build/bin/openavx-tally",
-        "./build/bin/openavx_tally"
-    };
-    const char* direct_candidates[] = {
-        "./bin/openavx",
-        "./bin/openavx.exe",
-        "bin/openavx.exe",
-        "./openavx",
-        "./openavx.exe",
-        "./build/bin/openavx",
-        "./build/bin/openavx.exe"
-    };
+    char *found = symlink ? found_sym : found_cli;
+    const char *symlink_candidates[] = {"./bin/openavx-tally", "./bin/openavx_tally", "./openavx-tally",
+                                        "./build/bin/openavx-tally", "./build/bin/openavx_tally"};
+    const char *direct_candidates[] = {"./bin/openavx", "./bin/openavx.exe",   "bin/openavx.exe",        "./openavx",
+                                       "./openavx.exe", "./build/bin/openavx", "./build/bin/openavx.exe"};
 
     if (symlink) {
-        for (size_t i = 0; i < sizeof(symlink_candidates)/sizeof(symlink_candidates[0]); ++i) {
+        for (size_t i = 0; i < sizeof(symlink_candidates) / sizeof(symlink_candidates[0]); ++i) {
             if (access(symlink_candidates[i], X_OK) == 0) {
                 snprintf(found, 256, "%s", symlink_candidates[i]);
                 return found;
             }
         }
     } else {
-        for (size_t i = 0; i < sizeof(direct_candidates)/sizeof(direct_candidates[0]); ++i) {
+        for (size_t i = 0; i < sizeof(direct_candidates) / sizeof(direct_candidates[0]); ++i) {
             if (access(direct_candidates[i], X_OK) == 0) {
                 snprintf(found, 256, "%s", direct_candidates[i]);
                 return found;
@@ -76,8 +64,8 @@ static const char* find_tally_binary(bool symlink) {
 }
 
 int main(void) {
-    const char* bin_cli = find_tally_binary(false);
-    const char* bin_sym = find_tally_binary(true);
+    const char *bin_cli = find_tally_binary(false);
+    const char *bin_sym = find_tally_binary(true);
 
     printf("\n=======================================================\n");
     printf(" OpenAVX Broadcast Tally CLI & API Verification Test\n");
@@ -122,12 +110,10 @@ int main(void) {
     oavx_context_t *ctx = oavx_context_create();
     assert(ctx != NULL);
 
-    oavx_stream_config_t send_cfg = {
-        .name = "TEST_TALLY_STREAM_99",
-        .direction = OAVX_DIR_TRANSMIT,
-        .color_format = OAVX_COLOR_FORMAT_RGBX_RGBA,
-        .clock_sync = false
-    };
+    oavx_stream_config_t send_cfg = {.name = "TEST_TALLY_STREAM_99",
+                                     .direction = OAVX_DIR_TRANSMIT,
+                                     .color_format = OAVX_COLOR_FORMAT_RGBX_RGBA,
+                                     .clock_sync = false};
 
     oavx_stream_t *stream = oavx_stream_open(ctx, &send_cfg);
     assert(stream != NULL);
@@ -198,7 +184,7 @@ int main(void) {
 
     /* 9. Test Sender & Receiver Pipeline APIs */
     printf("[*] 9. Testing Pipeline Stream Tally API Consistency...\n");
-    oavx_tally_t direct_tally = { .flags = OAVX_TALLY_PROGRAM | OAVX_TALLY_RECORDING };
+    oavx_tally_t direct_tally = {.flags = OAVX_TALLY_PROGRAM | OAVX_TALLY_RECORDING};
     bool set_ok = oavx_stream_set_tally(stream, &direct_tally);
     assert(set_ok);
 

@@ -18,9 +18,9 @@
 #include "openavx.h"
 
 #if defined(AVX_OS_POSIX)
-    #include <arpa/inet.h>
-    #include <sys/socket.h>
-    #include <unistd.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #endif
 
 static uint16_t get_bound_port(avx_socket_t sock) {
@@ -117,7 +117,8 @@ static void test_rudp_aead_and_bitmap_resilience(void) {
     avx_sleep_ms(5);
 
     uint8_t payload[5000], out[8192];
-    for (size_t i = 0; i < sizeof(payload); ++i) payload[i] = (uint8_t)((i * 31 + 7) & 0xFF);
+    for (size_t i = 0; i < sizeof(payload); ++i)
+        payload[i] = (uint8_t)((i * 31 + 7) & 0xFF);
     assert(avx_udp_rudp_send_frame(tx, &rx_sa, 10, OAVX_FOURCC_VIDEO_TYPE_BGRA, 1000, payload, sizeof(payload)) == 0);
 
     size_t out_len = 0;
@@ -149,38 +150,36 @@ static void test_e2e_stream_tcp_and_rudp(void) {
     oavx_context_t *ctx = oavx_context_create();
     assert(ctx != NULL);
 
-    oavx_transport_e transports[3] = { OAVX_TRANSPORT_TCP, OAVX_TRANSPORT_RUDP, OAVX_TRANSPORT_UDP };
+    oavx_transport_e transports[3] = {OAVX_TRANSPORT_TCP, OAVX_TRANSPORT_RUDP, OAVX_TRANSPORT_UDP};
     for (int t = 0; t < 3; ++t) {
-        oavx_stream_config_t sc = {
-            .name = (t == 0) ? "E2EE_TCP" : (t == 1 ? "E2EE_RUDP" : "E2EE_UDP"),
-            .direction = OAVX_DIR_TRANSMIT,
-            .clock_sync = false,
-            .transport = transports[t]
-        };
+        oavx_stream_config_t sc = {.name = (t == 0) ? "E2EE_TCP" : (t == 1 ? "E2EE_RUDP" : "E2EE_UDP"),
+                                   .direction = OAVX_DIR_TRANSMIT,
+                                   .clock_sync = false,
+                                   .transport = transports[t]};
         oavx_stream_t *tx = oavx_stream_open(ctx, &sc);
         assert(tx != NULL);
         const oavx_endpoint_t *ep = oavx_stream_get_endpoint(tx);
 
-        oavx_stream_config_t rc = {
-            .name = "E2EE_RX",
-            .endpoint = ep->address,
-            .direction = OAVX_DIR_RECEIVE,
-            .color_format = OAVX_COLOR_FORMAT_BGRX_BGRA,
-            .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-            .clock_sync = false,
-            .transport = transports[t]
-        };
+        oavx_stream_config_t rc = {.name = "E2EE_RX",
+                                   .endpoint = ep->address,
+                                   .direction = OAVX_DIR_RECEIVE,
+                                   .color_format = OAVX_COLOR_FORMAT_BGRX_BGRA,
+                                   .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                   .clock_sync = false,
+                                   .transport = transports[t]};
         oavx_stream_t *rx = oavx_stream_open(ctx, &rc);
         assert(rx != NULL);
         assert(oavx_stream_get_connection_count(tx, 1000) >= 1);
 
         uint8_t fb[320 * 180 * 4];
         memset(fb, 0x5A, sizeof(fb));
-        oavx_video_frame_t vf = {
-            .width = 320, .height = 180, .fourcc = OAVX_FOURCC_VIDEO_TYPE_BGRA,
-            .scan_type = OAVX_SCAN_PROGRESSIVE, .planes = { fb }, .strides = { 320 * 4 },
-            .framerate = { 30, 1 }
-        };
+        oavx_video_frame_t vf = {.width = 320,
+                                 .height = 180,
+                                 .fourcc = OAVX_FOURCC_VIDEO_TYPE_BGRA,
+                                 .scan_type = OAVX_SCAN_PROGRESSIVE,
+                                 .planes = {fb},
+                                 .strides = {320 * 4},
+                                 .framerate = {30, 1}};
 
         bool got = false;
         for (int i = 0; i < 10 && !got; ++i) {
@@ -214,13 +213,15 @@ static void test_psk_auth_and_keygen(void) {
 
     uint8_t fb[320 * 180 * 4];
     memset(fb, 0x3C, sizeof(fb));
-    oavx_video_frame_t vf = {
-        .width = 320, .height = 180, .fourcc = OAVX_FOURCC_VIDEO_TYPE_BGRA,
-        .scan_type = OAVX_SCAN_PROGRESSIVE, .planes = { fb }, .strides = { 320 * 4 },
-        .framerate = { 30, 1 }
-    };
+    oavx_video_frame_t vf = {.width = 320,
+                             .height = 180,
+                             .fourcc = OAVX_FOURCC_VIDEO_TYPE_BGRA,
+                             .scan_type = OAVX_SCAN_PROGRESSIVE,
+                             .planes = {fb},
+                             .strides = {320 * 4},
+                             .framerate = {30, 1}};
 
-    oavx_transport_e transports[3] = { OAVX_TRANSPORT_TCP, OAVX_TRANSPORT_RUDP, OAVX_TRANSPORT_UDP };
+    oavx_transport_e transports[3] = {OAVX_TRANSPORT_TCP, OAVX_TRANSPORT_RUDP, OAVX_TRANSPORT_UDP};
     for (int t = 0; t < 3; ++t) {
         oavx_stream_config_t sc = {
             .name = (t == 0) ? "PSK_TCP" : (t == 1 ? "PSK_RUDP" : "PSK_UDP"),

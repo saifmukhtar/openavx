@@ -34,13 +34,13 @@ static inline bool check_stdin_ready(int timeout_ms) {
     DWORD res = WaitForSingleObject(h, (DWORD)timeout_ms);
     return (res == WAIT_OBJECT_0);
 #else
-    struct pollfd pfd = { .fd = STDIN_FILENO, .events = POLLIN, .revents = 0 };
+    struct pollfd pfd = {.fd = STDIN_FILENO, .events = POLLIN, .revents = 0};
     int ret = poll(&pfd, 1, timeout_ms);
     return (ret > 0 && (pfd.revents & POLLIN));
 #endif
 }
 
-static void print_usage(const char* prog) {
+static void print_usage(const char *prog) {
     printf("OpenAVX Matrix Router (Virtual Matrix Routing Switcher)\n");
     printf("Usage: %s [options]\n\n", prog);
     printf("Options:\n");
@@ -63,7 +63,7 @@ static void print_usage(const char* prog) {
     printf("  %s --interactive                    # Start interactive matrix switcher\n", prog);
 }
 
-static void do_list_sources(oavx_discovery_t* p_find, oavx_endpoint_t* out_sources, size_t* out_count) {
+static void do_list_sources(oavx_discovery_t *p_find, oavx_endpoint_t *out_sources, size_t *out_count) {
     if (!p_find) return;
 
     oavx_log_write(OAVX_LOG_INFO, "router", "Scanning network for active OpenAVX sources...");
@@ -84,15 +84,14 @@ static void do_list_sources(oavx_discovery_t* p_find, oavx_endpoint_t* out_sourc
     printf("  #   %-35s %s\n", "SOURCE NAME", "URL ADDRESS");
     printf("----------------------------------------------------------------------\n");
     for (size_t i = 0; i < count; ++i) {
-        printf(" [%2zu] %-35s %s\n", i + 1,
-               sources[i].name ? sources[i].name : "<unknown>",
+        printf(" [%2zu] %-35s %s\n", i + 1, sources[i].name ? sources[i].name : "<unknown>",
                sources[i].address ? sources[i].address : "<unknown>");
     }
     printf("----------------------------------------------------------------------\n");
     printf("Found %zu source(s).\n\n", count);
 }
 
-int openavx_cmd_route(int argc, char** argv) {
+int openavx_cmd_route(int argc, char **argv) {
     optind = 1;
     g_running = true;
     char router_name[256] = "OpenAVX Matrix Router";
@@ -102,16 +101,10 @@ int openavx_cmd_route(int argc, char** argv) {
     bool list_and_exit = false;
     bool quiet = false;
 
-    static struct option long_opts[] = {
-        { "name",        required_argument, 0, 'n' },
-        { "source",      required_argument, 0, 's' },
-        { "groups",      required_argument, 0, 'g' },
-        { "interactive", no_argument,       0, 'i' },
-        { "list",        no_argument,       0, 'l' },
-        { "quiet",       no_argument,       0, 'q' },
-        { "help",        no_argument,       0, 'h' },
-        { 0, 0, 0, 0 }
-    };
+    static struct option long_opts[] = {{"name", required_argument, 0, 'n'},   {"source", required_argument, 0, 's'},
+                                        {"groups", required_argument, 0, 'g'}, {"interactive", no_argument, 0, 'i'},
+                                        {"list", no_argument, 0, 'l'},         {"quiet", no_argument, 0, 'q'},
+                                        {"help", no_argument, 0, 'h'},         {0, 0, 0, 0}};
 
     int opt;
     while ((opt = getopt_long(argc, argv, "n:s:g:ilqh", long_opts, NULL)) != -1) {
@@ -189,7 +182,7 @@ int openavx_cmd_route(int argc, char** argv) {
 
     /* Switch to initial source if requested */
     if (initial_source[0] != '\0') {
-        oavx_endpoint_t src = { .name = initial_source, .address = NULL };
+        oavx_endpoint_t src = {.name = initial_source, .address = NULL};
         if (strchr(initial_source, ':') && !strchr(initial_source, ' ')) {
             src.address = initial_source;
         }
@@ -220,10 +213,14 @@ int openavx_cmd_route(int argc, char** argv) {
 
             /* Strip trailing newline */
             line_buf[strcspn(line_buf, "\r\n")] = '\0';
-            char* cmd = line_buf;
-            while (*cmd == ' ' || *cmd == '\t') cmd++;
+            char *cmd = line_buf;
+            while (*cmd == ' ' || *cmd == '\t')
+                cmd++;
             if (*cmd == '\0') {
-                if (interactive) { printf("router> "); fflush(stdout); }
+                if (interactive) {
+                    printf("router> ");
+                    fflush(stdout);
+                }
                 continue;
             }
 
@@ -237,13 +234,14 @@ int openavx_cmd_route(int argc, char** argv) {
             } else if (strcmp(cmd, "list") == 0 || strcmp(cmd, "ls") == 0) {
                 do_list_sources(p_find, NULL, NULL);
             } else if (strncmp(cmd, "switch", 6) == 0) {
-                char* target = cmd + 6;
-                while (*target == ' ' || *target == '\t') target++;
+                char *target = cmd + 6;
+                while (*target == ' ' || *target == '\t')
+                    target++;
                 if (*target == '\0') {
                     printf("Usage: switch <INDEX | NAME | URL>\n");
                 } else {
                     /* Check if target is a numeric index from list */
-                    char* endptr = NULL;
+                    char *endptr = NULL;
                     long idx = strtol(target, &endptr, 10);
                     bool switched = false;
 
@@ -251,21 +249,25 @@ int openavx_cmd_route(int argc, char** argv) {
                         oavx_endpoint_t p_sources[64];
                         size_t count = oavx_discovery_get_sources(p_find, p_sources, 64);
                         if (idx <= (long)count) {
-                            const oavx_endpoint_t* sel = &p_sources[idx - 1];
+                            const oavx_endpoint_t *sel = &p_sources[idx - 1];
                             switched = oavx_router_route(p_router, sel);
                             if (switched) {
-                                snprintf(current_route_name, sizeof(current_route_name), "%s", sel->name ? sel->name : "<unknown>");
-                                if (sel->address) snprintf(current_route_url, sizeof(current_route_url), "%s", sel->address);
-                                oavx_log_write(OAVX_LOG_INFO, "router", "Routed [%ld] %s (%s)", idx, current_route_name, current_route_url);
+                                snprintf(current_route_name, sizeof(current_route_name), "%s",
+                                         sel->name ? sel->name : "<unknown>");
+                                if (sel->address)
+                                    snprintf(current_route_url, sizeof(current_route_url), "%s", sel->address);
+                                oavx_log_write(OAVX_LOG_INFO, "router", "Routed [%ld] %s (%s)", idx, current_route_name,
+                                               current_route_url);
                             }
                         } else {
-                            oavx_log_write(OAVX_LOG_ERROR, "router", "Source index %ld out of range (1..%zu); type 'list'", idx, count);
+                            oavx_log_write(OAVX_LOG_ERROR, "router",
+                                           "Source index %ld out of range (1..%zu); type 'list'", idx, count);
                         }
                     }
 
                     if (!switched && (endptr == NULL || *endptr != '\0')) {
                         /* Match by name or URL */
-                        oavx_endpoint_t src = { .name = target, .address = NULL };
+                        oavx_endpoint_t src = {.name = target, .address = NULL};
                         if (strchr(target, ':') && !strchr(target, ' ')) {
                             src.address = target;
                         }

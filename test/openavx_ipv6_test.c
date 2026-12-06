@@ -67,7 +67,7 @@ static void test_dual_stack_tcp_socket(void) {
 
     struct sockaddr_storage addr1;
     avx_socklen_t addr1_len = sizeof(addr1);
-    avx_socket_t accepted_v4 = accept(srv_sock, (struct sockaddr*)&addr1, &addr1_len);
+    avx_socket_t accepted_v4 = accept(srv_sock, (struct sockaddr *)&addr1, &addr1_len);
     assert(accepted_v4 != AVX_INVALID_SOCKET);
     printf("  [+] Accepted IPv4 connection successfully on dual-stack listener!\n");
 
@@ -77,7 +77,7 @@ static void test_dual_stack_tcp_socket(void) {
 
     struct sockaddr_storage addr2;
     avx_socklen_t addr2_len = sizeof(addr2);
-    avx_socket_t accepted_v6 = accept(srv_sock, (struct sockaddr*)&addr2, &addr2_len);
+    avx_socket_t accepted_v6 = accept(srv_sock, (struct sockaddr *)&addr2, &addr2_len);
     assert(accepted_v6 != AVX_INVALID_SOCKET);
     printf("  [+] Accepted IPv6 connection ('::1') successfully on dual-stack listener!\n");
 
@@ -87,7 +87,7 @@ static void test_dual_stack_tcp_socket(void) {
 
     struct sockaddr_storage addr3;
     avx_socklen_t addr3_len = sizeof(addr3);
-    avx_socket_t accepted_v6_b = accept(srv_sock, (struct sockaddr*)&addr3, &addr3_len);
+    avx_socket_t accepted_v6_b = accept(srv_sock, (struct sockaddr *)&addr3, &addr3_len);
     assert(accepted_v6_b != AVX_INVALID_SOCKET);
     printf("  [+] Accepted bracketed IPv6 connection ('[::1]') successfully!\n");
 
@@ -107,13 +107,11 @@ static void test_ipv6_end_to_end_media_stream(void) {
     assert(ctx != NULL);
 
     /* 1. Create Sender explicitly bound to IPv6 loopback "::1" */
-    oavx_stream_config_t tx_cfg = {
-        .name = "IPV6_STUDIO_CAMERA",
-        .groups = "public",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = false,
-        .bind_ip = "::1"
-    };
+    oavx_stream_config_t tx_cfg = {.name = "IPV6_STUDIO_CAMERA",
+                                   .groups = "public",
+                                   .direction = OAVX_DIR_TRANSMIT,
+                                   .clock_sync = false,
+                                   .bind_ip = "::1"};
 
     oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
     assert(tx != NULL);
@@ -124,14 +122,12 @@ static void test_ipv6_end_to_end_media_stream(void) {
     assert(strstr(tx_ep->address, "[::1]") != NULL);
 
     /* 2. Create Receiver connected to "[::1]:<port>" */
-    oavx_stream_config_t rx_cfg = {
-        .name = "IPV6_VIEWER",
-        .endpoint = tx_ep->address,
-        .direction = OAVX_DIR_RECEIVE,
-        .color_format = OAVX_COLOR_FORMAT_UYVY_BGRA,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .clock_sync = false
-    };
+    oavx_stream_config_t rx_cfg = {.name = "IPV6_VIEWER",
+                                   .endpoint = tx_ep->address,
+                                   .direction = OAVX_DIR_RECEIVE,
+                                   .color_format = OAVX_COLOR_FORMAT_UYVY_BGRA,
+                                   .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                   .clock_sync = false};
 
     oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
     assert(rx != NULL);
@@ -147,21 +143,19 @@ static void test_ipv6_end_to_end_media_stream(void) {
 
     /* Send Video Frame (320x240 UYVY) */
     size_t v_bytes = 320 * 240 * 2;
-    uint8_t* v_buf = (uint8_t*)malloc(v_bytes);
+    uint8_t *v_buf = (uint8_t *)malloc(v_bytes);
     assert(v_buf != NULL);
     memset(v_buf, 0x5A, v_bytes);
 
-    oavx_video_frame_t vf = {
-        .width = 320,
-        .height = 240,
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
-        .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .framerate = { 60000, 1000 },
-        .aspect_ratio = { 16, 9 },
-        .pts_ns = 123456789LL,
-        .planes = { v_buf, NULL, NULL, NULL },
-        .strides = { 320 * 2, 0, 0, 0 }
-    };
+    oavx_video_frame_t vf = {.width = 320,
+                             .height = 240,
+                             .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
+                             .scan_type = OAVX_SCAN_PROGRESSIVE,
+                             .framerate = {60000, 1000},
+                             .aspect_ratio = {16, 9},
+                             .pts_ns = 123456789LL,
+                             .planes = {v_buf, NULL, NULL, NULL},
+                             .strides = {320 * 2, 0, 0, 0}};
 
     /* Send Audio Frame (48kHz stereo, 480 samples) */
     float a_l[480], a_r[480];
@@ -169,15 +163,13 @@ static void test_ipv6_end_to_end_media_stream(void) {
         a_l[i] = 0.75f;
         a_r[i] = -0.75f;
     }
-    oavx_audio_frame_t af = {
-        .sample_rate = 48000,
-        .channels = 2,
-        .frames = 480,
-        .format = OAVX_AUDIO_FMT_FLT_PLANAR,
-        .stride_bytes = 480 * sizeof(float),
-        .pts_ns = 123456789LL,
-        .planes = { (uint8_t*)a_l, (uint8_t*)a_r, NULL, NULL, NULL, NULL, NULL, NULL }
-    };
+    oavx_audio_frame_t af = {.sample_rate = 48000,
+                             .channels = 2,
+                             .frames = 480,
+                             .format = OAVX_AUDIO_FMT_FLT_PLANAR,
+                             .stride_bytes = 480 * sizeof(float),
+                             .pts_ns = 123456789LL,
+                             .planes = {(uint8_t *)a_l, (uint8_t *)a_r, NULL, NULL, NULL, NULL, NULL, NULL}};
 
     /* Send video and audio */
     oavx_stream_send_video(tx, &vf);
@@ -200,7 +192,7 @@ static void test_ipv6_end_to_end_media_stream(void) {
             oavx_stream_release_video(rx, &rx_vf);
             got_video = true;
         } else if (ft == OAVX_FRAME_TYPE_AUDIO && !got_audio) {
-            float* samples = (float*)rx_af.planes[0];
+            float *samples = (float *)rx_af.planes[0];
             assert(rx_af.sample_rate == 48000 && rx_af.channels == 2);
             assert(rx_af.frames == 480);
             assert(samples != NULL && samples[0] == 0.75f);
@@ -228,14 +220,12 @@ static void test_ipv6_end_to_end_rudp_stream(void) {
     assert(ctx != NULL);
 
     /* Create Sender in RUDP mode bound to IPv6 loopback "::1" */
-    oavx_stream_config_t tx_cfg = {
-        .name = "IPV6_RUDP_STUDIO",
-        .groups = "public",
-        .direction = OAVX_DIR_TRANSMIT,
-        .transport = OAVX_TRANSPORT_RUDP,
-        .clock_sync = false,
-        .bind_ip = "::1"
-    };
+    oavx_stream_config_t tx_cfg = {.name = "IPV6_RUDP_STUDIO",
+                                   .groups = "public",
+                                   .direction = OAVX_DIR_TRANSMIT,
+                                   .transport = OAVX_TRANSPORT_RUDP,
+                                   .clock_sync = false,
+                                   .bind_ip = "::1"};
 
     oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
     assert(tx != NULL);
@@ -245,15 +235,13 @@ static void test_ipv6_end_to_end_rudp_stream(void) {
     printf("  [+] RUDP Sender URL: %s\n", tx_ep->address);
 
     /* Create Receiver connected to "[::1]:<port>" via RUDP */
-    oavx_stream_config_t rx_cfg = {
-        .name = "IPV6_RUDP_VIEWER",
-        .endpoint = tx_ep->address,
-        .direction = OAVX_DIR_RECEIVE,
-        .transport = OAVX_TRANSPORT_RUDP,
-        .color_format = OAVX_COLOR_FORMAT_UYVY_BGRA,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .clock_sync = false
-    };
+    oavx_stream_config_t rx_cfg = {.name = "IPV6_RUDP_VIEWER",
+                                   .endpoint = tx_ep->address,
+                                   .direction = OAVX_DIR_RECEIVE,
+                                   .transport = OAVX_TRANSPORT_RUDP,
+                                   .color_format = OAVX_COLOR_FORMAT_UYVY_BGRA,
+                                   .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                   .clock_sync = false};
 
     oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
     assert(rx != NULL);
@@ -263,21 +251,19 @@ static void test_ipv6_end_to_end_rudp_stream(void) {
 
     /* Send Video Frame (320x240 UYVY) */
     size_t v_bytes = 320 * 240 * 2;
-    uint8_t* v_buf = (uint8_t*)malloc(v_bytes);
+    uint8_t *v_buf = (uint8_t *)malloc(v_bytes);
     assert(v_buf != NULL);
     memset(v_buf, 0x7E, v_bytes);
 
-    oavx_video_frame_t vf = {
-        .width = 320,
-        .height = 240,
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
-        .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .framerate = { 60000, 1000 },
-        .aspect_ratio = { 16, 9 },
-        .pts_ns = 987654321LL,
-        .planes = { v_buf, NULL, NULL, NULL },
-        .strides = { 320 * 2, 0, 0, 0 }
-    };
+    oavx_video_frame_t vf = {.width = 320,
+                             .height = 240,
+                             .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
+                             .scan_type = OAVX_SCAN_PROGRESSIVE,
+                             .framerate = {60000, 1000},
+                             .aspect_ratio = {16, 9},
+                             .pts_ns = 987654321LL,
+                             .planes = {v_buf, NULL, NULL, NULL},
+                             .strides = {320 * 2, 0, 0, 0}};
 
     oavx_stream_send_video(tx, &vf);
 
@@ -310,7 +296,7 @@ static void test_ipv6_discovery_server(void) {
     printf("[*] 5. Testing Centralized Discovery Server over IPv6 ('::1')...\n");
 
     uint16_t ds_port = TEST_IPV6_PORT + 4;
-    avx_discovery_server_t* srv = avx_discovery_server_create("::1", ds_port);
+    avx_discovery_server_t *srv = avx_discovery_server_create("::1", ds_port);
     assert(srv != NULL);
 
     /* Register source via IPv6 */
@@ -349,8 +335,8 @@ static void test_ipv6_udp_transport(void) {
 
     /* Generate 64 KB test payload */
     size_t payload_len = 64 * 1024;
-    uint8_t *tx_data = (uint8_t*)malloc(payload_len);
-    uint8_t *rx_data = (uint8_t*)malloc(payload_len + 4096);
+    uint8_t *tx_data = (uint8_t *)malloc(payload_len);
+    uint8_t *rx_data = (uint8_t *)malloc(payload_len + 4096);
     assert(tx_data && rx_data);
 
     for (size_t i = 0; i < payload_len; ++i) {
@@ -368,8 +354,7 @@ static void test_ipv6_udp_transport(void) {
     uint32_t rx_fourcc = 0;
     int64_t rx_tc = 0;
 
-    int recv_ret = avx_udp_recv_frame(rx_sock, rx_data, payload_len + 4096,
-                                     &rx_size, &rx_fourcc, &rx_tc, 1000);
+    int recv_ret = avx_udp_recv_frame(rx_sock, rx_data, payload_len + 4096, &rx_size, &rx_fourcc, &rx_tc, 1000);
     assert(recv_ret == 0);
     assert(rx_size == payload_len);
     assert(rx_fourcc == fourcc);
@@ -394,8 +379,8 @@ static void test_ipv6_rudp_transport(void) {
     avx_socket_t tx_sock = avx_udp_create_socket_bind("::1", tx_port, true);
     assert(rx_sock != AVX_INVALID_SOCKET && tx_sock != AVX_INVALID_SOCKET);
 
-    avx_udp_rudp_sender_t* s = avx_udp_rudp_sender_create(tx_sock, 8);
-    avx_udp_rudp_receiver_t* r = avx_udp_rudp_receiver_create(rx_sock);
+    avx_udp_rudp_sender_t *s = avx_udp_rudp_sender_create(tx_sock, 8);
+    avx_udp_rudp_receiver_t *r = avx_udp_rudp_receiver_create(rx_sock);
     assert(s && r);
 
     struct sockaddr_in6 rx_addr;
@@ -412,8 +397,8 @@ static void test_ipv6_rudp_transport(void) {
 
     /* Generate 128 KB test payload */
     size_t payload_len = 128 * 1024;
-    uint8_t *tx_data = (uint8_t*)malloc(payload_len);
-    uint8_t *rx_data = (uint8_t*)malloc(payload_len + 4096);
+    uint8_t *tx_data = (uint8_t *)malloc(payload_len);
+    uint8_t *rx_data = (uint8_t *)malloc(payload_len + 4096);
     assert(tx_data && rx_data);
 
     for (size_t i = 0; i < payload_len; ++i) {
@@ -431,8 +416,8 @@ static void test_ipv6_rudp_transport(void) {
     uint32_t rx_fourcc = 0;
     int64_t rx_tc = 0;
 
-    int recv_ret = avx_udp_rudp_recv_frame(r, &tx_addr, rx_data, payload_len + 4096,
-                                          &rx_size, &rx_fourcc, &rx_tc, 1000);
+    int recv_ret =
+        avx_udp_rudp_recv_frame(r, &tx_addr, rx_data, payload_len + 4096, &rx_size, &rx_fourcc, &rx_tc, 1000);
     assert(recv_ret == 0);
     assert(rx_size == payload_len);
     assert(rx_fourcc == fourcc);

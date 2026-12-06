@@ -32,10 +32,7 @@ static void sigint_handler(int sig) {
     g_running = false;
 }
 
-typedef enum {
-    CODEC_UYVY,
-    CODEC_H264
-} codec_type_e;
+typedef enum { CODEC_UYVY, CODEC_H264 } codec_type_e;
 
 typedef enum {
     PATTERN_SMPTE_BARS,
@@ -47,12 +44,7 @@ typedef enum {
     PATTERN_SOLID_GRAY
 } pattern_type_e;
 
-typedef enum {
-    TONE_1000HZ,
-    TONE_440HZ,
-    TONE_BEEP,
-    TONE_NONE
-} tone_type_e;
+typedef enum { TONE_1000HZ, TONE_440HZ, TONE_BEEP, TONE_NONE } tone_type_e;
 
 /* Rec. 709 / Rec. 601 8-bit YCbCr Color definitions for UYVY (U, Y, V) */
 typedef struct {
@@ -67,64 +59,64 @@ typedef struct {
 #define AVX_UNUSED
 #endif
 
-static const yuv_color_t COLOR_75_WHITE   = { 128, 180, 128 };
-static const yuv_color_t COLOR_75_YELLOW  AVX_UNUSED = {  44, 168, 142 };
-static const yuv_color_t COLOR_75_CYAN    AVX_UNUSED = { 148, 145,  24 };
-static const yuv_color_t COLOR_75_GREEN   AVX_UNUSED = {  64, 133,  38 };
-static const yuv_color_t COLOR_75_MAGENTA = { 192,  63, 218 };
-static const yuv_color_t COLOR_75_RED     AVX_UNUSED = { 108,  51, 232 };
-static const yuv_color_t COLOR_75_BLUE    = { 212,  28, 114 };
-static const yuv_color_t COLOR_BLACK      = { 128,  16, 128 };
+static const yuv_color_t COLOR_75_WHITE = {128, 180, 128};
+static const yuv_color_t COLOR_75_YELLOW AVX_UNUSED = {44, 168, 142};
+static const yuv_color_t COLOR_75_CYAN AVX_UNUSED = {148, 145, 24};
+static const yuv_color_t COLOR_75_GREEN AVX_UNUSED = {64, 133, 38};
+static const yuv_color_t COLOR_75_MAGENTA = {192, 63, 218};
+static const yuv_color_t COLOR_75_RED AVX_UNUSED = {108, 51, 232};
+static const yuv_color_t COLOR_75_BLUE = {212, 28, 114};
+static const yuv_color_t COLOR_BLACK = {128, 16, 128};
 
-static const yuv_color_t COLOR_100_WHITE  = { 128, 235, 128 };
-static const yuv_color_t COLOR_100_YELLOW AVX_UNUSED = {  16, 210, 146 };
-static const yuv_color_t COLOR_100_CYAN   AVX_UNUSED = { 166, 170,  16 };
-static const yuv_color_t COLOR_100_GREEN  AVX_UNUSED = {  54, 145,  34 };
-static const yuv_color_t COLOR_100_MAGENTA AVX_UNUSED = { 202, 106, 222 };
-static const yuv_color_t COLOR_100_RED    AVX_UNUSED = {  90,  81, 240 };
-static const yuv_color_t COLOR_100_BLUE   AVX_UNUSED = { 240,  41, 110 };
+static const yuv_color_t COLOR_100_WHITE = {128, 235, 128};
+static const yuv_color_t COLOR_100_YELLOW AVX_UNUSED = {16, 210, 146};
+static const yuv_color_t COLOR_100_CYAN AVX_UNUSED = {166, 170, 16};
+static const yuv_color_t COLOR_100_GREEN AVX_UNUSED = {54, 145, 34};
+static const yuv_color_t COLOR_100_MAGENTA AVX_UNUSED = {202, 106, 222};
+static const yuv_color_t COLOR_100_RED AVX_UNUSED = {90, 81, 240};
+static const yuv_color_t COLOR_100_BLUE AVX_UNUSED = {240, 41, 110};
 
 static const yuv_color_t SMPTE_75_BARS[8] = {
-    { 128, 180, 128 }, /* 75% White / Gray */
-    {  44, 168, 142 }, /* Yellow */
-    { 148, 145,  24 }, /* Cyan */
-    {  64, 133,  38 }, /* Green */
-    { 192,  63, 218 }, /* Magenta */
-    { 108,  51, 232 }, /* Red */
-    { 212,  28, 114 }, /* Blue */
-    { 128,  16, 128 }  /* Black */
+    {128, 180, 128}, /* 75% White / Gray */
+    {44, 168, 142},  /* Yellow */
+    {148, 145, 24},  /* Cyan */
+    {64, 133, 38},   /* Green */
+    {192, 63, 218},  /* Magenta */
+    {108, 51, 232},  /* Red */
+    {212, 28, 114},  /* Blue */
+    {128, 16, 128}   /* Black */
 };
 
 static const yuv_color_t COLOR_100_BARS[8] = {
-    { 128, 235, 128 }, /* 100% White */
-    {  16, 210, 146 }, /* Yellow */
-    { 166, 170,  16 }, /* Cyan */
-    {  54, 145,  34 }, /* Green */
-    { 202, 106, 222 }, /* Magenta */
-    {  90,  81, 240 }, /* Red */
-    { 240,  41, 110 }, /* Blue */
-    { 128,  16, 128 }  /* Black */
+    {128, 235, 128}, /* 100% White */
+    {16, 210, 146},  /* Yellow */
+    {166, 170, 16},  /* Cyan */
+    {54, 145, 34},   /* Green */
+    {202, 106, 222}, /* Magenta */
+    {90, 81, 240},   /* Red */
+    {240, 41, 110},  /* Blue */
+    {128, 16, 128}   /* Black */
 };
 
-static inline void set_macropixel_uyvy(uint8_t* p, yuv_color_t c0, yuv_color_t c1) {
+static inline void set_macropixel_uyvy(uint8_t *p, yuv_color_t c0, yuv_color_t c1) {
     p[0] = (uint8_t)(((int)c0.u + c1.u) >> 1);
     p[1] = c0.y;
     p[2] = (uint8_t)(((int)c0.v + c1.v) >> 1);
     p[3] = c1.y;
 }
 
-static void render_base_pattern(uint8_t* buf, int width, int height, pattern_type_e pat) {
+static void render_base_pattern(uint8_t *buf, int width, int height, pattern_type_e pat) {
     int stride = width * 2;
 
     switch (pat) {
     case PATTERN_SMPTE_BARS:
     case PATTERN_COLOR_BARS_100: {
-        const yuv_color_t* bars = (pat == PATTERN_COLOR_BARS_100) ? COLOR_100_BARS : SMPTE_75_BARS;
+        const yuv_color_t *bars = (pat == PATTERN_COLOR_BARS_100) ? COLOR_100_BARS : SMPTE_75_BARS;
         int top_h = (height * 3) / 4;
 
         /* Top 75%: 8 Primary Color Bars */
         for (int y = 0; y < top_h; ++y) {
-            uint8_t* row = buf + y * stride;
+            uint8_t *row = buf + y * stride;
             for (int x = 0; x < width; x += 2) {
                 int bar_idx = (x * 8) / width;
                 if (bar_idx >= 8) bar_idx = 7;
@@ -134,14 +126,18 @@ static void render_base_pattern(uint8_t* buf, int width, int height, pattern_typ
 
         /* Bottom 25%: SMPTE cast bars (Blue, White, Purple, Black Pluge) */
         for (int y = top_h; y < height; ++y) {
-            uint8_t* row = buf + y * stride;
+            uint8_t *row = buf + y * stride;
             for (int x = 0; x < width; x += 2) {
                 int col_idx = (x * 4) / width;
                 yuv_color_t c;
-                if (col_idx == 0) c = COLOR_75_BLUE;
-                else if (col_idx == 1) c = COLOR_100_WHITE;
-                else if (col_idx == 2) c = COLOR_75_MAGENTA;
-                else c = COLOR_BLACK;
+                if (col_idx == 0)
+                    c = COLOR_75_BLUE;
+                else if (col_idx == 1)
+                    c = COLOR_100_WHITE;
+                else if (col_idx == 2)
+                    c = COLOR_75_MAGENTA;
+                else
+                    c = COLOR_BLACK;
                 set_macropixel_uyvy(row + x * 2, c, c);
             }
         }
@@ -149,7 +145,7 @@ static void render_base_pattern(uint8_t* buf, int width, int height, pattern_typ
     }
     case PATTERN_GRID: {
         for (int y = 0; y < height; ++y) {
-            uint8_t* row = buf + y * stride;
+            uint8_t *row = buf + y * stride;
             bool is_grid_y = (y % 60 == 0) || (y == height - 1);
             for (int x = 0; x < width; x += 2) {
                 bool is_grid_x = (x % 60 < 2);
@@ -161,10 +157,10 @@ static void render_base_pattern(uint8_t* buf, int width, int height, pattern_typ
     }
     case PATTERN_RAMP: {
         for (int y = 0; y < height; ++y) {
-            uint8_t* row = buf + y * stride;
+            uint8_t *row = buf + y * stride;
             for (int x = 0; x < width; x += 2) {
                 uint8_t y_val = (uint8_t)(16 + (x * (235 - 16)) / width);
-                yuv_color_t c = { 128, y_val, 128 };
+                yuv_color_t c = {128, y_val, 128};
                 set_macropixel_uyvy(row + x * 2, c, c);
             }
         }
@@ -172,7 +168,7 @@ static void render_base_pattern(uint8_t* buf, int width, int height, pattern_typ
     }
     case PATTERN_SOLID_WHITE: {
         for (int y = 0; y < height; ++y) {
-            uint8_t* row = buf + y * stride;
+            uint8_t *row = buf + y * stride;
             for (int x = 0; x < width; x += 2) {
                 set_macropixel_uyvy(row + x * 2, COLOR_100_WHITE, COLOR_100_WHITE);
             }
@@ -181,7 +177,7 @@ static void render_base_pattern(uint8_t* buf, int width, int height, pattern_typ
     }
     case PATTERN_SOLID_BLACK: {
         for (int y = 0; y < height; ++y) {
-            uint8_t* row = buf + y * stride;
+            uint8_t *row = buf + y * stride;
             for (int x = 0; x < width; x += 2) {
                 set_macropixel_uyvy(row + x * 2, COLOR_BLACK, COLOR_BLACK);
             }
@@ -190,7 +186,7 @@ static void render_base_pattern(uint8_t* buf, int width, int height, pattern_typ
     }
     case PATTERN_SOLID_GRAY: {
         for (int y = 0; y < height; ++y) {
-            uint8_t* row = buf + y * stride;
+            uint8_t *row = buf + y * stride;
             for (int x = 0; x < width; x += 2) {
                 set_macropixel_uyvy(row + x * 2, COLOR_75_WHITE, COLOR_75_WHITE);
             }
@@ -200,7 +196,7 @@ static void render_base_pattern(uint8_t* buf, int width, int height, pattern_typ
     }
 }
 
-static void overlay_moving_ticker(uint8_t* dest, const uint8_t* src, int width, int height, int bar_pos_x, int bar_w) {
+static void overlay_moving_ticker(uint8_t *dest, const uint8_t *src, int width, int height, int bar_pos_x, int bar_w) {
     int stride = width * 2;
     memcpy(dest, src, (size_t)stride * height);
 
@@ -213,16 +209,18 @@ static void overlay_moving_ticker(uint8_t* dest, const uint8_t* src, int width, 
     int box_y_end = (height * 3) / 4;
 
     for (int y = box_y_start; y < box_y_end; ++y) {
-        uint8_t* row = dest + y * stride;
+        uint8_t *row = dest + y * stride;
         for (int x = x_start; x < x_end; x += 2) {
             yuv_color_t c = (y == box_y_start || y == box_y_end - 1 || x == x_start || x >= x_end - 2)
-                            ? COLOR_BLACK : COLOR_100_WHITE;
+                                ? COLOR_BLACK
+                                : COLOR_100_WHITE;
             set_macropixel_uyvy(row + x * 2, c, c);
         }
     }
 }
 
-static void generate_audio_frame(float* left, float* right, uint32_t frames, tone_type_e tone, int64_t* sample_counter) {
+static void generate_audio_frame(float *left, float *right, uint32_t frames, tone_type_e tone,
+                                 int64_t *sample_counter) {
     const double sample_rate = 48000.0;
     const double amplitude = 0.10; /* -20 dBFS nominal broadcast line level */
 
@@ -254,7 +252,7 @@ static void generate_audio_frame(float* left, float* right, uint32_t frames, ton
     }
 }
 
-static void print_usage(const char* prog) {
+static void print_usage(const char *prog) {
     printf("OpenAVX Test Pattern Generator (Broadcast Signal Generator)\n");
     printf("Usage: %s [options]\n\n", prog);
     printf("Options:\n");
@@ -281,7 +279,7 @@ static void print_usage(const char* prog) {
     printf("  %s --pattern grid --tone beep    # Alignment grid with 1-second sync beeper\n", prog);
 }
 
-int openavx_cmd_pattern(int argc, char** argv) {
+int openavx_cmd_pattern(int argc, char **argv) {
     optind = 1;
     g_running = true;
     char stream_name[256] = "OpenAVX Test Pattern";
@@ -302,28 +300,18 @@ int openavx_cmd_pattern(int argc, char** argv) {
     bool moving_bar = true;
     int frame_limit = 0;
     bool quiet = false;
-    const char* bad_pattern = NULL;
-    const char* bad_res = NULL;
-    const char* bad_codec = NULL;
+    const char *bad_pattern = NULL;
+    const char *bad_res = NULL;
+    const char *bad_codec = NULL;
 
-    static struct option long_opts[] = {
-        { "name",      required_argument, 0, 'n' },
-        { "pattern",   required_argument, 0, 'p' },
-        { "res",       required_argument, 0, 'r' },
-        { "fps",       required_argument, 0, 'f' },
-        { "tone",      required_argument, 0, 't' },
-        { "codec",     required_argument, 0, 'C' },
-        { "h264",      no_argument,       0, 1002 },
-        { "web",       optional_argument, 0, 'W' },
-        { "rtsp",      optional_argument, 0, 'R' },
-        { "moving",    no_argument,       0, 'm' },
-        { "no-moving", no_argument,       0, 1001 },
-        { "groups",    required_argument, 0, 'g' },
-        { "count",     required_argument, 0, 'c' },
-        { "quiet",     no_argument,       0, 'q' },
-        { "help",      no_argument,       0, 'h' },
-        { 0, 0, 0, 0 }
-    };
+    static struct option long_opts[] = {{"name", required_argument, 0, 'n'},  {"pattern", required_argument, 0, 'p'},
+                                        {"res", required_argument, 0, 'r'},   {"fps", required_argument, 0, 'f'},
+                                        {"tone", required_argument, 0, 't'},  {"codec", required_argument, 0, 'C'},
+                                        {"h264", no_argument, 0, 1002},       {"web", optional_argument, 0, 'W'},
+                                        {"rtsp", optional_argument, 0, 'R'},  {"moving", no_argument, 0, 'm'},
+                                        {"no-moving", no_argument, 0, 1001},  {"groups", required_argument, 0, 'g'},
+                                        {"count", required_argument, 0, 'c'}, {"quiet", no_argument, 0, 'q'},
+                                        {"help", no_argument, 0, 'h'},        {0, 0, 0, 0}};
 
     int opt;
     while ((opt = getopt_long(argc, argv, "n:p:r:f:t:C:W::R::mg:c:qh", long_opts, NULL)) != -1) {
@@ -332,46 +320,91 @@ int openavx_cmd_pattern(int argc, char** argv) {
             strncpy(stream_name, optarg, sizeof(stream_name) - 1);
             break;
         case 'p':
-            if (strcmp(optarg, "smpte") == 0) { pat_type = PATTERN_SMPTE_BARS; bad_pattern = NULL; }
-            else if (strcmp(optarg, "bars100") == 0) { pat_type = PATTERN_COLOR_BARS_100; bad_pattern = NULL; }
-            else if (strcmp(optarg, "grid") == 0) { pat_type = PATTERN_GRID; bad_pattern = NULL; }
-            else if (strcmp(optarg, "ramp") == 0) { pat_type = PATTERN_RAMP; bad_pattern = NULL; }
-            else if (strcmp(optarg, "white") == 0) { pat_type = PATTERN_SOLID_WHITE; bad_pattern = NULL; }
-            else if (strcmp(optarg, "black") == 0) { pat_type = PATTERN_SOLID_BLACK; bad_pattern = NULL; }
-            else if (strcmp(optarg, "gray") == 0) { pat_type = PATTERN_SOLID_GRAY; bad_pattern = NULL; }
-            else {
+            if (strcmp(optarg, "smpte") == 0) {
+                pat_type = PATTERN_SMPTE_BARS;
+                bad_pattern = NULL;
+            } else if (strcmp(optarg, "bars100") == 0) {
+                pat_type = PATTERN_COLOR_BARS_100;
+                bad_pattern = NULL;
+            } else if (strcmp(optarg, "grid") == 0) {
+                pat_type = PATTERN_GRID;
+                bad_pattern = NULL;
+            } else if (strcmp(optarg, "ramp") == 0) {
+                pat_type = PATTERN_RAMP;
+                bad_pattern = NULL;
+            } else if (strcmp(optarg, "white") == 0) {
+                pat_type = PATTERN_SOLID_WHITE;
+                bad_pattern = NULL;
+            } else if (strcmp(optarg, "black") == 0) {
+                pat_type = PATTERN_SOLID_BLACK;
+                bad_pattern = NULL;
+            } else if (strcmp(optarg, "gray") == 0) {
+                pat_type = PATTERN_SOLID_GRAY;
+                bad_pattern = NULL;
+            } else {
                 bad_pattern = optarg;
             }
             break;
         case 'r':
-            if (strcmp(optarg, "1080p") == 0) { width = 1920; height = 1080; bad_res = NULL; }
-            else if (strcmp(optarg, "720p") == 0) { width = 1280; height = 720; bad_res = NULL; }
-            else if (strcmp(optarg, "4k") == 0) { width = 3840; height = 2160; bad_res = NULL; }
-            else if (sscanf(optarg, "%dx%d", &width, &height) == 2 && width > 0 && height > 0) {
+            if (strcmp(optarg, "1080p") == 0) {
+                width = 1920;
+                height = 1080;
+                bad_res = NULL;
+            } else if (strcmp(optarg, "720p") == 0) {
+                width = 1280;
+                height = 720;
+                bad_res = NULL;
+            } else if (strcmp(optarg, "4k") == 0) {
+                width = 3840;
+                height = 2160;
+                bad_res = NULL;
+            } else if (sscanf(optarg, "%dx%d", &width, &height) == 2 && width > 0 && height > 0) {
                 bad_res = NULL;
             } else {
                 bad_res = optarg;
-                width = 1920; height = 1080;
+                width = 1920;
+                height = 1080;
             }
             break;
         case 'f':
-            if (strcmp(optarg, "60") == 0) { fps_n = 60000; fps_d = 1000; }
-            else if (strcmp(optarg, "59.94") == 0) { fps_n = 60000; fps_d = 1001; }
-            else if (strcmp(optarg, "50") == 0) { fps_n = 50000; fps_d = 1000; }
-            else if (strcmp(optarg, "30") == 0) { fps_n = 30000; fps_d = 1000; }
-            else if (strcmp(optarg, "29.97") == 0) { fps_n = 30000; fps_d = 1001; }
-            else if (strcmp(optarg, "25") == 0) { fps_n = 25000; fps_d = 1000; }
-            else if (strcmp(optarg, "24") == 0) { fps_n = 24000; fps_d = 1000; }
-            else {
+            if (strcmp(optarg, "60") == 0) {
+                fps_n = 60000;
+                fps_d = 1000;
+            } else if (strcmp(optarg, "59.94") == 0) {
+                fps_n = 60000;
+                fps_d = 1001;
+            } else if (strcmp(optarg, "50") == 0) {
+                fps_n = 50000;
+                fps_d = 1000;
+            } else if (strcmp(optarg, "30") == 0) {
+                fps_n = 30000;
+                fps_d = 1000;
+            } else if (strcmp(optarg, "29.97") == 0) {
+                fps_n = 30000;
+                fps_d = 1001;
+            } else if (strcmp(optarg, "25") == 0) {
+                fps_n = 25000;
+                fps_d = 1000;
+            } else if (strcmp(optarg, "24") == 0) {
+                fps_n = 24000;
+                fps_d = 1000;
+            } else {
                 double f = atof(optarg);
-                if (f > 1.0) { fps_n = (int)(f * 1000.0 + 0.5); fps_d = 1000; }
+                if (f > 1.0) {
+                    fps_n = (int)(f * 1000.0 + 0.5);
+                    fps_d = 1000;
+                }
             }
             break;
         case 't':
-            if (strcmp(optarg, "1000") == 0) tone_type = TONE_1000HZ;
-            else if (strcmp(optarg, "440") == 0) tone_type = TONE_440HZ;
-            else if (strcmp(optarg, "beep") == 0) tone_type = TONE_BEEP;
-            else if (strcmp(optarg, "none") == 0) tone_type = TONE_NONE;
+            if (strcmp(optarg, "1000") == 0)
+                tone_type = TONE_1000HZ;
+            else if (strcmp(optarg, "440") == 0)
+                tone_type = TONE_440HZ;
+            else if (strcmp(optarg, "beep") == 0)
+                tone_type = TONE_BEEP;
+            else if (strcmp(optarg, "none") == 0)
+                tone_type = TONE_NONE;
             break;
         case 'C':
             if (strcasecmp(optarg, "h264") == 0 || strcasecmp(optarg, "avc") == 0) {
@@ -439,17 +472,19 @@ int openavx_cmd_pattern(int argc, char** argv) {
 
     openavx_cli_set_quiet(quiet);
 
-    if (bad_pattern) oavx_log_write(OAVX_LOG_WARN, "pattern", "Unknown pattern '%s', defaulting to 'smpte'", bad_pattern);
-    if (bad_res)     oavx_log_write(OAVX_LOG_WARN, "pattern", "Invalid resolution '%s', defaulting to 1920x1080", bad_res);
-    if (bad_codec)   oavx_log_write(OAVX_LOG_WARN, "pattern", "Unknown codec '%s', defaulting to 'uyvy'", bad_codec);
+    if (bad_pattern)
+        oavx_log_write(OAVX_LOG_WARN, "pattern", "Unknown pattern '%s', defaulting to 'smpte'", bad_pattern);
+    if (bad_res) oavx_log_write(OAVX_LOG_WARN, "pattern", "Invalid resolution '%s', defaulting to 1920x1080", bad_res);
+    if (bad_codec) oavx_log_write(OAVX_LOG_WARN, "pattern", "Unknown codec '%s', defaulting to 'uyvy'", bad_codec);
 
     /* Auto-resolve codec: Web preview & RTSP require H.264 bitstream */
     if (enable_web || enable_rtsp) {
         if (codec == CODEC_UYVY && !codec_explicitly_set) {
             codec = CODEC_H264;
         } else if (codec == CODEC_UYVY && codec_explicitly_set) {
-            oavx_log_write(OAVX_LOG_WARN, "pattern",
-                           "Web/RTSP enabled with raw UYVY; browser preview & RTSP players require H.264 (--codec h264)");
+            oavx_log_write(
+                OAVX_LOG_WARN, "pattern",
+                "Web/RTSP enabled with raw UYVY; browser preview & RTSP players require H.264 (--codec h264)");
         }
     }
 
@@ -475,11 +510,7 @@ int openavx_cmd_pattern(int argc, char** argv) {
     }
 
     oavx_stream_config_t send_settings = {
-        .name = stream_name,
-        .groups = groups,
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = true
-    };
+        .name = stream_name, .groups = groups, .direction = OAVX_DIR_TRANSMIT, .clock_sync = true};
 
     oavx_stream_t *p_send = oavx_stream_open(ctx, &send_settings);
     if (!p_send) {
@@ -515,10 +546,12 @@ int openavx_cmd_pattern(int argc, char** argv) {
     openavx_cli_kv("framerate", "%.2f fps (%d/%d)", (double)fps_n / fps_d, fps_n, fps_d);
     openavx_cli_kv("groups", "%s", groups);
     openavx_cli_kv("audio", "%s",
-                   tone_type == TONE_1000HZ ? "1 kHz sine @ -20 dBFS" :
-                   tone_type == TONE_440HZ  ? "440 Hz sine @ -20 dBFS" :
-                   tone_type == TONE_BEEP   ? "1s A/V sync beep" : "none");
-    openavx_cli_kv("motion", "%s", codec == CODEC_H264 ? "embedded SMPTE IDR" : (moving_bar ? "moving ticker" : "static"));
+                   tone_type == TONE_1000HZ  ? "1 kHz sine @ -20 dBFS"
+                   : tone_type == TONE_440HZ ? "440 Hz sine @ -20 dBFS"
+                   : tone_type == TONE_BEEP  ? "1s A/V sync beep"
+                                             : "none");
+    openavx_cli_kv("motion", "%s",
+                   codec == CODEC_H264 ? "embedded SMPTE IDR" : (moving_bar ? "moving ticker" : "static"));
     if (enable_web) {
         openavx_cli_kv("web", "%s", web_url[0] ? web_url : "active");
     }
@@ -528,12 +561,12 @@ int openavx_cmd_pattern(int argc, char** argv) {
     oavx_log_write(OAVX_LOG_INFO, "pattern", "Broadcasting stream (Ctrl+C to stop)");
 
     /* Allocate video buffers if UYVY raw mode is active */
-    uint8_t* base_frame = NULL;
-    uint8_t* render_frame = NULL;
+    uint8_t *base_frame = NULL;
+    uint8_t *render_frame = NULL;
     if (codec == CODEC_UYVY) {
         size_t frame_bytes = (size_t)width * height * 2;
-        base_frame = (uint8_t*)malloc(frame_bytes);
-        render_frame = (uint8_t*)malloc(frame_bytes);
+        base_frame = (uint8_t *)malloc(frame_bytes);
+        render_frame = (uint8_t *)malloc(frame_bytes);
         if (!base_frame || !render_frame) {
             oavx_log_write(OAVX_LOG_ERROR, "pattern", "Failed to allocate video frame memory");
             free(base_frame);
@@ -551,13 +584,16 @@ int openavx_cmd_pattern(int argc, char** argv) {
 
     /* Allocate audio buffers (48 kHz stereo) */
     const int max_samples_per_frame = 48000 / 24 + 128;
-    float* audio_left = (float*)malloc(max_samples_per_frame * sizeof(float));
-    float* audio_right = (float*)malloc(max_samples_per_frame * sizeof(float));
-    float* audio_planar = (float*)malloc(2 * max_samples_per_frame * sizeof(float));
+    float *audio_left = (float *)malloc(max_samples_per_frame * sizeof(float));
+    float *audio_right = (float *)malloc(max_samples_per_frame * sizeof(float));
+    float *audio_planar = (float *)malloc(2 * max_samples_per_frame * sizeof(float));
     if (!audio_left || !audio_right || !audio_planar) {
         oavx_log_write(OAVX_LOG_ERROR, "pattern", "Failed to allocate audio buffers");
-        free(base_frame); free(render_frame);
-        free(audio_left); free(audio_right); free(audio_planar);
+        free(base_frame);
+        free(render_frame);
+        free(audio_left);
+        free(audio_right);
+        free(audio_planar);
         if (enable_web) oavx_stream_disable_web_preview(p_send);
         if (enable_rtsp) oavx_stream_disable_rtsp_server(p_send);
         oavx_stream_close(p_send);
@@ -584,21 +620,19 @@ int openavx_cmd_pattern(int argc, char** argv) {
         int64_t frame_pts_ns = (int64_t)(frame_index * (1000000000LL * fps_d / fps_n));
 
         if (codec == CODEC_H264) {
-            oavx_video_frame_t vf = {
-                .width = width,
-                .height = height,
-                .fourcc = OAVX_FOURCC_VIDEO_TYPE_H264,
-                .scan_type = OAVX_SCAN_PROGRESSIVE,
-                .planes = { (uint8_t*)g_smpte_h264_1080p, NULL, NULL, NULL },
-                .strides = { g_smpte_h264_1080p_len, 0, 0, 0 },
-                .framerate = { (uint32_t)fps_n, (uint32_t)fps_d },
-                .aspect_ratio = { (uint32_t)width, (uint32_t)height },
-                .pts_ns = frame_pts_ns,
-                .dts_ns = 0,
-                .metadata = NULL,
-                .metadata_len = 0,
-                .user_ctx = NULL
-            };
+            oavx_video_frame_t vf = {.width = width,
+                                     .height = height,
+                                     .fourcc = OAVX_FOURCC_VIDEO_TYPE_H264,
+                                     .scan_type = OAVX_SCAN_PROGRESSIVE,
+                                     .planes = {(uint8_t *)g_smpte_h264_1080p, NULL, NULL, NULL},
+                                     .strides = {g_smpte_h264_1080p_len, 0, 0, 0},
+                                     .framerate = {(uint32_t)fps_n, (uint32_t)fps_d},
+                                     .aspect_ratio = {(uint32_t)width, (uint32_t)height},
+                                     .pts_ns = frame_pts_ns,
+                                     .dts_ns = 0,
+                                     .metadata = NULL,
+                                     .metadata_len = 0,
+                                     .user_ctx = NULL};
             oavx_stream_send_video(p_send, &vf);
         } else {
             if (moving_bar) {
@@ -606,21 +640,19 @@ int openavx_cmd_pattern(int argc, char** argv) {
                 bar_pos_x = (bar_pos_x + (width / 240) + 4) % (width - bar_width);
             }
 
-            oavx_video_frame_t vf = {
-                .width = width,
-                .height = height,
-                .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
-                .scan_type = OAVX_SCAN_PROGRESSIVE,
-                .planes = { render_frame, NULL, NULL, NULL },
-                .strides = { (size_t)width * 2, 0, 0, 0 },
-                .framerate = { (uint32_t)fps_n, (uint32_t)fps_d },
-                .aspect_ratio = { (uint32_t)width, (uint32_t)height },
-                .pts_ns = frame_pts_ns,
-                .dts_ns = 0,
-                .metadata = NULL,
-                .metadata_len = 0,
-                .user_ctx = NULL
-            };
+            oavx_video_frame_t vf = {.width = width,
+                                     .height = height,
+                                     .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
+                                     .scan_type = OAVX_SCAN_PROGRESSIVE,
+                                     .planes = {render_frame, NULL, NULL, NULL},
+                                     .strides = {(size_t)width * 2, 0, 0, 0},
+                                     .framerate = {(uint32_t)fps_n, (uint32_t)fps_d},
+                                     .aspect_ratio = {(uint32_t)width, (uint32_t)height},
+                                     .pts_ns = frame_pts_ns,
+                                     .dts_ns = 0,
+                                     .metadata = NULL,
+                                     .metadata_len = 0,
+                                     .user_ctx = NULL};
             oavx_stream_send_video(p_send, &vf);
         }
 
@@ -635,18 +667,16 @@ int openavx_cmd_pattern(int argc, char** argv) {
             memcpy(audio_planar, audio_left, (size_t)audio_samples * sizeof(float));
             memcpy(audio_planar + audio_samples, audio_right, (size_t)audio_samples * sizeof(float));
 
-            oavx_audio_frame_t af = {
-                .sample_rate = 48000,
-                .channels = 2,
-                .frames = (uint32_t)audio_samples,
-                .format = OAVX_AUDIO_FMT_FLT_PLANAR,
-                .planes = { audio_left, audio_right, NULL, NULL, NULL, NULL, NULL, NULL },
-                .stride_bytes = (size_t)audio_samples * sizeof(float),
-                .pts_ns = frame_pts_ns,
-                .metadata = NULL,
-                .metadata_len = 0,
-                .user_ctx = NULL
-            };
+            oavx_audio_frame_t af = {.sample_rate = 48000,
+                                     .channels = 2,
+                                     .frames = (uint32_t)audio_samples,
+                                     .format = OAVX_AUDIO_FMT_FLT_PLANAR,
+                                     .planes = {audio_left, audio_right, NULL, NULL, NULL, NULL, NULL, NULL},
+                                     .stride_bytes = (size_t)audio_samples * sizeof(float),
+                                     .pts_ns = frame_pts_ns,
+                                     .metadata = NULL,
+                                     .metadata_len = 0,
+                                     .user_ctx = NULL};
             oavx_stream_send_audio(p_send, &af);
         }
 
@@ -659,9 +689,9 @@ int openavx_cmd_pattern(int argc, char** argv) {
             int rtsp_c = enable_rtsp ? oavx_stream_get_rtsp_client_count(p_send) : 0;
             int web_c = enable_web ? oavx_stream_get_web_client_count(p_send) : 0;
             if (enable_web || enable_rtsp) {
-                openavx_cli_status("pattern", "frames=%ld (%.1fs) clients=[avx:%d rtsp:%d web:%d] tally=[PGM:%s PVW:%s]",
-                                   (long)frame_index, (double)frame_index * fps_d / fps_n,
-                                   conns, rtsp_c, web_c,
+                openavx_cli_status("pattern",
+                                   "frames=%ld (%.1fs) clients=[avx:%d rtsp:%d web:%d] tally=[PGM:%s PVW:%s]",
+                                   (long)frame_index, (double)frame_index * fps_d / fps_n, conns, rtsp_c, web_c,
                                    (tally.flags & OAVX_TALLY_PROGRAM) ? "YES" : "NO",
                                    (tally.flags & OAVX_TALLY_PREVIEW) ? "YES" : "NO");
             } else {

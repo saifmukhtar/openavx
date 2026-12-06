@@ -16,7 +16,7 @@
 static avx_mutex_t g_config_lock = AVX_MUTEX_INITIALIZER;
 static avx_config_t g_avx_config = {0};
 
-static const char* skip_ws(const char* p) {
+static const char *skip_ws(const char *p) {
     if (!p) return NULL;
     while (*p && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')) {
         p++;
@@ -24,7 +24,7 @@ static const char* skip_ws(const char* p) {
     return p;
 }
 
-static const char* parse_string(const char* p, char* out, size_t max_len) {
+static const char *parse_string(const char *p, char *out, size_t max_len) {
     p = skip_ws(p);
     if (!p || *p != '"') return NULL;
     p++; /* skip opening quote */
@@ -59,7 +59,7 @@ static const char* parse_string(const char* p, char* out, size_t max_len) {
     return p;
 }
 
-static const char* parse_string_or_array(const char* p, char* out, size_t max_len) {
+static const char *parse_string_or_array(const char *p, char *out, size_t max_len) {
     p = skip_ws(p);
     if (!p) return NULL;
 
@@ -101,7 +101,7 @@ static const char* parse_string_or_array(const char* p, char* out, size_t max_le
     return p;
 }
 
-static const char* parse_bool(const char* p, bool* out_val) {
+static const char *parse_bool(const char *p, bool *out_val) {
     p = skip_ws(p);
     if (!p) return NULL;
 
@@ -116,11 +116,11 @@ static const char* parse_bool(const char* p, bool* out_val) {
     return p;
 }
 
-static const char* parse_int(const char* p, int* out_val) {
+static const char *parse_int(const char *p, int *out_val) {
     p = skip_ws(p);
     if (!p) return NULL;
 
-    char* endptr = NULL;
+    char *endptr = NULL;
     long val = strtol(p, &endptr, 10);
     if (endptr && endptr != p) {
         if (out_val) *out_val = (int)val;
@@ -130,14 +130,14 @@ static const char* parse_int(const char* p, int* out_val) {
 }
 
 /* Zero-dependency C99 JSON parser extracting discovery servers, network interfaces, and wire profiles. */
-bool avx_config_parse_json(const char* json_str, avx_config_t* out_cfg) {
+bool avx_config_parse_json(const char *json_str, avx_config_t *out_cfg) {
     if (!json_str || !out_cfg) return false;
     memset(out_cfg, 0, sizeof(*out_cfg));
     out_cfg->multicast_ttl = 1;
     out_cfg->max_clients = 32;
     snprintf(out_cfg->transport, sizeof(out_cfg->transport), "tcp");
 
-    const char* p = json_str;
+    const char *p = json_str;
     char scope_stack[8][64];
     int scope_depth = 0;
 
@@ -175,11 +175,11 @@ bool avx_config_parse_json(const char* json_str, avx_config_t* out_cfg) {
             }
 
             /* Identify current enclosing object */
-            const char* current_scope = (scope_depth > 0) ? scope_stack[scope_depth - 1] : "";
+            const char *current_scope = (scope_depth > 0) ? scope_stack[scope_depth - 1] : "";
             bool in_network = (strcmp(current_scope, "network") == 0);
             bool in_discovery = (strcmp(current_scope, "discovery") == 0);
-            bool in_channels_or_sources = (strcmp(current_scope, "channels") == 0 ||
-                                           strcmp(current_scope, "sources") == 0);
+            bool in_channels_or_sources =
+                (strcmp(current_scope, "channels") == 0 || strcmp(current_scope, "sources") == 0);
             bool in_multicast = (strcmp(current_scope, "multicast") == 0);
             bool in_transports = (strcmp(current_scope, "transports") == 0);
 
@@ -195,8 +195,7 @@ bool avx_config_parse_json(const char* json_str, avx_config_t* out_cfg) {
             else if ((in_channels_or_sources || scope_depth <= 2) &&
                      (strcmp(key, "publish") == 0 || strcmp(key, "groups") == 0)) {
                 p = parse_string_or_array(p, out_cfg->channels_publish, sizeof(out_cfg->channels_publish));
-            } else if ((in_channels_or_sources || scope_depth <= 2) &&
-                       strcmp(key, "subscribe") == 0) {
+            } else if ((in_channels_or_sources || scope_depth <= 2) && strcmp(key, "subscribe") == 0) {
                 p = parse_string_or_array(p, out_cfg->channels_subscribe, sizeof(out_cfg->channels_subscribe));
             }
             /* Multicast Layer 3 Transport settings */
@@ -239,7 +238,7 @@ bool avx_config_parse_json(const char* json_str, avx_config_t* out_cfg) {
     return true;
 }
 
-static bool check_config_in_dir(const char* dir, char* out_path, size_t max_len) {
+static bool check_config_in_dir(const char *dir, char *out_path, size_t max_len) {
     if (!dir || dir[0] == '\0') return false;
     /* Primary modern standard OpenAVX config file */
     snprintf(out_path, max_len, "%s/openavx.json", dir);
@@ -248,11 +247,11 @@ static bool check_config_in_dir(const char* dir, char* out_path, size_t max_len)
 }
 
 /* Locates openavx.json by hierarchical lookup in working directory, ~/.openavx/, and /etc/openavx/. */
-bool avx_config_find_path(char* out_path, size_t max_len) {
+bool avx_config_find_path(char *out_path, size_t max_len) {
     if (!out_path || max_len == 0) return false;
 
     /* 0. Explicit configuration file path */
-    const char* config_file = getenv("OPENAVX_CONFIG_FILE");
+    const char *config_file = getenv("OPENAVX_CONFIG_FILE");
     if (config_file && config_file[0] != '\0') {
         if (access(config_file, R_OK) == 0) {
             snprintf(out_path, max_len, "%s", config_file);
@@ -261,11 +260,11 @@ bool avx_config_find_path(char* out_path, size_t max_len) {
     }
 
     /* 1. Check $OPENAVX_CONFIG_DIR */
-    const char* config_dir = getenv("OPENAVX_CONFIG_DIR");
+    const char *config_dir = getenv("OPENAVX_CONFIG_DIR");
     if (check_config_in_dir(config_dir, out_path, max_len)) return true;
 
     /* 2. Check $HOME/.openavx */
-    const char* home = getenv("HOME");
+    const char *home = getenv("HOME");
     if (home && home[0] != '\0') {
         char user_dir[512];
         snprintf(user_dir, sizeof(user_dir), "%s/.openavx", home);
@@ -276,7 +275,7 @@ bool avx_config_find_path(char* out_path, size_t max_len) {
     if (check_config_in_dir("/etc/openavx", out_path, max_len)) return true;
 
     /* 4. Windows ProgramData fallback */
-    const char* prog_data = getenv("PROGRAMDATA");
+    const char *prog_data = getenv("PROGRAMDATA");
     if (prog_data && prog_data[0] != '\0') {
         char win_dir[512];
         snprintf(win_dir, sizeof(win_dir), "%s/OpenAVX", prog_data);
@@ -294,13 +293,13 @@ static void avx_config_init_locked(void) {
 
     char path[512] = {0};
     if (avx_config_find_path(path, sizeof(path))) {
-        FILE* f = fopen(path, "rb");
+        FILE *f = fopen(path, "rb");
         if (f) {
             fseek(f, 0, SEEK_END);
             long sz = ftell(f);
             fseek(f, 0, SEEK_SET);
             if (sz > 0 && sz < 65536) {
-                char* buf = (char*)malloc((size_t)sz + 1);
+                char *buf = (char *)malloc((size_t)sz + 1);
                 if (buf) {
                     size_t read_bytes = fread(buf, 1, (size_t)sz, f);
                     buf[read_bytes] = '\0';
@@ -320,7 +319,7 @@ static void avx_config_init_locked(void) {
         g_avx_config.multicast_ttl = 1;
     }
 
-    const char* env_transport = getenv("OPENAVX_TRANSPORT");
+    const char *env_transport = getenv("OPENAVX_TRANSPORT");
     if (env_transport && env_transport[0] != '\0') {
         snprintf(g_avx_config.transport, sizeof(g_avx_config.transport), "%s", env_transport);
     }
@@ -340,7 +339,7 @@ void avx_config_cleanup(void) {
     avx_mutex_unlock(&g_config_lock);
 }
 
-const avx_config_t* avx_config_get(void) {
+const avx_config_t *avx_config_get(void) {
     avx_mutex_lock(&g_config_lock);
     if (!g_avx_config.loaded) {
         avx_config_init_locked();

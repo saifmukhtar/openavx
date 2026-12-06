@@ -15,8 +15,8 @@
 #include <string.h>
 #include <time.h>
 #if defined(AVX_OS_POSIX)
-    #include <ifaddrs.h>
-    #include <net/if.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #endif
 
 /* Binds UDP socket to mDNS port 5353 with SO_REUSEADDR and joins 224.0.0.251 on all active network interfaces. */
@@ -25,9 +25,9 @@ static avx_socket_t avx_mdns_open_listener_socket(void) {
     if (sock == AVX_INVALID_SOCKET) return AVX_INVALID_SOCKET;
 
     int reuse = 1;
-    setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, (const char*)&reuse, sizeof(reuse));
+    setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, (const char *)&reuse, sizeof(reuse));
 #ifdef SO_REUSEPORT
-    setsockopt(sock, SOL_SOCKET, SO_REUSEPORT, (const char*)&reuse, sizeof(reuse));
+    setsockopt(sock, SOL_SOCKET, SO_REUSEPORT, (const char *)&reuse, sizeof(reuse));
 #endif
 
     avx_socket_set_nonblocking(sock, true);
@@ -38,10 +38,10 @@ static avx_socket_t avx_mdns_open_listener_socket(void) {
     bind_addr.sin_port = htons(AVX_MDNS_PORT);
     bind_addr.sin_addr.s_addr = htonl(INADDR_ANY);
 
-    if (bind(sock, (struct sockaddr*)&bind_addr, sizeof(bind_addr)) < 0) {
+    if (bind(sock, (struct sockaddr *)&bind_addr, sizeof(bind_addr)) < 0) {
         /* Fall back to ephemeral port if 5353 is already held exclusively */
         bind_addr.sin_port = 0;
-        if (bind(sock, (struct sockaddr*)&bind_addr, sizeof(bind_addr)) < 0) {
+        if (bind(sock, (struct sockaddr *)&bind_addr, sizeof(bind_addr)) < 0) {
             avx_socket_close(sock);
             return AVX_INVALID_SOCKET;
         }
@@ -51,7 +51,7 @@ static avx_socket_t avx_mdns_open_listener_socket(void) {
     memset(&mreq, 0, sizeof(mreq));
     inet_pton(AF_INET, AVX_MDNS_MCAST_ADDR, &mreq.imr_multiaddr);
     mreq.imr_interface.s_addr = htonl(INADDR_ANY);
-    setsockopt(sock, IPPROTO_IP, IP_ADD_MEMBERSHIP, (const char*)&mreq, sizeof(mreq));
+    setsockopt(sock, IPPROTO_IP, IP_ADD_MEMBERSHIP, (const char *)&mreq, sizeof(mreq));
 
 #if defined(AVX_OS_POSIX)
     /* Also join multicast group on all active physical/operational interfaces */
@@ -60,19 +60,19 @@ static avx_socket_t avx_mdns_open_listener_socket(void) {
         for (ifa = ifaddr; ifa != NULL; ifa = ifa->ifa_next) {
             if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) continue;
             if (!(ifa->ifa_flags & IFF_UP) || (ifa->ifa_flags & IFF_LOOPBACK)) continue;
-            struct sockaddr_in *s4 = (struct sockaddr_in*)ifa->ifa_addr;
+            struct sockaddr_in *s4 = (struct sockaddr_in *)ifa->ifa_addr;
             struct ip_mreq if_mreq;
             memset(&if_mreq, 0, sizeof(if_mreq));
             inet_pton(AF_INET, AVX_MDNS_MCAST_ADDR, &if_mreq.imr_multiaddr);
             if_mreq.imr_interface = s4->sin_addr;
-            setsockopt(sock, IPPROTO_IP, IP_ADD_MEMBERSHIP, (const char*)&if_mreq, sizeof(if_mreq));
+            setsockopt(sock, IPPROTO_IP, IP_ADD_MEMBERSHIP, (const char *)&if_mreq, sizeof(if_mreq));
         }
         freeifaddrs(ifaddr);
     }
 #endif
 
     uint8_t loop = 1;
-    setsockopt(sock, IPPROTO_IP, IP_MULTICAST_LOOP, (const char*)&loop, sizeof(loop));
+    setsockopt(sock, IPPROTO_IP, IP_MULTICAST_LOOP, (const char *)&loop, sizeof(loop));
 
     /* Also join on loopback interface explicitly for local processes / test suites */
     struct in_addr loop_addr;
@@ -81,13 +81,13 @@ static avx_socket_t avx_mdns_open_listener_socket(void) {
     memset(&lo_mreq, 0, sizeof(lo_mreq));
     inet_pton(AF_INET, AVX_MDNS_MCAST_ADDR, &lo_mreq.imr_multiaddr);
     lo_mreq.imr_interface = loop_addr;
-    setsockopt(sock, IPPROTO_IP, IP_ADD_MEMBERSHIP, (const char*)&lo_mreq, sizeof(lo_mreq));
+    setsockopt(sock, IPPROTO_IP, IP_ADD_MEMBERSHIP, (const char *)&lo_mreq, sizeof(lo_mreq));
 
     return sock;
 }
 
 /* Transmits RFC 6762 mDNS PTR query for target service string to multicast group 224.0.0.251:5353. */
-static void avx_mdns_send_query(avx_socket_t sock, const char* service_str) {
+static void avx_mdns_send_query(avx_socket_t sock, const char *service_str) {
     if (sock == AVX_INVALID_SOCKET) return;
 
     struct sockaddr_in mcast_addr;
@@ -100,7 +100,8 @@ static void avx_mdns_send_query(avx_socket_t sock, const char* service_str) {
     memset(qpkt, 0, sizeof(qpkt));
 
     /* Header: ID=0, Flags=0, Questions=1, Answers=0 */
-    qpkt[4] = 0x00; qpkt[5] = 0x01;
+    qpkt[4] = 0x00;
+    qpkt[5] = 0x01;
 
     const char *svc = (service_str && service_str[0]) ? service_str : OAVX_WIRE_MDNS_SERVICE;
     size_t enc_len = avx_wire_encode_dns_service(svc, &qpkt[12], sizeof(qpkt) - 16);
@@ -108,11 +109,13 @@ static void avx_mdns_send_query(avx_socket_t sock, const char* service_str) {
     size_t idx = 12 + enc_len;
 
     /* QTYPE: PTR (12) */
-    qpkt[idx++] = 0x00; qpkt[idx++] = 0x0c;
+    qpkt[idx++] = 0x00;
+    qpkt[idx++] = 0x0c;
     /* QCLASS: IN (1) */
-    qpkt[idx++] = 0x00; qpkt[idx++] = 0x01;
+    qpkt[idx++] = 0x00;
+    qpkt[idx++] = 0x01;
 
-    sendto(sock, qpkt, idx, 0, (struct sockaddr*)&mcast_addr, sizeof(mcast_addr));
+    sendto(sock, qpkt, idx, 0, (struct sockaddr *)&mcast_addr, sizeof(mcast_addr));
 }
 
 /* Advances past an uncompressed or pointer-compressed DNS domain name. */
@@ -144,8 +147,7 @@ static void avx_find_drain_mdns(avx_find_ctx_t *slot) {
     while (1) {
         memset(&from, 0, sizeof(from));
         socklen_t from_len = sizeof(from);
-        ssize_t n = recvfrom(slot->mdns_sock, pkt, sizeof(pkt), 0,
-                             (struct sockaddr*)&from, &from_len);
+        ssize_t n = recvfrom(slot->mdns_sock, pkt, sizeof(pkt), 0, (struct sockaddr *)&from, &from_len);
         if (n <= 12) break;
 
         uint16_t flags = (uint16_t)((pkt[2] << 8) | pkt[3]);
@@ -218,15 +220,15 @@ static void avx_find_drain_mdns(avx_find_ctx_t *slot) {
         }
 
         if (found_name[0] != '\0') {
-            if (found_port == 0) found_port = slot->wire_profile.base_port ? slot->wire_profile.base_port : AVX_DEFAULT_PORT;
+            if (found_port == 0)
+                found_port = slot->wire_profile.base_port ? slot->wire_profile.base_port : AVX_DEFAULT_PORT;
 
             char url[256];
             snprintf(url, sizeof(url), "%s:%u", ip_str, found_port);
 
             bool exists = false;
             for (uint32_t s = 0; s < slot->num_sources; ++s) {
-                if (strcmp(slot->source_names[s], found_name) == 0 &&
-                    strcmp(slot->source_urls[s], url) == 0) {
+                if (strcmp(slot->source_names[s], found_name) == 0 && strcmp(slot->source_urls[s], url) == 0) {
                     exists = true;
                     break;
                 }
@@ -245,7 +247,7 @@ static void avx_find_drain_mdns(avx_find_ctx_t *slot) {
     }
 }
 
-OPENAVX_API avx_find_instance_t avx_find_create(const avx_find_config_t* p_create_settings) {
+OPENAVX_API avx_find_instance_t avx_find_create(const avx_find_config_t *p_create_settings) {
     avx_mutex_lock(&g_avx_state.global_lock);
     if (!g_avx_state.initialized) {
         avx_mutex_unlock(&g_avx_state.global_lock);
@@ -253,7 +255,7 @@ OPENAVX_API avx_find_instance_t avx_find_create(const avx_find_config_t* p_creat
         avx_mutex_lock(&g_avx_state.global_lock);
     }
 
-    avx_find_ctx_t* slot = NULL;
+    avx_find_ctx_t *slot = NULL;
     for (int i = 0; i < AVX_MAX_SESSIONS; ++i) {
         if (!g_avx_state.find_slots[i].in_use) {
             slot = &g_avx_state.find_slots[i];
@@ -287,7 +289,8 @@ OPENAVX_API avx_find_instance_t avx_find_create(const avx_find_config_t* p_creat
     }
 
     const oavx_wire_profile_t *wp = (p_create_settings && p_create_settings->wire_profile)
-        ? p_create_settings->wire_profile : avx_wire_get_active_profile();
+                                        ? p_create_settings->wire_profile
+                                        : avx_wire_get_active_profile();
     slot->wire_profile = *wp;
 
     slot->mdns_sock = avx_mdns_open_listener_socket();
@@ -300,7 +303,7 @@ OPENAVX_API avx_find_instance_t avx_find_create(const avx_find_config_t* p_creat
 
 OPENAVX_API void avx_find_destroy(avx_find_instance_t p_instance) {
     if (!p_instance) return;
-    avx_find_ctx_t* slot = (avx_find_ctx_t*)p_instance;
+    avx_find_ctx_t *slot = (avx_find_ctx_t *)p_instance;
 
     avx_mutex_lock(&slot->lock);
     if (slot->mdns_sock != AVX_INVALID_SOCKET) {
@@ -347,7 +350,8 @@ static void avx_find_refresh_sources(avx_find_ctx_t *slot) {
         for (int i = 0; i < AVX_MAX_SESSIONS; ++i) {
             avx_send_ctx_t *s = &g_avx_state.send_slots[i];
             if (s->in_use && s->running && s->port > 0 && num_local_senders < AVX_MAX_SESSIONS) {
-                snprintf(local_senders[num_local_senders].name, sizeof(local_senders[num_local_senders].name), "%s", s->name);
+                snprintf(local_senders[num_local_senders].name, sizeof(local_senders[num_local_senders].name), "%s",
+                         s->name);
                 local_senders[num_local_senders].port = s->port;
                 local_senders[num_local_senders].group = s->groups;
                 num_local_senders++;
@@ -369,8 +373,9 @@ static void avx_find_refresh_sources(avx_find_ctx_t *slot) {
 
     const char *ds_env = getenv("OPENAVX_DISCOVERY_SERVER");
     const avx_config_t *cfg = avx_config_get();
-    const char *ds_targets = (ds_env && ds_env[0] != '\0') ? ds_env :
-                             (cfg && cfg->discovery_servers[0] != '\0' ? cfg->discovery_servers : extra_ips_copy);
+    const char *ds_targets = (ds_env && ds_env[0] != '\0')
+                                 ? ds_env
+                                 : (cfg && cfg->discovery_servers[0] != '\0' ? cfg->discovery_servers : extra_ips_copy);
 
     if (ds_targets && ds_targets[0] != '\0') {
         char targets_copy[512];
@@ -451,15 +456,15 @@ static void avx_find_refresh_sources(avx_find_ctx_t *slot) {
     slot->refresh_in_progress = 0;
 }
 
-OPENAVX_API const oavx_endpoint_t* avx_find_get_sources(avx_find_instance_t p_instance, uint32_t* p_no_sources) {
+OPENAVX_API const oavx_endpoint_t *avx_find_get_sources(avx_find_instance_t p_instance, uint32_t *p_no_sources) {
     if (!p_instance || !p_no_sources) return NULL;
-    avx_find_ctx_t* slot = (avx_find_ctx_t*)p_instance;
+    avx_find_ctx_t *slot = (avx_find_ctx_t *)p_instance;
 
     avx_find_refresh_sources(slot);
 
     avx_mutex_lock(&slot->lock);
     *p_no_sources = slot->num_sources;
-    const oavx_endpoint_t* p_src = slot->num_sources > 0 ? slot->sources : NULL;
+    const oavx_endpoint_t *p_src = slot->num_sources > 0 ? slot->sources : NULL;
     avx_mutex_unlock(&slot->lock);
 
     return p_src;
@@ -467,7 +472,7 @@ OPENAVX_API const oavx_endpoint_t* avx_find_get_sources(avx_find_instance_t p_in
 
 bool avx_find_wait(avx_find_instance_t p_instance, uint32_t timeout_in_ms) {
     if (!p_instance) return false;
-    avx_find_ctx_t* slot = (avx_find_ctx_t*)p_instance;
+    avx_find_ctx_t *slot = (avx_find_ctx_t *)p_instance;
 
     uint32_t elapsed = 0;
     while (elapsed < timeout_in_ms) {
@@ -499,21 +504,21 @@ bool avx_find_wait(avx_find_instance_t p_instance, uint32_t timeout_in_ms) {
 }
 
 /* Broadcasts gratuitous mDNS announcement records across all local interfaces advertising the sender stream. */
-int avx_mdns_broadcast_source_ex(const char* name, uint16_t port, const char* bind_ip) {
+int avx_mdns_broadcast_source_ex(const char *name, uint16_t port, const char *bind_ip) {
     avx_socket_t sock = socket(AF_INET, SOCK_DGRAM, 0);
     if (sock == AVX_INVALID_SOCKET) return -1;
     avx_socket_set_nosigpipe(sock);
 
     uint8_t mcast_loop = 1;
-    setsockopt(sock, IPPROTO_IP, IP_MULTICAST_LOOP, (const char*)&mcast_loop, sizeof(mcast_loop));
+    setsockopt(sock, IPPROTO_IP, IP_MULTICAST_LOOP, (const char *)&mcast_loop, sizeof(mcast_loop));
     uint8_t mcast_ttl = 255;
-    setsockopt(sock, IPPROTO_IP, IP_MULTICAST_TTL, (const char*)&mcast_ttl, sizeof(mcast_ttl));
+    setsockopt(sock, IPPROTO_IP, IP_MULTICAST_TTL, (const char *)&mcast_ttl, sizeof(mcast_ttl));
 
     uint32_t src_ip_net = htonl(0x7F000001);
     if (bind_ip && bind_ip[0] != '\0' && strcmp(bind_ip, "0.0.0.0") != 0) {
         struct in_addr if_addr;
         if (inet_pton(AF_INET, bind_ip, &if_addr) > 0) {
-            setsockopt(sock, IPPROTO_IP, IP_MULTICAST_IF, (const char*)&if_addr, sizeof(if_addr));
+            setsockopt(sock, IPPROTO_IP, IP_MULTICAST_IF, (const char *)&if_addr, sizeof(if_addr));
             src_ip_net = if_addr.s_addr;
         }
     }
@@ -531,9 +536,12 @@ int avx_mdns_broadcast_source_ex(const char* name, uint16_t port, const char* bi
     memset(pkt, 0, sizeof(pkt));
 
     /* Header: ID=0, Flags=0x8400 (Response, Authoritative), Questions=0, Answers=1, Auth=0, Addl=1 */
-    pkt[2] = 0x84; pkt[3] = 0x00;
-    pkt[6] = 0x00; pkt[7] = 0x01; /* 1 Answer (PTR) */
-    pkt[10] = 0x00; pkt[11] = 0x01; /* 1 Additional (SRV) */
+    pkt[2] = 0x84;
+    pkt[3] = 0x00;
+    pkt[6] = 0x00;
+    pkt[7] = 0x01; /* 1 Answer (PTR) */
+    pkt[10] = 0x00;
+    pkt[11] = 0x01; /* 1 Additional (SRV) */
 
     size_t idx = 12;
     size_t svc_labels_len = avx_wire_encode_dns_service(svc, &pkt[idx], sizeof(pkt) - idx - 64);
@@ -544,9 +552,14 @@ int avx_mdns_broadcast_source_ex(const char* name, uint16_t port, const char* bi
     idx += svc_labels_len;
 
     /* Type: PTR (12), Class: IN (1), TTL: 120s */
-    pkt[idx++] = 0x00; pkt[idx++] = 0x0c;
-    pkt[idx++] = 0x00; pkt[idx++] = 0x01;
-    pkt[idx++] = 0x00; pkt[idx++] = 0x00; pkt[idx++] = 0x00; pkt[idx++] = 0x78;
+    pkt[idx++] = 0x00;
+    pkt[idx++] = 0x0c;
+    pkt[idx++] = 0x00;
+    pkt[idx++] = 0x01;
+    pkt[idx++] = 0x00;
+    pkt[idx++] = 0x00;
+    pkt[idx++] = 0x00;
+    pkt[idx++] = 0x78;
 
     /* Data: target domain name: len + Name + svc_labels */
     const char *src_name = (name && name[0]) ? name : "openavx";
@@ -573,32 +586,39 @@ int avx_mdns_broadcast_source_ex(const char* name, uint16_t port, const char* bi
     idx += svc_labels_len;
 
     /* Type: SRV (33 / 0x0021), Class: IN (1), TTL: 120s */
-    pkt[idx++] = 0x00; pkt[idx++] = 0x21;
-    pkt[idx++] = 0x00; pkt[idx++] = 0x01;
-    pkt[idx++] = 0x00; pkt[idx++] = 0x00; pkt[idx++] = 0x00; pkt[idx++] = 0x78;
+    pkt[idx++] = 0x00;
+    pkt[idx++] = 0x21;
+    pkt[idx++] = 0x00;
+    pkt[idx++] = 0x01;
+    pkt[idx++] = 0x00;
+    pkt[idx++] = 0x00;
+    pkt[idx++] = 0x00;
+    pkt[idx++] = 0x78;
 
     /* SRV Target: oavx-src.local */
-    static const uint8_t s_target_host[] = { 8, 'o', 'a', 'v', 'x', '-', 's', 'r', 'c', 5, 'l', 'o', 'c', 'a', 'l', 0 };
+    static const uint8_t s_target_host[] = {8, 'o', 'a', 'v', 'x', '-', 's', 'r', 'c', 5, 'l', 'o', 'c', 'a', 'l', 0};
     uint16_t srv_port = port ? port : (prof->base_port ? prof->base_port : AVX_DEFAULT_PORT);
     size_t srv_rd_len = 2 + 2 + 2 + sizeof(s_target_host);
     pkt[idx++] = (uint8_t)(srv_rd_len >> 8);
     pkt[idx++] = (uint8_t)(srv_rd_len & 0xff);
 
-    pkt[idx++] = 0x00; pkt[idx++] = 0x00; /* Priority 0 */
-    pkt[idx++] = 0x00; pkt[idx++] = 0x00; /* Weight 0 */
+    pkt[idx++] = 0x00;
+    pkt[idx++] = 0x00; /* Priority 0 */
+    pkt[idx++] = 0x00;
+    pkt[idx++] = 0x00; /* Weight 0 */
     pkt[idx++] = (uint8_t)(srv_port >> 8);
     pkt[idx++] = (uint8_t)(srv_port & 0xff);
 
     memcpy(&pkt[idx], s_target_host, sizeof(s_target_host));
     idx += sizeof(s_target_host);
 
-    ssize_t sent = sendto(sock, (const char*)pkt, (int)idx, 0, (struct sockaddr*)&mcast_addr, sizeof(mcast_addr));
+    ssize_t sent = sendto(sock, (const char *)pkt, (int)idx, 0, (struct sockaddr *)&mcast_addr, sizeof(mcast_addr));
     if (sent <= 0) {
         /* Fall back to loopback interface if no default multicast route exists (macOS/BSD/CI VMs) */
         struct in_addr lo_if;
         lo_if.s_addr = htonl(INADDR_LOOPBACK);
-        setsockopt(sock, IPPROTO_IP, IP_MULTICAST_IF, (const char*)&lo_if, sizeof(lo_if));
-        sent = sendto(sock, (const char*)pkt, (int)idx, 0, (struct sockaddr*)&mcast_addr, sizeof(mcast_addr));
+        setsockopt(sock, IPPROTO_IP, IP_MULTICAST_IF, (const char *)&lo_if, sizeof(lo_if));
+        sent = sendto(sock, (const char *)pkt, (int)idx, 0, (struct sockaddr *)&mcast_addr, sizeof(mcast_addr));
     }
     avx_socket_close(sock);
 
@@ -610,6 +630,6 @@ int avx_mdns_broadcast_source_ex(const char* name, uint16_t port, const char* bi
     return -1;
 }
 
-int avx_mdns_broadcast_source(const char* name, uint16_t port) {
+int avx_mdns_broadcast_source(const char *name, uint16_t port) {
     return avx_mdns_broadcast_source_ex(name, port, NULL);
 }

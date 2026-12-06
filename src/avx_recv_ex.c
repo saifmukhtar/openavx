@@ -11,25 +11,21 @@
 #include <string.h>
 
 /* Formats and transmits upstream XML metadata control frames over the receiver connection. */
-static bool send_recv_metadata_xml(avx_rx_instance_t p_instance, const char* xml) {
+static bool send_recv_metadata_xml(avx_rx_instance_t p_instance, const char *xml) {
     if (!p_instance || !xml) return false;
-    oavx_metadata_frame_t meta = {
-        .length = strlen(xml),
-        .pts_ns = 0,
-        .data = (char*)xml
-    };
+    oavx_metadata_frame_t meta = {.length = strlen(xml), .pts_ns = 0, .data = (char *)xml};
     return avx_rx_send_metadata(p_instance, &meta);
 }
 
-static inline const char* get_ptz_tag(avx_rx_instance_t p_instance) {
+static inline const char *get_ptz_tag(avx_rx_instance_t p_instance) {
     if (!p_instance) return "oavx_ptz";
-    avx_recv_ctx_t* slot = (avx_recv_ctx_t*)p_instance;
+    avx_recv_ctx_t *slot = (avx_recv_ctx_t *)p_instance;
     return slot->wire_profile.ptz_tag ? slot->wire_profile.ptz_tag : "oavx_ptz";
 }
 
-static inline const char* get_record_tag(avx_rx_instance_t p_instance) {
+static inline const char *get_record_tag(avx_rx_instance_t p_instance) {
     if (!p_instance) return "oavx_record";
-    avx_recv_ctx_t* slot = (avx_recv_ctx_t*)p_instance;
+    avx_recv_ctx_t *slot = (avx_recv_ctx_t *)p_instance;
     return slot->wire_profile.record_tag ? slot->wire_profile.record_tag : "oavx_record";
 }
 
@@ -52,13 +48,15 @@ bool avx_rx_ptz_zoom_speed(avx_rx_instance_t p_instance, float zoom_speed) {
 
 bool avx_rx_ptz_pan_tilt(avx_rx_instance_t p_instance, float pan_val, float tilt_val) {
     char xml[128];
-    snprintf(xml, sizeof(xml), "<%s pan=\"%.4f\" tilt=\"%.4f\"/>", get_ptz_tag(p_instance), (double)pan_val, (double)tilt_val);
+    snprintf(xml, sizeof(xml), "<%s pan=\"%.4f\" tilt=\"%.4f\"/>", get_ptz_tag(p_instance), (double)pan_val,
+             (double)tilt_val);
     return send_recv_metadata_xml(p_instance, xml);
 }
 
 bool avx_rx_ptz_pan_tilt_speed(avx_rx_instance_t p_instance, float pan_speed, float tilt_speed) {
     char xml[128];
-    snprintf(xml, sizeof(xml), "<%s pan_speed=\"%.4f\" tilt_speed=\"%.4f\"/>", get_ptz_tag(p_instance), (double)pan_speed, (double)tilt_speed);
+    snprintf(xml, sizeof(xml), "<%s pan_speed=\"%.4f\" tilt_speed=\"%.4f\"/>", get_ptz_tag(p_instance),
+             (double)pan_speed, (double)tilt_speed);
     return send_recv_metadata_xml(p_instance, xml);
 }
 
@@ -70,7 +68,8 @@ bool avx_rx_ptz_store_preset(avx_rx_instance_t p_instance, int preset_no) {
 
 bool avx_rx_ptz_recall_preset(avx_rx_instance_t p_instance, int preset_no, float speed) {
     char xml[128];
-    snprintf(xml, sizeof(xml), "<%s recall_preset=\"%d\" speed=\"%.4f\"/>", get_ptz_tag(p_instance), preset_no, (double)speed);
+    snprintf(xml, sizeof(xml), "<%s recall_preset=\"%d\" speed=\"%.4f\"/>", get_ptz_tag(p_instance), preset_no,
+             (double)speed);
     return send_recv_metadata_xml(p_instance, xml);
 }
 
@@ -118,7 +117,8 @@ bool avx_rx_ptz_white_balance_oneshot(avx_rx_instance_t p_instance) {
 
 bool avx_rx_ptz_white_balance_manual(avx_rx_instance_t p_instance, float red, float blue) {
     char xml[128];
-    snprintf(xml, sizeof(xml), "<%s white_balance=\"manual\" red=\"%.4f\" blue=\"%.4f\"/>", get_ptz_tag(p_instance), (double)red, (double)blue);
+    snprintf(xml, sizeof(xml), "<%s white_balance=\"manual\" red=\"%.4f\" blue=\"%.4f\"/>", get_ptz_tag(p_instance),
+             (double)red, (double)blue);
     return send_recv_metadata_xml(p_instance, xml);
 }
 
@@ -140,10 +140,10 @@ bool avx_rx_ptz_exposure_manual(avx_rx_instance_t p_instance, float iris, float 
 /* ------------------------------------------------------------------------- */
 
 /* Sends upstream remote recording trigger metadata with optional filename hint. */
-bool avx_rx_recording_start(avx_rx_instance_t p_instance, const char* p_filename_hint) {
+bool avx_rx_recording_start(avx_rx_instance_t p_instance, const char *p_filename_hint) {
     if (!p_instance) return false;
-    avx_recv_ctx_t* slot = (avx_recv_ctx_t*)p_instance;
-    const char* tag = get_record_tag(p_instance);
+    avx_recv_ctx_t *slot = (avx_recv_ctx_t *)p_instance;
+    const char *tag = get_record_tag(p_instance);
 
     char xml[512];
     if (p_filename_hint && p_filename_hint[0] != '\0') {
@@ -161,8 +161,8 @@ bool avx_rx_recording_start(avx_rx_instance_t p_instance, const char* p_filename
 
 bool avx_rx_recording_stop(avx_rx_instance_t p_instance) {
     if (!p_instance) return false;
-    avx_recv_ctx_t* slot = (avx_recv_ctx_t*)p_instance;
-    const char* tag = get_record_tag(p_instance);
+    avx_recv_ctx_t *slot = (avx_recv_ctx_t *)p_instance;
+    const char *tag = get_record_tag(p_instance);
 
     char xml[128];
     snprintf(xml, sizeof(xml), "<%s action=\"stop\"/>", tag);
@@ -172,26 +172,26 @@ bool avx_rx_recording_stop(avx_rx_instance_t p_instance) {
 
 bool avx_rx_recording_set_audio_level(avx_rx_instance_t p_instance, float level_db) {
     char xml[128];
-    const char* tag = get_record_tag(p_instance);
+    const char *tag = get_record_tag(p_instance);
     snprintf(xml, sizeof(xml), "<%s audio_level=\"%.2f\"/>", tag, (double)level_db);
     return send_recv_metadata_xml(p_instance, xml);
 }
 
 bool avx_rx_recording_is_recording(avx_rx_instance_t p_instance) {
     if (!p_instance) return false;
-    avx_recv_ctx_t* slot = (avx_recv_ctx_t*)p_instance;
+    avx_recv_ctx_t *slot = (avx_recv_ctx_t *)p_instance;
     return slot->is_recording;
 }
 
-const char* avx_rx_recording_get_filename(avx_rx_instance_t p_instance) {
+const char *avx_rx_recording_get_filename(avx_rx_instance_t p_instance) {
     if (!p_instance) return NULL;
-    avx_recv_ctx_t* slot = (avx_recv_ctx_t*)p_instance;
+    avx_recv_ctx_t *slot = (avx_recv_ctx_t *)p_instance;
     return slot->current_recording_filename[0] ? slot->current_recording_filename : NULL;
 }
 
-const char* avx_rx_recording_get_error(avx_rx_instance_t p_instance) {
+const char *avx_rx_recording_get_error(avx_rx_instance_t p_instance) {
     if (!p_instance) return NULL;
-    avx_recv_ctx_t* slot = (avx_recv_ctx_t*)p_instance;
+    avx_recv_ctx_t *slot = (avx_recv_ctx_t *)p_instance;
     return slot->current_recording_error[0] ? slot->current_recording_error : NULL;
 }
 
@@ -200,8 +200,8 @@ const char* avx_rx_recording_get_error(avx_rx_instance_t p_instance) {
 /* ------------------------------------------------------------------------- */
 
 /* Returns HTTP URL of the remote sender's embedded web configuration interface. */
-const char* avx_rx_get_web_control(avx_rx_instance_t p_instance) {
+const char *avx_rx_get_web_control(avx_rx_instance_t p_instance) {
     if (!p_instance) return NULL;
-    avx_recv_ctx_t* slot = (avx_recv_ctx_t*)p_instance;
+    avx_recv_ctx_t *slot = (avx_recv_ctx_t *)p_instance;
     return slot->web_control_url[0] ? slot->web_control_url : NULL;
 }

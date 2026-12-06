@@ -18,10 +18,7 @@
 #include <math.h>
 
 static inline void sleep_ms(int ms) {
-    struct timespec ts = {
-        .tv_sec = ms / 1000,
-        .tv_nsec = (long)(ms % 1000) * 1000000L
-    };
+    struct timespec ts = {.tv_sec = ms / 1000, .tv_nsec = (long)(ms % 1000) * 1000000L};
     nanosleep(&ts, NULL);
 }
 
@@ -36,23 +33,17 @@ int main(void) {
     /* 2. Create Sender for Test Pattern */
     printf("[*] 2. Spawning test pattern sender 'TEST_PATTERN_STREAM'...\n");
     oavx_stream_config_t send_settings = {
-        .name = "TEST_PATTERN_STREAM",
-        .groups = "public",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = true
-    };
+        .name = "TEST_PATTERN_STREAM", .groups = "public", .direction = OAVX_DIR_TRANSMIT, .clock_sync = true};
     oavx_stream_t *p_send = oavx_stream_open(ctx, &send_settings);
     assert(p_send != NULL);
 
     /* 3. Connect Receiver */
     printf("[*] 3. Connecting Receiver to 'TEST_PATTERN_STREAM'...\n");
-    oavx_stream_config_t recv_settings = {
-        .name = "TEST_PATTERN_STREAM",
-        .endpoint = "127.0.0.1:7960",
-        .color_format = OAVX_COLOR_FORMAT_BEST,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .direction = OAVX_DIR_RECEIVE
-    };
+    oavx_stream_config_t recv_settings = {.name = "TEST_PATTERN_STREAM",
+                                          .endpoint = "127.0.0.1:7960",
+                                          .color_format = OAVX_COLOR_FORMAT_BEST,
+                                          .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                          .direction = OAVX_DIR_RECEIVE};
     oavx_stream_t *p_recv = oavx_stream_open(ctx, &recv_settings);
     assert(p_recv != NULL);
 
@@ -63,16 +54,16 @@ int main(void) {
     const int width = 1280;
     const int height = 720;
     const int stride = width * 2;
-    uint8_t* p_vframe = (uint8_t*)malloc((size_t)stride * height);
+    uint8_t *p_vframe = (uint8_t *)malloc((size_t)stride * height);
     assert(p_vframe != NULL);
 
     /* Rec. 709 75% SMPTE color values */
-    const uint8_t bar_y[8] = { 180, 168, 145, 133,  63,  51,  28,  16 };
-    const uint8_t bar_u[8] = { 128,  44, 148,  64, 192, 108, 212, 128 };
-    const uint8_t bar_v[8] = { 128, 142,  24,  38, 218, 232, 114, 128 };
+    const uint8_t bar_y[8] = {180, 168, 145, 133, 63, 51, 28, 16};
+    const uint8_t bar_u[8] = {128, 44, 148, 64, 192, 108, 212, 128};
+    const uint8_t bar_v[8] = {128, 142, 24, 38, 218, 232, 114, 128};
 
     for (int y = 0; y < height; ++y) {
-        uint8_t* row = p_vframe + y * stride;
+        uint8_t *row = p_vframe + y * stride;
         for (int x = 0; x < width; x += 2) {
             int b = (x * 8) / width;
             if (b >= 8) b = 7;
@@ -83,27 +74,25 @@ int main(void) {
         }
     }
 
-    oavx_video_frame_t vf = {
-        .width = width,
-        .height = height,
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
-        .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .planes = { p_vframe, NULL, NULL, NULL },
-        .strides = { (size_t)stride, 0, 0, 0 },
-        .framerate = { 60000, 1000 },
-        .aspect_ratio = { 16, 9 },
-        .pts_ns = 1000,
-        .dts_ns = 0,
-        .metadata = NULL,
-        .metadata_len = 0,
-        .user_ctx = NULL
-    };
+    oavx_video_frame_t vf = {.width = width,
+                             .height = height,
+                             .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
+                             .scan_type = OAVX_SCAN_PROGRESSIVE,
+                             .planes = {p_vframe, NULL, NULL, NULL},
+                             .strides = {(size_t)stride, 0, 0, 0},
+                             .framerate = {60000, 1000},
+                             .aspect_ratio = {16, 9},
+                             .pts_ns = 1000,
+                             .dts_ns = 0,
+                             .metadata = NULL,
+                             .metadata_len = 0,
+                             .user_ctx = NULL};
 
     /* 48 kHz stereo 1 kHz tone (800 samples for 60fps) */
     const int a_samples = 800;
-    float* a_left = (float*)malloc(a_samples * sizeof(float));
-    float* a_right = (float*)malloc(a_samples * sizeof(float));
-    float* a_planar = (float*)malloc(2 * a_samples * sizeof(float));
+    float *a_left = (float *)malloc(a_samples * sizeof(float));
+    float *a_right = (float *)malloc(a_samples * sizeof(float));
+    float *a_planar = (float *)malloc(2 * a_samples * sizeof(float));
     assert(a_left && a_right && a_planar);
 
     for (int i = 0; i < a_samples; ++i) {
@@ -115,18 +104,16 @@ int main(void) {
     memcpy(a_planar, a_left, a_samples * sizeof(float));
     memcpy(a_planar + a_samples, a_right, a_samples * sizeof(float));
 
-    oavx_audio_frame_t af = {
-        .sample_rate = 48000,
-        .channels = 2,
-        .frames = a_samples,
-        .format = OAVX_AUDIO_FMT_FLT_PLANAR,
-        .planes = { a_planar, a_planar + a_samples, NULL, NULL, NULL, NULL, NULL, NULL },
-        .stride_bytes = a_samples * sizeof(float),
-        .pts_ns = 1000,
-        .metadata = NULL,
-        .metadata_len = 0,
-        .user_ctx = NULL
-    };
+    oavx_audio_frame_t af = {.sample_rate = 48000,
+                             .channels = 2,
+                             .frames = a_samples,
+                             .format = OAVX_AUDIO_FMT_FLT_PLANAR,
+                             .planes = {a_planar, a_planar + a_samples, NULL, NULL, NULL, NULL, NULL, NULL},
+                             .stride_bytes = a_samples * sizeof(float),
+                             .pts_ns = 1000,
+                             .metadata = NULL,
+                             .metadata_len = 0,
+                             .user_ctx = NULL};
 
     /* Transmit frames */
     printf("[*] 4. Transmitting test pattern video and 1 kHz audio frames...\n");
@@ -153,7 +140,7 @@ int main(void) {
             assert(rx_video.planes[0] != NULL);
 
             /* Verify color bars across the row */
-            const uint8_t* row = rx_video.planes[0] + (360 * rx_video.strides[0]);
+            const uint8_t *row = rx_video.planes[0] + (360 * rx_video.strides[0]);
             for (int b = 0; b < 8; ++b) {
                 int test_x = (b * width) / 8 + (width / 16);
                 if (test_x % 2 != 0) test_x--;
@@ -181,20 +168,21 @@ int main(void) {
             assert(rx_audio.planes[0] != NULL);
 
             /* Check 1 kHz tone energy and zero crossings */
-            float* samples = (float*)rx_audio.planes[0];
+            float *samples = (float *)rx_audio.planes[0];
             double energy = 0.0;
             int zero_crossings = 0;
             for (uint32_t i = 0; i < rx_audio.frames; ++i) {
                 energy += samples[i] * samples[i];
-                if (i > 0 && ((samples[i - 1] < 0.0f && samples[i] >= 0.0f) ||
-                              (samples[i - 1] >= 0.0f && samples[i] < 0.0f))) {
+                if (i > 0 &&
+                    ((samples[i - 1] < 0.0f && samples[i] >= 0.0f) || (samples[i - 1] >= 0.0f && samples[i] < 0.0f))) {
                     zero_crossings++;
                 }
             }
             assert(energy > 0.01); /* Tone has active energy */
             /* In 800 samples at 48kHz (16.66ms), a 1000Hz wave has ~16.6 cycles -> ~33 zero crossings */
             assert(zero_crossings >= 30 && zero_crossings <= 36);
-            printf("    [+] Captured 48kHz stereo audio: 1 kHz reference tone verified (energy=%.4f, zero_crossings=%d)!\n",
+            printf("    [+] Captured 48kHz stereo audio: 1 kHz reference tone verified (energy=%.4f, "
+                   "zero_crossings=%d)!\n",
                    energy, zero_crossings);
 
             oavx_stream_release_audio(p_recv, &rx_audio);
@@ -220,21 +208,19 @@ int main(void) {
     assert(oavx_stream_get_rtsp_port(p_send) > 0);
     assert(oavx_stream_get_rtsp_client_count(p_send) == 0);
 
-    oavx_video_frame_t h264_vf = {
-        .width = 1920,
-        .height = 1080,
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_H264,
-        .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .planes = { (uint8_t*)g_smpte_h264_1080p, NULL, NULL, NULL },
-        .strides = { g_smpte_h264_1080p_len, 0, 0, 0 },
-        .framerate = { 60000, 1000 },
-        .aspect_ratio = { 16, 9 },
-        .pts_ns = 2000000000ULL,
-        .dts_ns = 0,
-        .metadata = NULL,
-        .metadata_len = 0,
-        .user_ctx = NULL
-    };
+    oavx_video_frame_t h264_vf = {.width = 1920,
+                                  .height = 1080,
+                                  .fourcc = OAVX_FOURCC_VIDEO_TYPE_H264,
+                                  .scan_type = OAVX_SCAN_PROGRESSIVE,
+                                  .planes = {(uint8_t *)g_smpte_h264_1080p, NULL, NULL, NULL},
+                                  .strides = {g_smpte_h264_1080p_len, 0, 0, 0},
+                                  .framerate = {60000, 1000},
+                                  .aspect_ratio = {16, 9},
+                                  .pts_ns = 2000000000ULL,
+                                  .dts_ns = 0,
+                                  .metadata = NULL,
+                                  .metadata_len = 0,
+                                  .user_ctx = NULL};
     oavx_status_t snd_st = oavx_stream_send_video(p_send, &h264_vf);
     assert(snd_st == OAVX_SUCCESS);
 

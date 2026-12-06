@@ -270,8 +270,7 @@ OPENAVX_API oavx_status_t oavx_stream_send_video(oavx_stream_t *stream, const oa
         cinfo.primaries = (avx_color_primaries_e)frame->color_primaries;
         if (avx_hdr_format_color_info(&cinfo, hdr_xml, sizeof(hdr_xml))) {
             size_t xml_len = strlen(hdr_xml);
-            if (!stream->hdr_conn_meta_sent ||
-                stream->last_color_transfer != frame->color_transfer ||
+            if (!stream->hdr_conn_meta_sent || stream->last_color_transfer != frame->color_transfer ||
                 stream->last_color_matrix != frame->color_matrix ||
                 stream->last_color_primaries != frame->color_primaries) {
                 oavx_metadata_frame_t conn_meta;

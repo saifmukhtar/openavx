@@ -23,12 +23,12 @@
 
 /* Helper thread structure for concurrent sender NACK servicing */
 typedef struct {
-    avx_udp_rudp_sender_t* sender;
+    avx_udp_rudp_sender_t *sender;
     volatile bool running;
 } sender_nack_worker_t;
 
-static void* sender_nack_thread_func(void* arg) {
-    sender_nack_worker_t* w = (sender_nack_worker_t*)arg;
+static void *sender_nack_thread_func(void *arg) {
+    sender_nack_worker_t *w = (sender_nack_worker_t *)arg;
     while (w->running) {
         avx_udp_rudp_sender_service_nacks(w->sender);
         avx_sleep_ms(1);
@@ -46,8 +46,8 @@ static void test_rudp_clean_transfer(void) {
     avx_socket_t tx_sock = avx_udp_create_socket(tx_port, true);
     assert(rx_sock != AVX_INVALID_SOCKET && tx_sock != AVX_INVALID_SOCKET);
 
-    avx_udp_rudp_sender_t* s = avx_udp_rudp_sender_create(tx_sock, 8);
-    avx_udp_rudp_receiver_t* r = avx_udp_rudp_receiver_create(rx_sock);
+    avx_udp_rudp_sender_t *s = avx_udp_rudp_sender_create(tx_sock, 8);
+    avx_udp_rudp_receiver_t *r = avx_udp_rudp_receiver_create(rx_sock);
     assert(s && r);
 
     struct sockaddr_in rx_addr;
@@ -64,8 +64,8 @@ static void test_rudp_clean_transfer(void) {
 
     /* Generate 256 KB test payload */
     size_t payload_len = 256 * 1024;
-    uint8_t* tx_data = (uint8_t*)malloc(payload_len);
-    uint8_t* rx_data = (uint8_t*)malloc(payload_len + 4096);
+    uint8_t *tx_data = (uint8_t *)malloc(payload_len);
+    uint8_t *rx_data = (uint8_t *)malloc(payload_len + 4096);
     assert(tx_data && rx_data);
 
     for (size_t i = 0; i < payload_len; ++i) {
@@ -83,8 +83,8 @@ static void test_rudp_clean_transfer(void) {
     uint32_t rx_fourcc = 0;
     int64_t rx_tc = 0;
 
-    int recv_ret = avx_udp_rudp_recv_frame(r, &tx_addr, rx_data, payload_len + 4096,
-                                          &rx_size, &rx_fourcc, &rx_tc, 1000);
+    int recv_ret =
+        avx_udp_rudp_recv_frame(r, &tx_addr, rx_data, payload_len + 4096, &rx_size, &rx_fourcc, &rx_tc, 1000);
     assert(recv_ret == 0);
     assert(rx_size == payload_len);
     assert(rx_fourcc == fourcc);
@@ -111,8 +111,8 @@ static void test_rudp_simulated_loss_and_nack_recovery(void) {
     avx_socket_t tx_sock = avx_udp_create_socket(tx_port, true);
     assert(rx_sock != AVX_INVALID_SOCKET && tx_sock != AVX_INVALID_SOCKET);
 
-    avx_udp_rudp_sender_t* s = avx_udp_rudp_sender_create(tx_sock, 8);
-    avx_udp_rudp_receiver_t* r = avx_udp_rudp_receiver_create(rx_sock);
+    avx_udp_rudp_sender_t *s = avx_udp_rudp_sender_create(tx_sock, 8);
+    avx_udp_rudp_receiver_t *r = avx_udp_rudp_receiver_create(rx_sock);
     assert(s && r);
 
     struct sockaddr_in rx_addr;
@@ -137,8 +137,8 @@ static void test_rudp_simulated_loss_and_nack_recovery(void) {
 
     /* Generate 200 KB payload (~147 fragments) */
     size_t payload_len = 200 * 1024;
-    uint8_t* tx_data = (uint8_t*)malloc(payload_len);
-    uint8_t* rx_data = (uint8_t*)malloc(payload_len + 4096);
+    uint8_t *tx_data = (uint8_t *)malloc(payload_len);
+    uint8_t *rx_data = (uint8_t *)malloc(payload_len + 4096);
     assert(tx_data && rx_data);
 
     for (size_t i = 0; i < payload_len; ++i) {
@@ -171,7 +171,8 @@ static void test_rudp_simulated_loss_and_nack_recovery(void) {
         recv(rx_sock, drain_buf, sizeof(drain_buf), 0);
     }
 #else
-    while (recv(rx_sock, drain_buf, sizeof(drain_buf), MSG_DONTWAIT) > 0) {}
+    while (recv(rx_sock, drain_buf, sizeof(drain_buf), MSG_DONTWAIT) > 0) {
+    }
 #endif
 
     /* To test recovery cleanly, we create fresh receiver */
@@ -191,23 +192,21 @@ static void test_rudp_simulated_loss_and_nack_recovery(void) {
         size_t chunk_len = payload_len - offset;
         if (chunk_len > AVX_UDP_MAX_FRAG_SIZE) chunk_len = AVX_UDP_MAX_FRAG_SIZE;
 
-        avx_udp_header_t hdr = {
-            .magic = OAVX_UDP_MAGIC,
-            .frame_seq = seq,
-            .frag_idx = f,
-            .frag_count = frag_count,
-            .fourcc = fourcc,
-            .timecode = tc,
-            .payload_len = (uint16_t)chunk_len,
-            .reserved = 0
-        };
+        avx_udp_header_t hdr = {.magic = OAVX_UDP_MAGIC,
+                                .frame_seq = seq,
+                                .frag_idx = f,
+                                .frag_count = frag_count,
+                                .fourcc = fourcc,
+                                .timecode = tc,
+                                .payload_len = (uint16_t)chunk_len,
+                                .reserved = 0};
 
         uint8_t pkt[sizeof(hdr) + AVX_UDP_MAX_FRAG_SIZE];
         memcpy(pkt, &hdr, sizeof(hdr));
         memcpy(pkt + sizeof(hdr), tx_data + offset, chunk_len);
 
-        sendto(tx_sock, (const char*)pkt, sizeof(hdr) + chunk_len, 0,
-               (const struct sockaddr*)&rx_addr, sizeof(rx_addr));
+        sendto(tx_sock, (const char *)pkt, sizeof(hdr) + chunk_len, 0, (const struct sockaddr *)&rx_addr,
+               sizeof(rx_addr));
     }
     assert(dropped_count == 13);
     printf("  [+] Transmitted %u fragments with exactly %d dropped packets\n", frag_count, dropped_count);
@@ -219,8 +218,8 @@ static void test_rudp_simulated_loss_and_nack_recovery(void) {
     uint32_t rx_fourcc = 0;
     int64_t rx_tc = 0;
 
-    int recv_ret = avx_udp_rudp_recv_frame(r, &tx_addr, rx_data, payload_len + 4096,
-                                          &rx_size, &rx_fourcc, &rx_tc, 2000);
+    int recv_ret =
+        avx_udp_rudp_recv_frame(r, &tx_addr, rx_data, payload_len + 4096, &rx_size, &rx_fourcc, &rx_tc, 2000);
     assert(recv_ret == 0);
     assert(rx_size == payload_len);
     assert(rx_fourcc == fourcc);
@@ -238,8 +237,8 @@ static void test_rudp_simulated_loss_and_nack_recovery(void) {
     assert(r_telem.packets_recovered == 13);
     assert(s_telem.srtt_ms > 0);
     printf("  [+] RUDP Telemetry verified: SRTT=%u ms, RTTVAR=%u ms, Retransmitted=%lu, Recovered=%lu\n",
-           s_telem.srtt_ms, s_telem.rttvar_ms,
-           (unsigned long)s_telem.packets_retransmitted, (unsigned long)r_telem.packets_recovered);
+           s_telem.srtt_ms, s_telem.rttvar_ms, (unsigned long)s_telem.packets_retransmitted,
+           (unsigned long)r_telem.packets_recovered);
 
     /* Cleanup worker and sessions */
     worker.running = false;
@@ -263,8 +262,8 @@ static void test_rudp_periodic_feedback_and_rtt(void) {
     avx_socket_t tx_sock = avx_udp_create_socket(tx_port, true);
     assert(rx_sock != AVX_INVALID_SOCKET && tx_sock != AVX_INVALID_SOCKET);
 
-    avx_udp_rudp_sender_t* s = avx_udp_rudp_sender_create(tx_sock, 16);
-    avx_udp_rudp_receiver_t* r = avx_udp_rudp_receiver_create(rx_sock);
+    avx_udp_rudp_sender_t *s = avx_udp_rudp_sender_create(tx_sock, 16);
+    avx_udp_rudp_receiver_t *r = avx_udp_rudp_receiver_create(rx_sock);
     assert(s && r);
 
     struct sockaddr_in rx_addr;
@@ -288,8 +287,8 @@ static void test_rudp_periodic_feedback_and_rtt(void) {
 
     /* Stream 5 sequential frames with 30ms spacing */
     size_t payload_len = 32 * 1024;
-    uint8_t* tx_buf = (uint8_t*)malloc(payload_len);
-    uint8_t* rx_buf = (uint8_t*)malloc(payload_len + 4096);
+    uint8_t *tx_buf = (uint8_t *)malloc(payload_len);
+    uint8_t *rx_buf = (uint8_t *)malloc(payload_len + 4096);
     assert(tx_buf && rx_buf);
     memset(tx_buf, 0x5A, payload_len);
 
@@ -322,8 +321,8 @@ static void test_rudp_periodic_feedback_and_rtt(void) {
     assert(tx_telem.srtt_ms > 0 && tx_telem.srtt_ms < 500);
 
     printf("  [+] Clean WAN stream telemetry: Sent=%lu, Recv=%lu, Loss=0, SRTT=%u ms, RTTVAR=%u ms\n",
-           (unsigned long)tx_telem.packets_sent, (unsigned long)rx_telem.packets_recv,
-           tx_telem.srtt_ms, tx_telem.rttvar_ms);
+           (unsigned long)tx_telem.packets_sent, (unsigned long)rx_telem.packets_recv, tx_telem.srtt_ms,
+           tx_telem.rttvar_ms);
 
     worker.running = false;
     pthread_join(thread_id, NULL);

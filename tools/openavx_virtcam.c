@@ -60,8 +60,7 @@ static void on_virtcam_web_frame_ingress(const uint8_t *frame_data, size_t frame
                                          uint32_t height, bool is_keyframe, void *user_ctx) {
     (void)is_keyframe;
     virtcam_web_ctx_t *ctx = (virtcam_web_ctx_t *)user_ctx;
-    if (!ctx || !frame_data || frame_size == 0)
-        return;
+    if (!ctx || !frame_data || frame_size == 0) return;
 
     avx_mutex_lock(&ctx->lock);
     if (!ctx->v4l2_sink && !ctx->pw_sink && !ctx->ipc_sink && !ctx->web_srv && !ctx->tx_stream) {

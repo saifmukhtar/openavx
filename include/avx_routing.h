@@ -14,7 +14,7 @@
 
 #ifndef AVX_ROUTER_INSTANCE_T
 #define AVX_ROUTER_INSTANCE_T
-typedef void* avx_router_instance_t;
+typedef void *avx_router_instance_t;
 #endif
 
 #ifdef __cplusplus

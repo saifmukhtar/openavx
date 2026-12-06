@@ -44,20 +44,20 @@ static void benchmark_color_conversions(int width, int height, const char *label
     printf("  Benchmark: Color Conversions @ %s (%dx%d, %.2f MP)\n", label, width, height, (double)num_pixels / 1e6);
     printf("----------------------------------------------------------------------\n");
 
-    uint8_t *src_uyvy = (uint8_t*)malloc(uyvy_bytes);
-    uint8_t *dst_rgba_s = (uint8_t*)malloc(rgba_bytes);
-    uint8_t *dst_rgba_v = (uint8_t*)malloc(rgba_bytes);
+    uint8_t *src_uyvy = (uint8_t *)malloc(uyvy_bytes);
+    uint8_t *dst_rgba_s = (uint8_t *)malloc(rgba_bytes);
+    uint8_t *dst_rgba_v = (uint8_t *)malloc(rgba_bytes);
 
-    uint8_t *src_rgba = (uint8_t*)malloc(rgba_bytes);
-    uint8_t *src_bg   = (uint8_t*)malloc(rgba_bytes);
-    uint8_t *dst_uyvy_s = (uint8_t*)malloc(uyvy_bytes);
-    uint8_t *dst_uyvy_v = (uint8_t*)malloc(uyvy_bytes);
+    uint8_t *src_rgba = (uint8_t *)malloc(rgba_bytes);
+    uint8_t *src_bg = (uint8_t *)malloc(rgba_bytes);
+    uint8_t *dst_uyvy_s = (uint8_t *)malloc(uyvy_bytes);
+    uint8_t *dst_uyvy_v = (uint8_t *)malloc(uyvy_bytes);
 
     assert(src_uyvy && dst_rgba_s && dst_rgba_v && src_rgba && src_bg && dst_uyvy_s && dst_uyvy_v);
 
     fill_random_bytes(src_uyvy, uyvy_bytes, 42);
     fill_random_bytes(src_rgba, rgba_bytes, 84);
-    fill_random_bytes(src_bg,   rgba_bytes, 126);
+    fill_random_bytes(src_bg, rgba_bytes, 126);
 
     const int iterations = 100;
 
@@ -86,8 +86,10 @@ static void benchmark_color_conversions(int width, int height, const char *label
         double speedup = t_scalar / t_simd;
 
         printf("  [UYVY -> RGBA] (Bitwise Match: 100%%)\n");
-        printf("    Scalar: %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame]\n", fps_s, gb_s, (t_scalar / iterations) * 1000.0);
-        printf("    SIMD:   %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame] -> \033[1;32m%.2fx FASTER\033[0m\n", fps_v, gb_v, (t_simd / iterations) * 1000.0, speedup);
+        printf("    Scalar: %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame]\n", fps_s, gb_s,
+               (t_scalar / iterations) * 1000.0);
+        printf("    SIMD:   %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame] -> \033[1;32m%.2fx FASTER\033[0m\n", fps_v, gb_v,
+               (t_simd / iterations) * 1000.0, speedup);
     }
 
     /* 2. UYVY -> BGRA */
@@ -115,8 +117,10 @@ static void benchmark_color_conversions(int width, int height, const char *label
         double speedup = t_scalar / t_simd;
 
         printf("  [UYVY -> BGRA] (Bitwise Match: 100%%)\n");
-        printf("    Scalar: %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame]\n", fps_s, gb_s, (t_scalar / iterations) * 1000.0);
-        printf("    SIMD:   %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame] -> \033[1;32m%.2fx FASTER\033[0m\n", fps_v, gb_v, (t_simd / iterations) * 1000.0, speedup);
+        printf("    Scalar: %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame]\n", fps_s, gb_s,
+               (t_scalar / iterations) * 1000.0);
+        printf("    SIMD:   %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame] -> \033[1;32m%.2fx FASTER\033[0m\n", fps_v, gb_v,
+               (t_simd / iterations) * 1000.0, speedup);
     }
 
     /* 3. RGBA -> UYVY */
@@ -144,8 +148,10 @@ static void benchmark_color_conversions(int width, int height, const char *label
         double speedup = t_scalar / t_simd;
 
         printf("  [RGBA -> UYVY] (Bitwise Match: 100%%)\n");
-        printf("    Scalar: %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame]\n", fps_s, gb_s, (t_scalar / iterations) * 1000.0);
-        printf("    SIMD:   %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame] -> \033[1;32m%.2fx FASTER\033[0m\n", fps_v, gb_v, (t_simd / iterations) * 1000.0, speedup);
+        printf("    Scalar: %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame]\n", fps_s, gb_s,
+               (t_scalar / iterations) * 1000.0);
+        printf("    SIMD:   %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame] -> \033[1;32m%.2fx FASTER\033[0m\n", fps_v, gb_v,
+               (t_simd / iterations) * 1000.0, speedup);
     }
 
     /* 4. BGRA -> UYVY */
@@ -173,8 +179,10 @@ static void benchmark_color_conversions(int width, int height, const char *label
         double speedup = t_scalar / t_simd;
 
         printf("  [BGRA -> UYVY] (Bitwise Match: 100%%)\n");
-        printf("    Scalar: %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame]\n", fps_s, gb_s, (t_scalar / iterations) * 1000.0);
-        printf("    SIMD:   %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame] -> \033[1;32m%.2fx FASTER\033[0m\n", fps_v, gb_v, (t_simd / iterations) * 1000.0, speedup);
+        printf("    Scalar: %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame]\n", fps_s, gb_s,
+               (t_scalar / iterations) * 1000.0);
+        printf("    SIMD:   %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame] -> \033[1;32m%.2fx FASTER\033[0m\n", fps_v, gb_v,
+               (t_simd / iterations) * 1000.0, speedup);
     }
 
     /* 5. RGBA <-> BGRA Channel Swap */
@@ -202,8 +210,10 @@ static void benchmark_color_conversions(int width, int height, const char *label
         double speedup = t_scalar / t_simd;
 
         printf("  [RGBA <-> BGRA Swap] (Bitwise Match: 100%%)\n");
-        printf("    Scalar: %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame]\n", fps_s, gb_s, (t_scalar / iterations) * 1000.0);
-        printf("    SIMD:   %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame] -> \033[1;32m%.2fx FASTER\033[0m\n", fps_v, gb_v, (t_simd / iterations) * 1000.0, speedup);
+        printf("    Scalar: %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame]\n", fps_s, gb_s,
+               (t_scalar / iterations) * 1000.0);
+        printf("    SIMD:   %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame] -> \033[1;32m%.2fx FASTER\033[0m\n", fps_v, gb_v,
+               (t_simd / iterations) * 1000.0, speedup);
     }
 
     /* 6. Alpha Blend RGBA */
@@ -231,8 +241,10 @@ static void benchmark_color_conversions(int width, int height, const char *label
         double speedup = t_scalar / t_simd;
 
         printf("  [RGBA Alpha Blend] (Bitwise Match: 100%%)\n");
-        printf("    Scalar: %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame]\n", fps_s, gb_s, (t_scalar / iterations) * 1000.0);
-        printf("    SIMD:   %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame] -> \033[1;32m%.2fx FASTER\033[0m\n", fps_v, gb_v, (t_simd / iterations) * 1000.0, speedup);
+        printf("    Scalar: %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame]\n", fps_s, gb_s,
+               (t_scalar / iterations) * 1000.0);
+        printf("    SIMD:   %8.1f FPS  (%6.2f GB/s)  [%6.2f ms/frame] -> \033[1;32m%.2fx FASTER\033[0m\n", fps_v, gb_v,
+               (t_simd / iterations) * 1000.0, speedup);
     }
 
     free(src_uyvy);
@@ -250,16 +262,16 @@ static void benchmark_speedhq_dct(void) {
     printf("----------------------------------------------------------------------\n");
 
     const int num_blocks = 65280;
-    int16_t *blocks_in = (int16_t*)malloc(num_blocks * 64 * sizeof(int16_t));
-    int16_t *blocks_out_s = (int16_t*)malloc(num_blocks * 64 * sizeof(int16_t));
-    int16_t *blocks_out_v = (int16_t*)malloc(num_blocks * 64 * sizeof(int16_t));
+    int16_t *blocks_in = (int16_t *)malloc(num_blocks * 64 * sizeof(int16_t));
+    int16_t *blocks_out_s = (int16_t *)malloc(num_blocks * 64 * sizeof(int16_t));
+    int16_t *blocks_out_v = (int16_t *)malloc(num_blocks * 64 * sizeof(int16_t));
 
-    uint8_t *idct_out_s = (uint8_t*)malloc(num_blocks * 64);
-    uint8_t *idct_out_v = (uint8_t*)malloc(num_blocks * 64);
+    uint8_t *idct_out_s = (uint8_t *)malloc(num_blocks * 64);
+    uint8_t *idct_out_v = (uint8_t *)malloc(num_blocks * 64);
 
     assert(blocks_in && blocks_out_s && blocks_out_v && idct_out_s && idct_out_v);
 
-    fill_random_bytes((uint8_t*)blocks_in, num_blocks * 64 * sizeof(int16_t), 999);
+    fill_random_bytes((uint8_t *)blocks_in, num_blocks * 64 * sizeof(int16_t), 999);
 
     /* 1. Forward DCT 8x8 */
     {
@@ -293,8 +305,11 @@ static void benchmark_speedhq_dct(void) {
         double speedup = t_scalar / t_simd;
 
         printf("  [SpeedHQ-2 8x8 Forward DCT] (Bitwise Match: 100%%)\n");
-        printf("    Scalar: %6.2f Mblocks/sec  [%5.1f ns/block]  [%5.2f ms/1080p frame]\n", mblocks_s, ns_per_block_s, (t_scalar / iters) * 1000.0);
-        printf("    SIMD:   %6.2f Mblocks/sec  [%5.1f ns/block]  [%5.2f ms/1080p frame] -> \033[1;32m%.2fx FASTER\033[0m\n", mblocks_v, ns_per_block_v, (t_simd / iters) * 1000.0, speedup);
+        printf("    Scalar: %6.2f Mblocks/sec  [%5.1f ns/block]  [%5.2f ms/1080p frame]\n", mblocks_s, ns_per_block_s,
+               (t_scalar / iters) * 1000.0);
+        printf("    SIMD:   %6.2f Mblocks/sec  [%5.1f ns/block]  [%5.2f ms/1080p frame] -> \033[1;32m%.2fx "
+               "FASTER\033[0m\n",
+               mblocks_v, ns_per_block_v, (t_simd / iters) * 1000.0, speedup);
     }
 
     /* 2. Inverse DCT 8x8 Put */
@@ -329,8 +344,11 @@ static void benchmark_speedhq_dct(void) {
         double speedup = t_scalar / t_simd;
 
         printf("  [SpeedHQ-2 8x8 Inverse DCT] (Bitwise Match: 100%%)\n");
-        printf("    Scalar: %6.2f Mblocks/sec  [%5.1f ns/block]  [%5.2f ms/1080p frame]\n", mblocks_s, ns_per_block_s, (t_scalar / iters) * 1000.0);
-        printf("    SIMD:   %6.2f Mblocks/sec  [%5.1f ns/block]  [%5.2f ms/1080p frame] -> \033[1;32m%.2fx FASTER\033[0m\n", mblocks_v, ns_per_block_v, (t_simd / iters) * 1000.0, speedup);
+        printf("    Scalar: %6.2f Mblocks/sec  [%5.1f ns/block]  [%5.2f ms/1080p frame]\n", mblocks_s, ns_per_block_s,
+               (t_scalar / iters) * 1000.0);
+        printf("    SIMD:   %6.2f Mblocks/sec  [%5.1f ns/block]  [%5.2f ms/1080p frame] -> \033[1;32m%.2fx "
+               "FASTER\033[0m\n",
+               mblocks_v, ns_per_block_v, (t_simd / iters) * 1000.0, speedup);
     }
 
     free(blocks_in);
@@ -350,8 +368,8 @@ static void benchmark_audio_dsp(void) {
     const int out_rate = 44100;
     const int in_samples = 48000;
     const int max_out = 48000;
-    float *audio_in = (float*)malloc(in_samples * sizeof(float));
-    float *audio_out = (float*)malloc(max_out * sizeof(float));
+    float *audio_in = (float *)malloc(in_samples * sizeof(float));
+    float *audio_out = (float *)malloc(max_out * sizeof(float));
     assert(audio_in && audio_out);
 
     for (int i = 0; i < in_samples; ++i) {
@@ -361,18 +379,17 @@ static void benchmark_audio_dsp(void) {
     struct {
         const char *name;
         avx_audio_resample_mode_e mode;
-    } resample_modes[] = {
-        {"Linear Interpolation", AVX_AUDIO_RESAMPLE_LINEAR},
-        {"Cubic Catmull-Rom   ", AVX_AUDIO_RESAMPLE_CUBIC},
-        {"Blackman Sinc Filter", AVX_AUDIO_RESAMPLE_SINC}
-    };
+    } resample_modes[] = {{"Linear Interpolation", AVX_AUDIO_RESAMPLE_LINEAR},
+                          {"Cubic Catmull-Rom   ", AVX_AUDIO_RESAMPLE_CUBIC},
+                          {"Blackman Sinc Filter", AVX_AUDIO_RESAMPLE_SINC}};
 
     const int resample_iters = 50;
-    for (size_t m = 0; m < sizeof(resample_modes)/sizeof(resample_modes[0]); ++m) {
+    for (size_t m = 0; m < sizeof(resample_modes) / sizeof(resample_modes[0]); ++m) {
         double t0 = get_time_sec();
         int written = 0;
         for (int it = 0; it < resample_iters; ++it) {
-            written = avx_audio_resample_simple(audio_in, in_samples, in_rate, audio_out, max_out, out_rate, resample_modes[m].mode);
+            written = avx_audio_resample_simple(audio_in, in_samples, in_rate, audio_out, max_out, out_rate,
+                                                resample_modes[m].mode);
         }
         double elapsed = get_time_sec() - t0;
         assert(written > 0);
@@ -394,16 +411,16 @@ static void benchmark_audio_dsp(void) {
     const int frames = 48000;
     float *ch[8];
     for (int c = 0; c < 8; ++c) {
-        ch[c] = (float*)malloc(frames * sizeof(float));
+        ch[c] = (float *)malloc(frames * sizeof(float));
         assert(ch[c]);
         for (int i = 0; i < frames; ++i) {
             ch[c][i] = (float)(((i + c * 13) % 200) - 100) / 100.0f;
         }
     }
 
-    float *out_l = (float*)malloc(frames * sizeof(float));
-    float *out_r = (float*)malloc(frames * sizeof(float));
-    float *out_m = (float*)malloc(frames * sizeof(float));
+    float *out_l = (float *)malloc(frames * sizeof(float));
+    float *out_r = (float *)malloc(frames * sizeof(float));
+    float *out_m = (float *)malloc(frames * sizeof(float));
     assert(out_l && out_r && out_m);
 
     const int dmix_iters = 200;
@@ -412,7 +429,7 @@ static void benchmark_audio_dsp(void) {
     {
         double t0 = get_time_sec();
         for (int it = 0; it < dmix_iters; ++it) {
-            avx_audio_downmix_7_1_to_stereo((const float* const*)ch, out_l, out_r, frames, AVX_AUDIO_NORMALIZE_NONE);
+            avx_audio_downmix_7_1_to_stereo((const float *const *)ch, out_l, out_r, frames, AVX_AUDIO_NORMALIZE_NONE);
         }
         double elapsed = get_time_sec() - t0;
         double total_in_samples = (double)frames * 8.0 * dmix_iters;
@@ -422,7 +439,8 @@ static void benchmark_audio_dsp(void) {
         double gb_sec = (total_in_samples * sizeof(float)) / (elapsed * 1024.0 * 1024.0 * 1024.0);
 
         printf("  [Downmix 7.1 -> Stereo (8 ch -> 2 ch)]\n");
-        printf("    Throughput: %6.2f MSamples/s  (%5.2f GB/s)  [%5.3f ms / 1s audio] -> \033[1;32m%6.1fx REAL-TIME\033[0m\n",
+        printf("    Throughput: %6.2f MSamples/s  (%5.2f GB/s)  [%5.3f ms / 1s audio] -> \033[1;32m%6.1fx "
+               "REAL-TIME\033[0m\n",
                msamples_sec, gb_sec, ms_per_sec, realtime_x);
     }
 
@@ -430,7 +448,7 @@ static void benchmark_audio_dsp(void) {
     {
         double t0 = get_time_sec();
         for (int it = 0; it < dmix_iters; ++it) {
-            avx_audio_downmix_5_1_to_stereo((const float* const*)ch, out_l, out_r, frames, AVX_AUDIO_NORMALIZE_NONE);
+            avx_audio_downmix_5_1_to_stereo((const float *const *)ch, out_l, out_r, frames, AVX_AUDIO_NORMALIZE_NONE);
         }
         double elapsed = get_time_sec() - t0;
         double total_in_samples = (double)frames * 6.0 * dmix_iters;
@@ -440,7 +458,8 @@ static void benchmark_audio_dsp(void) {
         double gb_sec = (total_in_samples * sizeof(float)) / (elapsed * 1024.0 * 1024.0 * 1024.0);
 
         printf("  [Downmix 5.1 -> Stereo (6 ch -> 2 ch)]\n");
-        printf("    Throughput: %6.2f MSamples/s  (%5.2f GB/s)  [%5.3f ms / 1s audio] -> \033[1;32m%6.1fx REAL-TIME\033[0m\n",
+        printf("    Throughput: %6.2f MSamples/s  (%5.2f GB/s)  [%5.3f ms / 1s audio] -> \033[1;32m%6.1fx "
+               "REAL-TIME\033[0m\n",
                msamples_sec, gb_sec, ms_per_sec, realtime_x);
     }
 
@@ -448,7 +467,7 @@ static void benchmark_audio_dsp(void) {
     {
         double t0 = get_time_sec();
         for (int it = 0; it < dmix_iters; ++it) {
-            avx_audio_downmix_5_1_to_ltrt((const float* const*)ch, out_l, out_r, frames, AVX_AUDIO_NORMALIZE_NONE);
+            avx_audio_downmix_5_1_to_ltrt((const float *const *)ch, out_l, out_r, frames, AVX_AUDIO_NORMALIZE_NONE);
         }
         double elapsed = get_time_sec() - t0;
         double total_in_samples = (double)frames * 6.0 * dmix_iters;
@@ -458,7 +477,8 @@ static void benchmark_audio_dsp(void) {
         double gb_sec = (total_in_samples * sizeof(float)) / (elapsed * 1024.0 * 1024.0 * 1024.0);
 
         printf("  [Downmix 5.1 -> Lt/Rt Matrix (6 ch -> 2 ch ProLogic)]\n");
-        printf("    Throughput: %6.2f MSamples/s  (%5.2f GB/s)  [%5.3f ms / 1s audio] -> \033[1;32m%6.1fx REAL-TIME\033[0m\n",
+        printf("    Throughput: %6.2f MSamples/s  (%5.2f GB/s)  [%5.3f ms / 1s audio] -> \033[1;32m%6.1fx "
+               "REAL-TIME\033[0m\n",
                msamples_sec, gb_sec, ms_per_sec, realtime_x);
     }
 
@@ -466,7 +486,7 @@ static void benchmark_audio_dsp(void) {
     {
         double t0 = get_time_sec();
         for (int it = 0; it < dmix_iters; ++it) {
-            avx_audio_downmix_quad_to_stereo((const float* const*)ch, out_l, out_r, frames, AVX_AUDIO_NORMALIZE_NONE);
+            avx_audio_downmix_quad_to_stereo((const float *const *)ch, out_l, out_r, frames, AVX_AUDIO_NORMALIZE_NONE);
         }
         double elapsed = get_time_sec() - t0;
         double total_in_samples = (double)frames * 4.0 * dmix_iters;
@@ -476,7 +496,8 @@ static void benchmark_audio_dsp(void) {
         double gb_sec = (total_in_samples * sizeof(float)) / (elapsed * 1024.0 * 1024.0 * 1024.0);
 
         printf("  [Downmix Quad -> Stereo (4 ch -> 2 ch)]\n");
-        printf("    Throughput: %6.2f MSamples/s  (%5.2f GB/s)  [%5.3f ms / 1s audio] -> \033[1;32m%6.1fx REAL-TIME\033[0m\n",
+        printf("    Throughput: %6.2f MSamples/s  (%5.2f GB/s)  [%5.3f ms / 1s audio] -> \033[1;32m%6.1fx "
+               "REAL-TIME\033[0m\n",
                msamples_sec, gb_sec, ms_per_sec, realtime_x);
     }
 
@@ -494,11 +515,13 @@ static void benchmark_audio_dsp(void) {
         double gb_sec = (total_in_samples * sizeof(float)) / (elapsed * 1024.0 * 1024.0 * 1024.0);
 
         printf("  [Downmix Stereo -> Mono (2 ch -> 1 ch)]\n");
-        printf("    Throughput: %6.2f MSamples/s  (%5.2f GB/s)  [%5.3f ms / 1s audio] -> \033[1;32m%6.1fx REAL-TIME\033[0m\n",
+        printf("    Throughput: %6.2f MSamples/s  (%5.2f GB/s)  [%5.3f ms / 1s audio] -> \033[1;32m%6.1fx "
+               "REAL-TIME\033[0m\n",
                msamples_sec, gb_sec, ms_per_sec, realtime_x);
     }
 
-    for (int c = 0; c < 8; ++c) free(ch[c]);
+    for (int c = 0; c < 8; ++c)
+        free(ch[c]);
     free(out_l);
     free(out_r);
     free(out_m);
@@ -511,8 +534,8 @@ static void benchmark_fec_smpte2022(void) {
 
     const uint16_t D = 10;
     const uint16_t L = 5;
-    const uint16_t block_frags = D * L; /* 50 packets */
-    const size_t frag_size = 1316;      /* standard MPEG-TS/RTP packet size */
+    const uint16_t block_frags = D * L;                       /* 50 packets */
+    const size_t frag_size = 1316;                            /* standard MPEG-TS/RTP packet size */
     const size_t total_media_bytes = block_frags * frag_size; /* 65.8 KB */
 
     uint8_t media_data[50][1400];
@@ -555,8 +578,8 @@ static void benchmark_fec_smpte2022(void) {
         double us_per_block = (elapsed / iters) * 1e6;
 
         printf("  [1D Column Parity Generation (10 Parity / 50 Media)]\n");
-        printf("    Throughput: %6.2f GB/s  [%5.2f us / 50-packet block]  [%5.2f ns / fragment]\n",
-               gb_sec, us_per_block, (us_per_block * 1000.0) / block_frags);
+        printf("    Throughput: %6.2f GB/s  [%5.2f us / 50-packet block]  [%5.2f ns / fragment]\n", gb_sec,
+               us_per_block, (us_per_block * 1000.0) / block_frags);
     }
 
     /* 2. 2D Column + Row Parity Generation */
@@ -571,8 +594,8 @@ static void benchmark_fec_smpte2022(void) {
         double us_per_block = (elapsed / iters) * 1e6;
 
         printf("  [2D Column + Row Parity Generation (15 Parity / 50 Media)]\n");
-        printf("    Throughput: %6.2f GB/s  [%5.2f us / 50-packet block]  [%5.2f ns / fragment]\n",
-               gb_sec, us_per_block, (us_per_block * 1000.0) / block_frags);
+        printf("    Throughput: %6.2f GB/s  [%5.2f us / 50-packet block]  [%5.2f ns / fragment]\n", gb_sec,
+               us_per_block, (us_per_block * 1000.0) / block_frags);
     }
 
     /* 3. 2D Iterative Reconstruction under Packet Loss */
@@ -595,24 +618,26 @@ static void benchmark_fec_smpte2022(void) {
                 rx_slices[k].len = frag_size;
                 is_present[k] = true;
             }
-            for (size_t l = 0; l < sizeof(lost_indices)/sizeof(lost_indices[0]); ++l) {
+            for (size_t l = 0; l < sizeof(lost_indices) / sizeof(lost_indices[0]); ++l) {
                 memset(rx_buf[lost_indices[l]], 0, frag_size);
                 rx_slices[lost_indices[l]].len = 0;
                 is_present[lost_indices[l]] = false;
             }
 
-            int rec = avx_fec_reconstruct_block(rx_slices, is_present, block_frags, D, L,
-                                                col_slices, col_present, row_slices, row_present);
+            int rec = avx_fec_reconstruct_block(rx_slices, is_present, block_frags, D, L, col_slices, col_present,
+                                                row_slices, row_present);
             total_recovered += rec;
         }
         double elapsed = get_time_sec() - t0;
         double us_per_repair = (elapsed / iters) * 1e6;
-        assert(total_recovered == (int)(sizeof(lost_indices)/sizeof(lost_indices[0]) * iters));
+        assert(total_recovered == (int)(sizeof(lost_indices) / sizeof(lost_indices[0]) * iters));
 
         printf("  [2D FEC Reconstruction (10%% Burst Packet Loss - 5 Lost Packets)]\n");
-        printf("    Recovery Rate: 100%% (%d/%d packets restored)\n", (int)(sizeof(lost_indices)/sizeof(lost_indices[0])), (int)(sizeof(lost_indices)/sizeof(lost_indices[0])));
-        printf("    Repair Time:   %6.2f us / block  [%5.2f us / recovered packet]\n",
-               us_per_repair, us_per_repair / (sizeof(lost_indices)/sizeof(lost_indices[0])));
+        printf("    Recovery Rate: 100%% (%d/%d packets restored)\n",
+               (int)(sizeof(lost_indices) / sizeof(lost_indices[0])),
+               (int)(sizeof(lost_indices) / sizeof(lost_indices[0])));
+        printf("    Repair Time:   %6.2f us / block  [%5.2f us / recovered packet]\n", us_per_repair,
+               us_per_repair / (sizeof(lost_indices) / sizeof(lost_indices[0])));
     }
 }
 
