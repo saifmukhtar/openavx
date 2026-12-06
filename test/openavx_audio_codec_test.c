@@ -53,6 +53,17 @@
         }                                                                                                              \
     } while (0)
 
+static void wait_for_stream_ready(oavx_stream_t *tx, oavx_stream_t *rx) {
+    for (int i = 0; i < 200; ++i) {
+        if (oavx_stream_get_connection_count(tx, 10) >= 1 && oavx_stream_get_connection_count(rx, 0) >= 1) {
+            avx_sleep_ms(50);
+            return;
+        }
+        avx_sleep_ms(10);
+    }
+    avx_sleep_ms(50);
+}
+
 /* Helper: Generate planar sine wave */
 static void generate_sine_wave(float *plane, int samples, int sample_rate, float freq, float amplitude) {
     for (int i = 0; i < samples; ++i) {
@@ -319,8 +330,8 @@ static void test_stream_compressed_loopback(void) {
     oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
     ASSERT_TRUE(rx != NULL);
 
-    /* Allow TCP connection handshake to complete */
-    usleep(150000);
+    /* Wait for both sides of the connection handshake to complete */
+    wait_for_stream_ready(tx, rx);
 
     /* Transmit 5.1 Surround audio frames (6 channels, 48 kHz, 960 frames = 20 ms) */
     const int channels = 6;
@@ -461,7 +472,7 @@ static void test_multichannel_transport_16ch_32ch(void) {
         oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
         ASSERT_TRUE(rx != NULL);
 
-        usleep(150000);
+        wait_for_stream_ready(tx, rx);
 
         const int channels = 16;
         const int frames = 960;
@@ -543,7 +554,7 @@ static void test_multichannel_transport_16ch_32ch(void) {
         oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
         ASSERT_TRUE(rx != NULL);
 
-        usleep(150000);
+        wait_for_stream_ready(tx, rx);
 
         const int channels = 32;
         const int frames = 960;
@@ -626,7 +637,7 @@ static void test_multichannel_transport_16ch_32ch(void) {
         oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
         ASSERT_TRUE(rx != NULL);
 
-        usleep(150000);
+        wait_for_stream_ready(tx, rx);
 
         const int channels = 16;
         const int frames = 480;
@@ -656,7 +667,10 @@ static void test_multichannel_transport_16ch_32ch(void) {
 
         oavx_audio_frame_t a_recv;
         memset(&a_recv, 0, sizeof(a_recv));
-        oavx_frame_type_t ft = oavx_stream_receive(rx, NULL, &a_recv, NULL, 500);
+        oavx_frame_type_t ft = OAVX_FRAME_TYPE_NONE;
+        for (int attempt = 0; attempt < 40 && ft == OAVX_FRAME_TYPE_NONE; ++attempt) {
+            ft = oavx_stream_receive(rx, NULL, &a_recv, NULL, 50);
+        }
         ASSERT_EQ(ft, OAVX_FRAME_TYPE_AUDIO);
 
         ASSERT_EQ(a_recv.sample_rate, (uint32_t)sample_rate);
@@ -708,7 +722,7 @@ static void test_multichannel_transport_16ch_32ch(void) {
         oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
         ASSERT_TRUE(rx != NULL);
 
-        usleep(150000);
+        wait_for_stream_ready(tx, rx);
 
         const int channels = 32;
         const int frames = 480;
@@ -738,7 +752,10 @@ static void test_multichannel_transport_16ch_32ch(void) {
 
         oavx_audio_frame_t a_recv;
         memset(&a_recv, 0, sizeof(a_recv));
-        oavx_frame_type_t ft = oavx_stream_receive(rx, NULL, &a_recv, NULL, 500);
+        oavx_frame_type_t ft = OAVX_FRAME_TYPE_NONE;
+        for (int attempt = 0; attempt < 40 && ft == OAVX_FRAME_TYPE_NONE; ++attempt) {
+            ft = oavx_stream_receive(rx, NULL, &a_recv, NULL, 50);
+        }
         ASSERT_EQ(ft, OAVX_FRAME_TYPE_AUDIO);
 
         ASSERT_EQ(a_recv.sample_rate, (uint32_t)sample_rate);
