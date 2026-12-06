@@ -312,19 +312,19 @@ void avx_util_V210_to_P216(const oavx_video_frame_t *src_v210, oavx_video_frame_
             uint32_t w3 = src_line[w_idx + 3];
 
             /* Unpack 10-bit values */
-            uint32_t u0 = (w0) & 0x3FF;
+            uint32_t u0 = (w0)&0x3FF;
             uint32_t y0 = (w0 >> 10) & 0x3FF;
             uint32_t v0 = (w0 >> 20) & 0x3FF;
 
-            uint32_t y1 = (w1) & 0x3FF;
+            uint32_t y1 = (w1)&0x3FF;
             uint32_t u1 = (w1 >> 10) & 0x3FF;
             uint32_t y2 = (w1 >> 20) & 0x3FF;
 
-            uint32_t v1 = (w2) & 0x3FF;
+            uint32_t v1 = (w2)&0x3FF;
             uint32_t y3 = (w2 >> 10) & 0x3FF;
             uint32_t u2 = (w2 >> 20) & 0x3FF;
 
-            uint32_t y4 = (w3) & 0x3FF;
+            uint32_t y4 = (w3)&0x3FF;
             uint32_t v2 = (w3 >> 10) & 0x3FF;
             uint32_t y5 = (w3 >> 20) & 0x3FF;
 
@@ -352,11 +352,11 @@ void avx_util_V210_to_P216(const oavx_video_frame_t *src_v210, oavx_video_frame_
             uint32_t w2 = src_line[w_idx + 2];
             uint32_t w3 = src_line[w_idx + 3];
 
-            uint16_t ys[6] = {(uint16_t)(((w0 >> 10) & 0x3FF) << 6), (uint16_t)(((w1) & 0x3FF) << 6),
+            uint16_t ys[6] = {(uint16_t)(((w0 >> 10) & 0x3FF) << 6), (uint16_t)(((w1)&0x3FF) << 6),
                               (uint16_t)(((w1 >> 20) & 0x3FF) << 6), (uint16_t)(((w2 >> 10) & 0x3FF) << 6),
-                              (uint16_t)(((w3) & 0x3FF) << 6),       (uint16_t)(((w3 >> 20) & 0x3FF) << 6)};
-            uint16_t uvs[6] = {(uint16_t)(((w0) & 0x3FF) << 6),       (uint16_t)(((w0 >> 20) & 0x3FF) << 6),
-                               (uint16_t)(((w1 >> 10) & 0x3FF) << 6), (uint16_t)(((w2) & 0x3FF) << 6),
+                              (uint16_t)(((w3)&0x3FF) << 6),         (uint16_t)(((w3 >> 20) & 0x3FF) << 6)};
+            uint16_t uvs[6] = {(uint16_t)(((w0)&0x3FF) << 6),         (uint16_t)(((w0 >> 20) & 0x3FF) << 6),
+                               (uint16_t)(((w1 >> 10) & 0x3FF) << 6), (uint16_t)(((w2)&0x3FF) << 6),
                                (uint16_t)(((w2 >> 20) & 0x3FF) << 6), (uint16_t)(((w3 >> 10) & 0x3FF) << 6)};
             for (uint32_t i = 0; i < rem; ++i) {
                 y_line[x + i] = ys[i];

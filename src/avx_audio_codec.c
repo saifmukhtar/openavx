@@ -76,11 +76,19 @@ static void probe_opus_library(void) {
 
     const char *lib_names[] = {
 #if defined(_WIN32)
-        "opus.dll", "libopus-0.dll", "libopus.dll"
+        "opus.dll",
+        "libopus-0.dll",
+        "libopus.dll"
 #elif defined(__APPLE__)
-        "libopus.0.dylib", "libopus.dylib", "/opt/homebrew/lib/libopus.0.dylib", "/usr/local/lib/libopus.0.dylib"
+        "libopus.0.dylib",
+        "libopus.dylib",
+        "/opt/homebrew/lib/libopus.0.dylib",
+        "/usr/local/lib/libopus.0.dylib"
 #else
-        "libopus.so.0", "libopus.so", "/usr/lib64/libopus.so.0", "/usr/lib/x86_64-linux-gnu/libopus.so.0",
+        "libopus.so.0",
+        "libopus.so",
+        "/usr/lib64/libopus.so.0",
+        "/usr/lib/x86_64-linux-gnu/libopus.so.0",
         "/usr/lib/aarch64-linux-gnu/libopus.so.0"
 #endif
     };

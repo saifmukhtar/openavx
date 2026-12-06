@@ -704,7 +704,7 @@ static inline void avx_aligned_free(void *ptr) {
 #define usleep(us) avx_sleep_ms(((us) + 999) / 1000)
 #endif
 #ifndef sleep
-#define sleep(s) avx_sleep_ms((s) * 1000)
+#define sleep(s) avx_sleep_ms((s)*1000)
 #endif
 #ifndef R_OK
 #define R_OK 4
