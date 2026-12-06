@@ -161,6 +161,16 @@ static const avx_video_decoder_ops_t g_mock_hx_ops = {.name = "mock-compressed-p
                                                       .reset = mock_hx_reset,
                                                       .destroy = mock_hx_destroy};
 
+static void wait_for_stream_ready(oavx_stream_t *tx, oavx_stream_t *rx) {
+    for (int i = 0; i < 200; ++i) {
+        if (oavx_stream_get_connection_count(tx, 10) >= 1 && oavx_stream_get_connection_count(rx, 0) >= 1) {
+            avx_sleep_ms(40);
+            return;
+        }
+        avx_sleep_ms(10);
+    }
+}
+
 static oavx_frame_type_t send_and_recv_video(oavx_stream_t *tx, oavx_stream_t *rx, const uint8_t *pkt, size_t pkt_len,
                                              int64_t pts_ns, oavx_video_frame_t *out_vf) {
     oavx_video_frame_t tx_v = {.width = 128,
@@ -205,7 +215,7 @@ static void test_transport_hx_decode_and_color_convert(oavx_context_t *ctx, oavx
     oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
     TEST_CHECK(rx != NULL);
 
-    avx_sleep_ms(80);
+    wait_for_stream_ready(tx, rx);
     int base_calls = g_mock_calls;
 
     /* Packet 1: returns NEED_MORE_DATA unless caller asked for COMPRESSED_V1 */
@@ -441,7 +451,7 @@ static void test_transport_10bit_pipeline(oavx_context_t *ctx, oavx_color_format
     oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
     TEST_CHECK(rx != NULL);
 
-    avx_sleep_ms(80);
+    wait_for_stream_ready(tx, rx);
 
     oavx_video_frame_t tx_v = {.width = 128,
                                .height = 128,
@@ -689,7 +699,7 @@ static void test_transport_encoding_pipeline(oavx_context_t *ctx, oavx_transport
     oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
     TEST_CHECK(rx != NULL);
 
-    avx_sleep_ms(80);
+    wait_for_stream_ready(tx, rx);
 
     /* Generate raw UYVY video pattern */
     uint8_t uyvy[128 * 128 * 2];
