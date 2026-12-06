@@ -241,6 +241,19 @@ else()
     endif()
 endif()
 
+if(WIN32)
+    set(OPENAVX_RC_FILE_TYPE "VFT_DLL")
+    set(OPENAVX_RC_DESC "OpenAVX Core Media Transport Library")
+    set(OPENAVX_RC_INTERNAL_NAME "openavx")
+    set(OPENAVX_RC_ORIGINAL_NAME "openavx.dll")
+    configure_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/openavx_version.rc.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/openavx_dll.rc"
+        @ONLY
+    )
+    target_sources(openavx PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/openavx_dll.rc")
+endif()
+
 # ------------------------------------------------------------------------------
 # Unified CLI Broadcast Utilities Suite
 # ------------------------------------------------------------------------------
@@ -293,6 +306,18 @@ if(BUILD_TOOLS)
     set_target_properties(openavx_cli PROPERTIES
         OUTPUT_NAME "openavx"
     )
+    if(WIN32)
+        set(OPENAVX_RC_FILE_TYPE "VFT_APP")
+        set(OPENAVX_RC_DESC "OpenAVX CLI Utilities")
+        set(OPENAVX_RC_INTERNAL_NAME "openavx_cli")
+        set(OPENAVX_RC_ORIGINAL_NAME "openavx.exe")
+        configure_file(
+            "${CMAKE_CURRENT_SOURCE_DIR}/cmake/openavx_version.rc.in"
+            "${CMAKE_CURRENT_BINARY_DIR}/openavx_cli.rc"
+            @ONLY
+        )
+        target_sources(openavx_cli PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/openavx_cli.rc")
+    endif()
     target_include_directories(openavx_cli PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/include
         ${CMAKE_CURRENT_SOURCE_DIR}/tools
@@ -762,7 +787,7 @@ install(FILES
 # CPack Packaging Configuration (.deb, .rpm, .tar.gz)
 # ------------------------------------------------------------------------------
 set(CPACK_PACKAGE_NAME "openavx")
-set(CPACK_PACKAGE_VENDOR "openavx")
+set(CPACK_PACKAGE_VENDOR "OpenAVX")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Open Audio-Video eXchange Library")
 set(CPACK_PACKAGE_VERSION_MAJOR ${PROJECT_VERSION_MAJOR})
 set(CPACK_PACKAGE_VERSION_MINOR ${PROJECT_VERSION_MINOR})
@@ -815,6 +840,7 @@ elseif(WIN32)
     set(CPACK_NSIS_MODIFY_PATH ON)
     set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
     set(CPACK_NSIS_URL_INFO_ABOUT "https://github.com/saifmukhtar/openavx")
+    set(CPACK_NSIS_HELP_LINK "https://github.com/saifmukhtar/openavx")
     set(CPACK_NSIS_CONTACT "Saif Mukhtar <saifmukhtar20@gmail.com>")
 elseif(APPLE)
     set(CPACK_GENERATOR "TGZ;productbuild")
