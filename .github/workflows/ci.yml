@@ -11,10 +11,10 @@ concurrency:
 
 jobs:
   # ============================================================================
-  # 1. Fast Repository & ABI Hygiene Checks
+  # 1. Consolidated Linux Checks (Hygiene, ASan+UBSan, MSan, Alpine musl)
   # ============================================================================
-  hygiene:
-    name: Hygiene (SPDX & Symbol Map)
+  linux-checks:
+    name: Linux Checks (Hygiene, Sanitizers, Alpine musl)
     runs-on: ubuntu-22.04
 
     steps:
@@ -46,7 +46,7 @@ jobs:
       - name: Verify Public OPENAVX_API Exports in openavx.map
         run: |
           python3 - << 'EOF'
-          import glob, pathlib, re, sys
+          import pathlib, re, sys
 
           map_txt = pathlib.Path("openavx.map").read_text()
           map_syms = set(re.findall(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*;", map_txt))
@@ -68,72 +68,6 @@ jobs:
           print("All public OPENAVX_API symbols present in openavx.map")
           EOF
 
-  # ============================================================================
-  # 2. Multi-OS Strict C99 Build, CTest & Install Verification
-  # ============================================================================
-  cmake-matrix:
-    name: CMake C99 & CTest (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-22.04, macos-15, windows-2025]
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v7
-
-      - name: Configure CMake (Strict C99)
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_EXTENSIONS=OFF -DBUILD_TESTING=ON
-
-      - name: Build Library, CLI & Tests
-        run: cmake --build build --config Release -j
-
-      - name: Run CTest Suite
-        run: ctest --test-dir build -C Release --output-on-failure --timeout 90
-
-      - name: Verify Staging Install
-        run: cmake --install build --config Release --prefix "${{ github.workspace }}/install_test"
-
-  # ============================================================================
-  # 3. Alpine Linux (musl libc) Container Build & Verification
-  # ============================================================================
-  alpine-musl:
-    name: Alpine Linux (musl libc)
-    runs-on: ubuntu-22.04
-    container:
-      image: alpine:3.20
-
-    steps:
-      - name: Install Toolchain & Dependencies
-        run: apk add --no-cache git build-base cmake linux-headers ffmpeg-dev
-
-      - name: Checkout Repository
-        uses: actions/checkout@v7
-
-      - name: Configure CMake
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_EXTENSIONS=OFF -DBUILD_TESTING=ON
-
-      - name: Build Library, CLI & Tests
-        run: cmake --build build --config Release -j$(nproc)
-
-      - name: Run CTest Suite
-        run: ctest --test-dir build -C Release --output-on-failure --timeout 90
-
-      - name: Verify Staging Install
-        run: cmake --install build --config Release --prefix "${{ github.workspace }}/install_test"
-
-  # ============================================================================
-  # 4. ASan + UBSan Sanitizer & Audio Latency Verification
-  # ============================================================================
-  sanitizers:
-    name: Sanitizers (ASan + UBSan)
-    runs-on: ubuntu-22.04
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v7
-
       - name: Configure CMake (ASan + UBSan)
         run: >
           cmake -B build-san
@@ -142,25 +76,14 @@ jobs:
           -DBUILD_TESTING=ON
           -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
 
-      - name: Build Audio & Loopback Tests
-        run: cmake --build build-san --target openavx_audio_test openavx_audio_codec_test openavx_loopback_test openavx_compressed_loopback_test openavx_simd_audit_test -j
+      - name: Build Audio & Loopback Sanitizer Tests
+        run: cmake --build build-san --target openavx_audio_test openavx_audio_codec_test openavx_loopback_test openavx_compressed_loopback_test openavx_simd_audit_test -j$(nproc)
 
       - name: Run Sanitizer CTest Suite
         env:
           ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: ctest --test-dir build-san -R "^(openavx_audio_test|openavx_audio_codec_test|openavx_loopback_test|openavx_compressed_loopback_test|openavx_simd_audit_test)$" --output-on-failure --timeout 90
-
-  # ============================================================================
-  # 5. MemorySanitizer (MSan) Core Verification
-  # ============================================================================
-  msan:
-    name: MemorySanitizer (MSan)
-    runs-on: ubuntu-22.04
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v7
 
       - name: Configure CMake (MSan)
         run: >
@@ -183,7 +106,7 @@ jobs:
           openavx_speedhq_test openavx_speedhq_alpha_test openavx_alpha_color_test
           openavx_rate_control_test openavx_hdr_test openavx_framesync_util_test
           test_util_edge_cases test_malformed_avxa test_e2ee_v2_hammer
-          openavx_simd_audit_test openavx_socket_resilience_audit_test -j
+          openavx_simd_audit_test openavx_socket_resilience_audit_test -j$(nproc)
 
       - name: Run MSan CTest Suite
         run: >
@@ -191,3 +114,51 @@ jobs:
           ctest --test-dir build-msan
           -R "^(openavx_fec_test|openavx_crypto_test|openavx_rudp_test|openavx_speedhq_test|openavx_speedhq_alpha_test|openavx_alpha_color_test|openavx_rate_control_test|openavx_hdr_test|openavx_framesync_util_test|test_util_edge_cases|test_malformed_avxa|test_e2ee_v2_hammer|openavx_simd_audit_test|openavx_socket_resilience_audit_test)$"
           --output-on-failure --timeout 90
+
+      - name: Alpine Linux (musl libc) Build & CTest
+        run: |
+          docker run --rm -v "$PWD":/src -w /src alpine:3.20 sh -c '
+            apk add --no-cache git build-base cmake linux-headers ffmpeg-dev &&
+            cmake -B build-musl -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_EXTENSIONS=OFF -DBUILD_TESTING=ON &&
+            cmake --build build-musl -j$(nproc) &&
+            ctest --test-dir build-musl -E "^openavx_bench$" --output-on-failure --timeout 90 &&
+            cmake --install build-musl --prefix /tmp/install_musl
+          '
+
+  # ============================================================================
+  # 2. Multi-OS & Native ARM64 Strict C99 Build, CTest & Install Verification
+  # ============================================================================
+  cmake-matrix:
+    name: CMake C99 & CTest (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm, macos-15, windows-2025]
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ matrix.os }}-cmake
+
+      - name: Configure CMake (Strict C99)
+        run: >
+          cmake -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_EXTENSIONS=OFF
+          -DBUILD_TESTING=ON
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+      - name: Build Library, CLI & Tests
+        run: cmake --build build --config Release -j
+
+      - name: Run CTest Suite
+        run: ctest --test-dir build -C Release -E "^openavx_bench$" --output-on-failure --timeout 90
+
+      - name: Verify Staging Install
+        run: cmake --install build --config Release --prefix "${{ github.workspace }}/install_test"

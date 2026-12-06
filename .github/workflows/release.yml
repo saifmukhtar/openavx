@@ -12,11 +12,19 @@ permissions:
 
 jobs:
   # ----------------------------------------------------------------------------
-  # 1. Linux Native Packages (.deb, .rpm, .tar.gz) via CMake + CTest + CPack
+  # 1. Linux Native Packages (.deb, .rpm, .tar.gz) for x86_64 & ARM64
   # ----------------------------------------------------------------------------
   build-linux-packages:
-    name: Build & Test Linux Packages (DEB, RPM, TGZ)
-    runs-on: ubuntu-22.04
+    name: Build & Test Linux Packages (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            arch: amd64
+          - runner: ubuntu-22.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v7
@@ -49,50 +57,7 @@ jobs:
       - name: Upload Package Artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: linux-native-packages
-          path: dist/*
-          if-no-files-found: error
-
-  # ----------------------------------------------------------------------------
-  # 2. Alpine Linux musl Package (.tar.gz) via CMake + CTest + CPack
-  # ----------------------------------------------------------------------------
-  build-alpine-musl-package:
-    name: Build & Test Alpine Linux musl Package
-    runs-on: ubuntu-22.04
-    container:
-      image: alpine:3.20
-    steps:
-      - name: Install Build & Packaging Tools
-        run: apk add --no-cache git build-base cmake linux-headers ffmpeg-dev
-
-      - name: Checkout Source Code
-        uses: actions/checkout@v7
-
-      - name: Configure CMake
-        run: |
-          cmake -B build -S . \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_EXTENSIONS=OFF \
-            -DCMAKE_INSTALL_PREFIX=/usr \
-            -DBUILD_TESTING=ON
-
-      - name: Build Library, CLI & Tests
-        run: cmake --build build -j$(nproc)
-
-      - name: Run CTest Suite
-        run: ctest --test-dir build --output-on-failure
-
-      - name: Generate musl Tarball Package
-        run: |
-          mkdir -p dist
-          VERSION=$(grep 'PROJECT_VERSION:STATIC=' build/CMakeCache.txt | cut -d= -f2)
-          cpack --config build/CPackConfig.cmake -G "TGZ" -D CPACK_PACKAGE_FILE_NAME="openavx-${VERSION}-linux-x86_64-musl" -B dist
-          rm -rf dist/_CPack_Packages
-
-      - name: Upload musl Package Artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: alpine-musl-package
+          name: linux-native-packages-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
 
@@ -295,24 +260,19 @@ jobs:
   # ----------------------------------------------------------------------------
   publish-release:
     name: Publish Release & Universal Assets
-    needs: [build-linux-packages, build-alpine-musl-package, build-macos, build-windows, merge-docker-manifest]
+    needs: [build-linux-packages, build-macos, build-windows, merge-docker-manifest]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v7
 
-      - name: Download Linux Packages
+      - name: Download Linux Packages (x86_64 & ARM64)
         uses: actions/download-artifact@v8
         with:
-          name: linux-native-packages
+          pattern: linux-native-packages-*
           path: release-assets/
-
-      - name: Download Alpine musl Packages
-        uses: actions/download-artifact@v8
-        with:
-          name: alpine-musl-package
-          path: release-assets/
+          merge-multiple: true
 
       - name: Download macOS Packages
         uses: actions/download-artifact@v8
