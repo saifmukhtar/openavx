@@ -142,10 +142,7 @@ typedef enum oavx_color_transfer_e {
     OAVX_COLOR_TRANSFER_BT2100_PQ = 2
 } oavx_color_transfer_e;
 
-typedef enum oavx_color_matrix_e {
-    OAVX_COLOR_MATRIX_BT709 = 0,
-    OAVX_COLOR_MATRIX_BT2020 = 1
-} oavx_color_matrix_e;
+typedef enum oavx_color_matrix_e { OAVX_COLOR_MATRIX_BT709 = 0, OAVX_COLOR_MATRIX_BT2020 = 1 } oavx_color_matrix_e;
 
 typedef enum oavx_color_primaries_e {
     OAVX_COLOR_PRIMARIES_BT709 = 0,

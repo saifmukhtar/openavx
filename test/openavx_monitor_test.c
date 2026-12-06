@@ -22,18 +22,13 @@
 
 static volatile bool s_sender_running = true;
 
-static int run_monitor_cmd(const char* args) {
+static int run_monitor_cmd(const char *args) {
     char cmd[512];
-    const char* candidates[] = {
-        "./bin/openavx_monitor",
-        "./bin/openavx-monitor",
-        "./build/bin/openavx_monitor",
-        "./build_asan/bin/openavx_monitor",
-        "./openavx_monitor",
-        "./openavx-monitor"
-    };
+    const char *candidates[] = {"./bin/openavx_monitor",       "./bin/openavx-monitor",
+                                "./build/bin/openavx_monitor", "./build_asan/bin/openavx_monitor",
+                                "./openavx_monitor",           "./openavx-monitor"};
     int last_ret = -1;
-    for (size_t i = 0; i < sizeof(candidates)/sizeof(candidates[0]); ++i) {
+    for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); ++i) {
         if (access(candidates[i], X_OK) == 0) {
 #ifdef _WIN32
             snprintf(cmd, sizeof(cmd), "%s %s > NUL 2>&1", candidates[i], args);
@@ -45,20 +40,15 @@ static int run_monitor_cmd(const char* args) {
             last_ret = ret;
         }
     }
-    const char* multi_candidates[] = {
-        "./bin/openavx",
-        "./bin/openavx.exe",
-        "bin/openavx.exe",
-        "./openavx",
-        "./openavx.exe",
-        "./build/bin/openavx"
-    };
-    for (size_t i = 0; i < sizeof(multi_candidates)/sizeof(multi_candidates[0]); ++i) {
+    const char *multi_candidates[] = {"./bin/openavx", "./bin/openavx.exe", "bin/openavx.exe",
+                                      "./openavx",     "./openavx.exe",     "./build/bin/openavx"};
+    for (size_t i = 0; i < sizeof(multi_candidates) / sizeof(multi_candidates[0]); ++i) {
         if (access(multi_candidates[i], X_OK) == 0) {
 #ifdef _WIN32
             snprintf(cmd, sizeof(cmd), "%s monitor %s > NUL 2>&1", multi_candidates[i], args);
 #else
-            snprintf(cmd, sizeof(cmd), "ASAN_OPTIONS=detect_leaks=0 %s monitor %s > /dev/null 2>&1", multi_candidates[i], args);
+            snprintf(cmd, sizeof(cmd), "ASAN_OPTIONS=detect_leaks=0 %s monitor %s > /dev/null 2>&1",
+                     multi_candidates[i], args);
 #endif
             int ret = system(cmd);
             if (WIFEXITED(ret) && WEXITSTATUS(ret) == 0) return 0;
@@ -68,12 +58,12 @@ static int run_monitor_cmd(const char* args) {
     return last_ret;
 }
 
-static void* sender_thread(void* arg) {
-    oavx_stream_t* p_send = (oavx_stream_t*)arg;
+static void *sender_thread(void *arg) {
+    oavx_stream_t *p_send = (oavx_stream_t *)arg;
     int width = 320;
     int height = 180;
     size_t frame_bytes = (size_t)width * height * 4; /* RGBA */
-    uint8_t* rgba = (uint8_t*)malloc(frame_bytes);
+    uint8_t *rgba = (uint8_t *)malloc(frame_bytes);
     if (!rgba) return NULL;
 
     /* Synthetic gradient pattern */
@@ -83,31 +73,29 @@ static void* sender_thread(void* arg) {
             rgba[idx + 0] = (uint8_t)((x * 255) / width);       /* R */
             rgba[idx + 1] = (uint8_t)((y * 255) / height);      /* G */
             rgba[idx + 2] = (uint8_t)(255 - (x * 255) / width); /* B */
-            rgba[idx + 3] = 255;                                 /* A */
+            rgba[idx + 3] = 255;                                /* A */
         }
     }
 
-    oavx_video_frame_t vf = {
-        .width = width,
-        .height = height,
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_RGBA,
-        .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .planes = { rgba, NULL, NULL, NULL },
-        .strides = { (size_t)width * 4, 0, 0, 0 },
-        .framerate = { 30, 1 },
-        .aspect_ratio = { 16, 9 },
-        .pts_ns = 100,
-        .dts_ns = 0,
-        .metadata = NULL,
-        .metadata_len = 0,
-        .user_ctx = NULL
-    };
+    oavx_video_frame_t vf = {.width = width,
+                             .height = height,
+                             .fourcc = OAVX_FOURCC_VIDEO_TYPE_RGBA,
+                             .scan_type = OAVX_SCAN_PROGRESSIVE,
+                             .planes = {rgba, NULL, NULL, NULL},
+                             .strides = {(size_t)width * 4, 0, 0, 0},
+                             .framerate = {30, 1},
+                             .aspect_ratio = {16, 9},
+                             .pts_ns = 100,
+                             .dts_ns = 0,
+                             .metadata = NULL,
+                             .metadata_len = 0,
+                             .user_ctx = NULL};
 
     /* 48000 Hz, stereo 1024 samples per frame (~21.3ms) */
     int sample_rate = 48000;
     int channels = 2;
     int frames = 1024;
-    float* audio_buf = (float*)malloc((size_t)channels * frames * sizeof(float));
+    float *audio_buf = (float *)malloc((size_t)channels * frames * sizeof(float));
     if (!audio_buf) {
         free(rgba);
         return NULL;
@@ -116,22 +104,20 @@ static void* sender_thread(void* arg) {
     /* 440 Hz test sine wave */
     for (int s = 0; s < frames; ++s) {
         float sample = (float)sin(2.0 * M_PI * 440.0 * (double)s / (double)sample_rate) * 0.3f;
-        audio_buf[s] = sample;                          /* Left channel */
-        audio_buf[frames + s] = sample;                 /* Right channel */
+        audio_buf[s] = sample;          /* Left channel */
+        audio_buf[frames + s] = sample; /* Right channel */
     }
 
-    oavx_audio_frame_t af = {
-        .sample_rate = sample_rate,
-        .channels = channels,
-        .frames = frames,
-        .format = OAVX_AUDIO_FMT_FLT_PLANAR,
-        .planes = { audio_buf, audio_buf + frames, NULL, NULL, NULL, NULL, NULL, NULL },
-        .stride_bytes = frames * sizeof(float),
-        .pts_ns = 100,
-        .metadata = NULL,
-        .metadata_len = 0,
-        .user_ctx = NULL
-    };
+    oavx_audio_frame_t af = {.sample_rate = sample_rate,
+                             .channels = channels,
+                             .frames = frames,
+                             .format = OAVX_AUDIO_FMT_FLT_PLANAR,
+                             .planes = {audio_buf, audio_buf + frames, NULL, NULL, NULL, NULL, NULL, NULL},
+                             .stride_bytes = frames * sizeof(float),
+                             .pts_ns = 100,
+                             .metadata = NULL,
+                             .metadata_len = 0,
+                             .user_ctx = NULL};
 
     while (s_sender_running) {
         vf.pts_ns += 33333333;
@@ -163,11 +149,7 @@ int main(void) {
     assert(ctx != NULL);
 
     oavx_stream_config_t send_cfg = {
-        .name = "MONITOR_AV_CAM",
-        .groups = "public",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = true
-    };
+        .name = "MONITOR_AV_CAM", .groups = "public", .direction = OAVX_DIR_TRANSMIT, .clock_sync = true};
     oavx_stream_t *p_send = oavx_stream_open(ctx, &send_cfg);
     assert(p_send != NULL);
 

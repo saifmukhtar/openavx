@@ -29,7 +29,7 @@ typedef struct avx_pipewire_sink_config_t {
     uint32_t height;              /* Initial frame height (default: 1080) */
     uint32_t fps_num;             /* Framerate numerator (default: 30) */
     uint32_t fps_den;             /* Framerate denominator (default: 1) */
-    uint32_t preferred_fourcc;     /* Target pixel format: OAVX_FOURCC_VIDEO_TYPE_UYVY or YUYV */
+    uint32_t preferred_fourcc;    /* Target pixel format: OAVX_FOURCC_VIDEO_TYPE_UYVY or YUYV */
 } avx_pipewire_sink_config_t;
 
 /**
@@ -54,14 +54,8 @@ OPENAVX_API void avx_pipewire_sink_destroy(avx_pipewire_sink_t *sink);
  * Automatically performs format conversion (e.g. UYVY -> YUY2 / RGBA) if necessary.
  * Thread-safe: can be called from any worker thread.
  */
-OPENAVX_API bool avx_pipewire_sink_push_frame(
-    avx_pipewire_sink_t *sink,
-    const uint8_t *frame_data,
-    size_t frame_size,
-    uint32_t width,
-    uint32_t height,
-    uint32_t fourcc
-);
+OPENAVX_API bool avx_pipewire_sink_push_frame(avx_pipewire_sink_t *sink, const uint8_t *frame_data, size_t frame_size,
+                                              uint32_t width, uint32_t height, uint32_t fourcc);
 
 /**
  * Returns true if at least one client (e.g. Chrome, Firefox, Discord, Zoom) is currently consuming the stream.

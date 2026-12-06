@@ -18,11 +18,10 @@
 #include "avx_color.h"
 
 #if defined(AVX_OS_LINUX)
-    #include <linux/videodev2.h>
+#include <linux/videodev2.h>
 #endif
 
-static void test_uyvy_to_yuyv_bitwise_parity(void)
-{
+static void test_uyvy_to_yuyv_bitwise_parity(void) {
     printf("[*] Test 1: UYVY -> YUYV Bitwise Parity & SIMD Vector Alignment...\n");
 
     const size_t width = 1920;
@@ -30,8 +29,8 @@ static void test_uyvy_to_yuyv_bitwise_parity(void)
     const size_t pixels = width * height;
     const size_t byte_count = pixels * 2;
 
-    uint8_t *uyvy_src = (uint8_t*)malloc(byte_count);
-    uint8_t *yuyv_dst = (uint8_t*)malloc(byte_count);
+    uint8_t *uyvy_src = (uint8_t *)malloc(byte_count);
+    uint8_t *yuyv_dst = (uint8_t *)malloc(byte_count);
     assert(uyvy_src && yuyv_dst);
 
     /* Fill with deterministic U0 Y0 V0 Y1 sequence */
@@ -43,8 +42,8 @@ static void test_uyvy_to_yuyv_bitwise_parity(void)
     }
 
     /* Bitwise conversion verification */
-    const uint32_t *src32 = (const uint32_t*)uyvy_src;
-    uint32_t *dst32 = (uint32_t*)yuyv_dst;
+    const uint32_t *src32 = (const uint32_t *)uyvy_src;
+    uint32_t *dst32 = (uint32_t *)yuyv_dst;
     size_t words = pixels / 2;
 
     for (size_t i = 0; i < words; ++i) {
@@ -65,17 +64,16 @@ static void test_uyvy_to_yuyv_bitwise_parity(void)
     printf("    [PASS] Test 1: 1080p UYVY to YUYV bitwise swap validated.\n");
 }
 
-static void test_rgba_to_yuyv_pipeline(void)
-{
+static void test_rgba_to_yuyv_pipeline(void) {
     printf("[*] Test 2: Full Color Pipeline (RGBA -> UYVY -> YUYV)...\n");
 
     const uint32_t width = 64;
     const uint32_t height = 64;
     const size_t pixels = width * height;
 
-    uint8_t *rgba = (uint8_t*)malloc(pixels * 4);
-    uint8_t *uyvy = (uint8_t*)malloc(pixels * 2);
-    uint8_t *yuyv = (uint8_t*)malloc(pixels * 2);
+    uint8_t *rgba = (uint8_t *)malloc(pixels * 4);
+    uint8_t *uyvy = (uint8_t *)malloc(pixels * 2);
+    uint8_t *yuyv = (uint8_t *)malloc(pixels * 2);
     assert(rgba && uyvy && yuyv);
 
     /* Generate solid Pure White (R=255, G=255, B=255, A=255) */
@@ -89,8 +87,8 @@ static void test_rgba_to_yuyv_pipeline(void)
     avx_color_rgba_to_uyvy(rgba, uyvy, width, height);
 
     /* Convert UYVY -> YUYV */
-    const uint32_t *src32 = (const uint32_t*)uyvy;
-    uint32_t *dst32 = (uint32_t*)yuyv;
+    const uint32_t *src32 = (const uint32_t *)uyvy;
+    uint32_t *dst32 = (uint32_t *)yuyv;
     for (size_t i = 0; i < pixels / 2; ++i) {
         uint32_t v = src32[i];
         dst32[i] = ((v & 0xFF00FF00) >> 8) | ((v & 0x00FF00FF) << 8);
@@ -114,19 +112,14 @@ static void test_rgba_to_yuyv_pipeline(void)
     printf("    [PASS] Test 2: RGBA to YUYV color accuracy verified (White Y=235, U=128, V=128).\n");
 }
 
-static void test_sink_configuration_and_resilience(void)
-{
+static void test_sink_configuration_and_resilience(void) {
     printf("[*] Test 3: V4L2 Sink Parameter Resilience & Safe Teardown...\n");
 
     /* 3.1 Destroying NULL sink must not crash */
     avx_v4l2_sink_destroy(NULL);
 
     /* 3.2 Invalid config: non-existent device path */
-    avx_v4l2_sink_config_t cfg_invalid = {
-        .device_path = "/dev/video_non_existent_9999",
-        .width = 1920,
-        .height = 1080
-    };
+    avx_v4l2_sink_config_t cfg_invalid = {.device_path = "/dev/video_non_existent_9999", .width = 1920, .height = 1080};
     avx_v4l2_sink_t *sink_inv = avx_v4l2_sink_create(&cfg_invalid);
     assert(sink_inv == NULL);
 
@@ -139,8 +132,7 @@ static void test_sink_configuration_and_resilience(void)
     printf("    [PASS] Test 3: Error handling and defensive checks verified.\n");
 }
 
-static void test_v4l2_loopback_probing(void)
-{
+static void test_v4l2_loopback_probing(void) {
     printf("[*] Test 4: V4L2 Loopback Probing Subsystem...\n");
 
     char loopback_path[128] = {0};
@@ -152,10 +144,7 @@ static void test_v4l2_loopback_probing(void)
 
         /* Attempt to open and write 1 synthetic frame to the discovered loopback */
         avx_v4l2_sink_config_t cfg = {
-            .device_path = loopback_path,
-            .width = 640,
-            .height = 480,
-            .pixelformat = 0 /* Default YUYV */
+            .device_path = loopback_path, .width = 640, .height = 480, .pixelformat = 0 /* Default YUYV */
         };
         avx_v4l2_sink_t *sink = avx_v4l2_sink_create(&cfg);
         if (sink) {
@@ -175,8 +164,7 @@ static void test_v4l2_loopback_probing(void)
     printf("    [PASS] Test 4: Loopback probing executed safely.\n");
 }
 
-int main(void)
-{
+int main(void) {
     printf("=================================================================\n");
     printf("OpenAVX V4L2 Virtual Camera Sink Test Suite\n");
     printf("Target: Linux Loopback Video Subsystem (v4l2loopback)\n");

@@ -28,7 +28,7 @@
 static void test_fec_xor_kernel(void) {
     printf("[*] 1. Testing SIMD Bitwise XOR Kernel (AVX2 / NEON / Scalar tail)...\n");
 
-    const size_t test_sizes[] = { 0, 1, 7, 8, 15, 16, 24, 31, 32, 63, 64, 127, 128, 1400, 4096 };
+    const size_t test_sizes[] = {0, 1, 7, 8, 15, 16, 24, 31, 32, 63, 64, 127, 128, 1400, 4096};
     size_t num_sizes = sizeof(test_sizes) / sizeof(test_sizes[0]);
 
     for (size_t s = 0; s < num_sizes; ++s) {
@@ -38,15 +38,15 @@ static void test_fec_xor_kernel(void) {
             continue;
         }
 
-        uint8_t *orig = (uint8_t*)malloc(len);
-        uint8_t *mask = (uint8_t*)malloc(len);
-        uint8_t *dst  = (uint8_t*)malloc(len);
+        uint8_t *orig = (uint8_t *)malloc(len);
+        uint8_t *mask = (uint8_t *)malloc(len);
+        uint8_t *dst = (uint8_t *)malloc(len);
         assert(orig && mask && dst);
 
         for (size_t i = 0; i < len; ++i) {
             orig[i] = (uint8_t)((i * 31 + 17) & 0xFF);
             mask[i] = (uint8_t)((i * 59 + 83) & 0xFF);
-            dst[i]  = orig[i];
+            dst[i] = orig[i];
         }
 
         /* dst ^= mask */
@@ -84,8 +84,8 @@ static void test_fec_1d_column_burst_recovery(void) {
     bool is_present[50];
 
     for (uint16_t k = 0; k < block_frags; ++k) {
-        orig_data[k] = (uint8_t*)malloc(frag_size);
-        rx_data[k]   = (uint8_t*)malloc(frag_size);
+        orig_data[k] = (uint8_t *)malloc(frag_size);
+        rx_data[k] = (uint8_t *)malloc(frag_size);
         assert(orig_data[k] && rx_data[k]);
 
         for (size_t b = 0; b < frag_size; ++b) {
@@ -129,17 +129,8 @@ static void test_fec_1d_column_burst_recovery(void) {
         rx_slices[k].len = is_present[k] ? frag_size : 0;
     }
 
-    int recovered = avx_fec_reconstruct_block(
-        rx_slices,
-        is_present,
-        block_frags,
-        D,
-        L,
-        col_slices,
-        col_present,
-        NULL,
-        NULL
-    );
+    int recovered =
+        avx_fec_reconstruct_block(rx_slices, is_present, block_frags, D, L, col_slices, col_present, NULL, NULL);
 
     assert(recovered == 10);
 
@@ -172,8 +163,8 @@ static void test_fec_2d_matrix_multi_drop_recovery(void) {
     bool is_present[50];
 
     for (uint16_t k = 0; k < block_frags; ++k) {
-        orig_data[k] = (uint8_t*)malloc(frag_size);
-        rx_data[k]   = (uint8_t*)malloc(frag_size);
+        orig_data[k] = (uint8_t *)malloc(frag_size);
+        rx_data[k] = (uint8_t *)malloc(frag_size);
         assert(orig_data[k] && rx_data[k]);
 
         for (size_t b = 0; b < frag_size; ++b) {
@@ -225,9 +216,12 @@ static void test_fec_2d_matrix_multi_drop_recovery(void) {
      *   Row 1 has ONLY frag 10 missing (1 missing) -> Row 1 parity recovers frag 10!
      * Result: all 3 fragments recovered!
      */
-    is_present[0] = false; memset(rx_data[0], 0, frag_size);
-    is_present[1] = false; memset(rx_data[1], 0, frag_size);
-    is_present[10] = false; memset(rx_data[10], 0, frag_size);
+    is_present[0] = false;
+    memset(rx_data[0], 0, frag_size);
+    is_present[1] = false;
+    memset(rx_data[1], 0, frag_size);
+    is_present[10] = false;
+    memset(rx_data[10], 0, frag_size);
     col_present[0] = false; /* Column 0 parity lost */
 
     avx_fec_slice_t rx_slices[50];
@@ -236,17 +230,8 @@ static void test_fec_2d_matrix_multi_drop_recovery(void) {
         rx_slices[k].len = is_present[k] ? frag_size : 0;
     }
 
-    int recovered = avx_fec_reconstruct_block(
-        rx_slices,
-        is_present,
-        block_frags,
-        D,
-        L,
-        col_slices,
-        col_present,
-        row_slices,
-        row_present
-    );
+    int recovered = avx_fec_reconstruct_block(rx_slices, is_present, block_frags, D, L, col_slices, col_present,
+                                              row_slices, row_present);
 
     assert(recovered == 3);
     assert(is_present[0] && is_present[1] && is_present[10]);
@@ -281,8 +266,8 @@ static void test_fec_variable_length_recovery(void) {
 
     for (uint16_t k = 0; k < block_frags; ++k) {
         size_t sz = (k == block_frags - 1) ? tail_size : standard_size;
-        orig_data[k] = (uint8_t*)malloc(standard_size);
-        rx_data[k]   = (uint8_t*)malloc(standard_size);
+        orig_data[k] = (uint8_t *)malloc(standard_size);
+        rx_data[k] = (uint8_t *)malloc(standard_size);
         assert(orig_data[k] && rx_data[k]);
 
         for (size_t b = 0; b < sz; ++b) {
@@ -317,17 +302,8 @@ static void test_fec_variable_length_recovery(void) {
         rx_slices[k].len = is_present[k] ? ((k == 9) ? tail_size : standard_size) : 0;
     }
 
-    int recovered = avx_fec_reconstruct_block(
-        rx_slices,
-        is_present,
-        block_frags,
-        D,
-        L,
-        col_slices,
-        col_present,
-        NULL,
-        NULL
-    );
+    int recovered =
+        avx_fec_reconstruct_block(rx_slices, is_present, block_frags, D, L, col_slices, col_present, NULL, NULL);
 
     assert(recovered == 1);
     assert(is_present[9]);
@@ -347,26 +323,21 @@ static void test_fec_variable_length_recovery(void) {
 static void test_fec_rudp_zero_nack_wan_recovery(void) {
     printf("[*] 5. Testing Live RUDP Pipeline with FEC Burst Recovery (0 NACK Retransmissions)...\n");
 
-    uint16_t sender_port   = FEC_TEST_PORT_BASE;
-    uint16_t inter_port    = FEC_TEST_PORT_BASE + 1;
+    uint16_t sender_port = FEC_TEST_PORT_BASE;
+    uint16_t inter_port = FEC_TEST_PORT_BASE + 1;
     uint16_t receiver_port = FEC_TEST_PORT_BASE + 2;
 
-    avx_socket_t tx_sock    = avx_udp_create_socket(sender_port, true);
+    avx_socket_t tx_sock = avx_udp_create_socket(sender_port, true);
     avx_socket_t inter_sock = avx_udp_create_socket(inter_port, true);
-    avx_socket_t rx_sock    = avx_udp_create_socket(receiver_port, true);
+    avx_socket_t rx_sock = avx_udp_create_socket(receiver_port, true);
     assert(tx_sock != AVX_INVALID_SOCKET && inter_sock != AVX_INVALID_SOCKET && rx_sock != AVX_INVALID_SOCKET);
 
-    avx_udp_rudp_sender_t* s = avx_udp_rudp_sender_create(tx_sock, 8);
-    avx_udp_rudp_receiver_t* r = avx_udp_rudp_receiver_create(rx_sock);
+    avx_udp_rudp_sender_t *s = avx_udp_rudp_sender_create(tx_sock, 8);
+    avx_udp_rudp_receiver_t *r = avx_udp_rudp_receiver_create(rx_sock);
     assert(s && r);
 
     /* Configure FEC: D=10, L=5 */
-    avx_fec_config_t fec_cfg = {
-        .enabled = true,
-        .matrix_d = 10,
-        .matrix_l = 5,
-        .enable_row_fec = true
-    };
+    avx_fec_config_t fec_cfg = {.enabled = true, .matrix_d = 10, .matrix_l = 5, .enable_row_fec = true};
     avx_udp_rudp_sender_set_fec(s, &fec_cfg);
     avx_udp_rudp_receiver_set_fec(r, &fec_cfg);
 
@@ -390,8 +361,8 @@ static void test_fec_rudp_zero_nack_wan_recovery(void) {
 
     /* Generate a 35 KB payload (~26 fragments) */
     size_t payload_len = 35 * 1024;
-    uint8_t *tx_data = (uint8_t*)malloc(payload_len);
-    uint8_t *rx_data = (uint8_t*)malloc(payload_len + 4096);
+    uint8_t *tx_data = (uint8_t *)malloc(payload_len);
+    uint8_t *rx_data = (uint8_t *)malloc(payload_len + 4096);
     assert(tx_data && rx_data);
 
     for (size_t i = 0; i < payload_len; ++i) {
@@ -413,13 +384,13 @@ static void test_fec_rudp_zero_nack_wan_recovery(void) {
     int dropped_count = 0;
     int forwarded_count = 0;
     while (1) {
-        avx_pollfd_t pfd = { .fd = inter_sock, .events = POLLIN, .revents = 0 };
+        avx_pollfd_t pfd = {.fd = inter_sock, .events = POLLIN, .revents = 0};
         if (avx_poll(&pfd, 1, 50) <= 0 || !(pfd.revents & POLLIN)) {
             break;
         }
 
         uint8_t pkt[2048];
-        ssize_t n = recv(inter_sock, (char*)pkt, sizeof(pkt), 0);
+        ssize_t n = recv(inter_sock, (char *)pkt, sizeof(pkt), 0);
         if (n <= 0) break;
 
         if (n >= (ssize_t)sizeof(avx_udp_header_t)) {
@@ -434,7 +405,7 @@ static void test_fec_rudp_zero_nack_wan_recovery(void) {
         }
 
         /* Forward to receiver */
-        ssize_t fw = sendto(inter_sock, (const char*)pkt, (size_t)n, 0, (struct sockaddr*)&rx_addr, sizeof(rx_addr));
+        ssize_t fw = sendto(inter_sock, (const char *)pkt, (size_t)n, 0, (struct sockaddr *)&rx_addr, sizeof(rx_addr));
         if (fw > 0) forwarded_count++;
     }
 
@@ -445,8 +416,8 @@ static void test_fec_rudp_zero_nack_wan_recovery(void) {
     uint32_t rx_fourcc = 0;
     int64_t rx_timecode = 0;
 
-    int recv_ret = avx_udp_rudp_recv_frame(r, &inter_addr, rx_data, payload_len + 4096,
-                                           &rx_size, &rx_fourcc, &rx_timecode, 500);
+    int recv_ret =
+        avx_udp_rudp_recv_frame(r, &inter_addr, rx_data, payload_len + 4096, &rx_size, &rx_fourcc, &rx_timecode, 500);
     assert(recv_ret == 0);
     assert(rx_size == payload_len);
     assert(rx_fourcc == fourcc);

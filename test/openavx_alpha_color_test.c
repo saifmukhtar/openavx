@@ -22,10 +22,10 @@ static void test_color_math(void) {
 
     /* 8 pixels (pairs for 4:2:2 chroma subsampling): Red x2, Green x2, Blue x2, White x2 */
     uint8_t rgba_in[32] = {
-        255, 0,   0,   255,   255, 0,   0,   255,   /* Red pair */
-        0,   255, 0,   255,   0,   255, 0,   255,   /* Green pair */
-        0,   0,   255, 255,   0,   0,   255, 255,   /* Blue pair */
-        255, 255, 255, 255,   255, 255, 255, 255    /* White pair */
+        255, 0,   0,   255, 255, 0,   0,   255, /* Red pair */
+        0,   255, 0,   255, 0,   255, 0,   255, /* Green pair */
+        0,   0,   255, 255, 0,   0,   255, 255, /* Blue pair */
+        255, 255, 255, 255, 255, 255, 255, 255  /* White pair */
     };
     uint8_t uyvy[16];
     uint8_t rgba_out[32];
@@ -65,9 +65,9 @@ static void test_alpha_compositing(void) {
 
     int w = 64, h = 64;
     size_t bytes = (size_t)w * h * 4;
-    uint8_t *fg = (uint8_t*)malloc(bytes);
-    uint8_t *bg = (uint8_t*)malloc(bytes);
-    uint8_t *out = (uint8_t*)malloc(bytes);
+    uint8_t *fg = (uint8_t *)malloc(bytes);
+    uint8_t *bg = (uint8_t *)malloc(bytes);
+    uint8_t *out = (uint8_t *)malloc(bytes);
     assert(fg && bg && out);
 
     /* Background: 100% opaque Solid Blue (0, 0, 255, 255) */
@@ -90,17 +90,17 @@ static void test_alpha_compositing(void) {
                 fg[idx + 0] = 0;
                 fg[idx + 1] = 255;
                 fg[idx + 2] = 0;
-                fg[idx + 3] = 0;    /* 0% alpha */
+                fg[idx + 3] = 0; /* 0% alpha */
             } else if (y < 40) {
                 fg[idx + 0] = 255;
                 fg[idx + 1] = 0;
                 fg[idx + 2] = 0;
-                fg[idx + 3] = 128;  /* 50% alpha */
+                fg[idx + 3] = 128; /* 50% alpha */
             } else {
                 fg[idx + 0] = 0;
                 fg[idx + 1] = 255;
                 fg[idx + 2] = 0;
-                fg[idx + 3] = 255;  /* 100% alpha */
+                fg[idx + 3] = 255; /* 100% alpha */
             }
         }
     }
@@ -139,18 +139,14 @@ static void test_live_alpha_streaming(void) {
 
     /* 1. Create Sender transmitting RGBA frames */
     oavx_stream_config_t send_create = {
-        .name = "ALPHA_GRAPHICS_OVERLAY_1",
-        .groups = "public",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = true
-    };
+        .name = "ALPHA_GRAPHICS_OVERLAY_1", .groups = "public", .direction = OAVX_DIR_TRANSMIT, .clock_sync = true};
     oavx_stream_t *p_send = oavx_stream_open(ctx, &send_create);
     assert(p_send != NULL);
 
     int width = 320;
     int height = 180;
     size_t frame_bytes = (size_t)width * height * 4;
-    uint8_t *test_rgba = (uint8_t*)malloc(frame_bytes);
+    uint8_t *test_rgba = (uint8_t *)malloc(frame_bytes);
     assert(test_rgba);
 
     /* Upper third: fully transparent (0, 0, 0, 0)
@@ -173,31 +169,27 @@ static void test_live_alpha_streaming(void) {
         }
     }
 
-    oavx_video_frame_t video_frame = {
-        .width = width,
-        .height = height,
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_RGBA,
-        .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .planes = { test_rgba, NULL, NULL, NULL },
-        .strides = { (size_t)width * 4, 0, 0, 0 },
-        .framerate = { 60, 1 },
-        .aspect_ratio = { 16, 9 },
-        .pts_ns = 1000,
-        .dts_ns = 0,
-        .metadata = NULL,
-        .metadata_len = 0,
-        .user_ctx = NULL
-    };
+    oavx_video_frame_t video_frame = {.width = width,
+                                      .height = height,
+                                      .fourcc = OAVX_FOURCC_VIDEO_TYPE_RGBA,
+                                      .scan_type = OAVX_SCAN_PROGRESSIVE,
+                                      .planes = {test_rgba, NULL, NULL, NULL},
+                                      .strides = {(size_t)width * 4, 0, 0, 0},
+                                      .framerate = {60, 1},
+                                      .aspect_ratio = {16, 9},
+                                      .pts_ns = 1000,
+                                      .dts_ns = 0,
+                                      .metadata = NULL,
+                                      .metadata_len = 0,
+                                      .user_ctx = NULL};
 
     /* 2. Connect Receiver requesting RGBX_RGBA */
-    oavx_stream_config_t recv_create = {
-        .name = "Alpha_Receiver_1",
-        .endpoint = "127.0.0.1:7960",
-        .direction = OAVX_DIR_RECEIVE,
-        .color_format = OAVX_COLOR_FORMAT_RGBX_RGBA,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .clock_sync = false
-    };
+    oavx_stream_config_t recv_create = {.name = "Alpha_Receiver_1",
+                                        .endpoint = "127.0.0.1:7960",
+                                        .direction = OAVX_DIR_RECEIVE,
+                                        .color_format = OAVX_COLOR_FORMAT_RGBX_RGBA,
+                                        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                        .clock_sync = false};
     oavx_stream_t *p_recv = oavx_stream_open(ctx, &recv_create);
     assert(p_recv != NULL);
 
@@ -288,7 +280,8 @@ static void test_nv12_i420_conversions(void) {
     uint8_t i420_u_rt[8];
     uint8_t i420_v_rt[8];
 
-    for (int i = 0; i < 32; ++i) nv12_y[i] = (uint8_t)(100 + i * 4);
+    for (int i = 0; i < 32; ++i)
+        nv12_y[i] = (uint8_t)(100 + i * 4);
     for (int i = 0; i < 8; ++i) {
         nv12_uv[2 * i + 0] = (uint8_t)(80 + i * 10);  /* U */
         nv12_uv[2 * i + 1] = (uint8_t)(160 + i * 10); /* V */
@@ -423,25 +416,19 @@ static void test_live_multiplane_separate_buffers(void) {
     assert(ctx != NULL);
 
     oavx_stream_config_t tx_cfg = {
-        .name = "MULTIPLANAR_SENDER",
-        .groups = "public",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = false
-    };
+        .name = "MULTIPLANAR_SENDER", .groups = "public", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false};
     oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
     assert(tx != NULL);
 
     const oavx_endpoint_t *ep = oavx_stream_get_endpoint(tx);
     assert(ep && ep->address);
 
-    oavx_stream_config_t rx_cfg = {
-        .name = "MULTIPLANAR_RECEIVER",
-        .endpoint = ep->address,
-        .direction = OAVX_DIR_RECEIVE,
-        .color_format = OAVX_COLOR_FORMAT_FASTEST,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .clock_sync = false
-    };
+    oavx_stream_config_t rx_cfg = {.name = "MULTIPLANAR_RECEIVER",
+                                   .endpoint = ep->address,
+                                   .direction = OAVX_DIR_RECEIVE,
+                                   .color_format = OAVX_COLOR_FORMAT_FASTEST,
+                                   .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                   .clock_sync = false};
     oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
     assert(rx != NULL);
 
@@ -453,8 +440,8 @@ static void test_live_multiplane_separate_buffers(void) {
     size_t padded_stride_yuv = (size_t)w * 2 + 64; /* Padded stride */
     size_t padded_stride_alpha = (size_t)w + 32;
 
-    uint8_t *uyvy_plane = (uint8_t*)malloc(padded_stride_yuv * h);
-    uint8_t *alpha_plane = (uint8_t*)malloc(padded_stride_alpha * h);
+    uint8_t *uyvy_plane = (uint8_t *)malloc(padded_stride_yuv * h);
+    uint8_t *alpha_plane = (uint8_t *)malloc(padded_stride_alpha * h);
     assert(uyvy_plane && alpha_plane);
 
     /* Fill pattern */
@@ -463,17 +450,15 @@ static void test_live_multiplane_separate_buffers(void) {
         memset(alpha_plane + y * padded_stride_alpha, 210, (size_t)w);
     }
 
-    oavx_video_frame_t tx_uyva = {
-        .width = w,
-        .height = h,
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVA,
-        .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .planes = { uyvy_plane, alpha_plane, NULL, NULL },
-        .strides = { padded_stride_yuv, padded_stride_alpha, 0, 0 },
-        .framerate = { 60, 1 },
-        .aspect_ratio = { 16, 9 },
-        .pts_ns = 5000000
-    };
+    oavx_video_frame_t tx_uyva = {.width = w,
+                                  .height = h,
+                                  .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVA,
+                                  .scan_type = OAVX_SCAN_PROGRESSIVE,
+                                  .planes = {uyvy_plane, alpha_plane, NULL, NULL},
+                                  .strides = {padded_stride_yuv, padded_stride_alpha, 0, 0},
+                                  .framerate = {60, 1},
+                                  .aspect_ratio = {16, 9},
+                                  .pts_ns = 5000000};
 
     assert(oavx_stream_send_video(tx, &tx_uyva) == OAVX_SUCCESS);
 
@@ -504,13 +489,13 @@ static void test_bt709_hd_color_and_420(void) {
     const int w = 1280;
     const int h = 720;
     const size_t px = (size_t)w * (size_t)h;
-    uint8_t *rgba_in  = (uint8_t*)malloc(px * 4);
-    uint8_t *rgba_out = (uint8_t*)malloc(px * 4);
-    uint8_t *uyvy     = (uint8_t*)malloc(px * 2);
-    uint8_t *y_buf    = (uint8_t*)malloc(px);
-    uint8_t *uv_buf   = (uint8_t*)malloc(px / 2);
-    uint8_t *u_buf    = (uint8_t*)malloc(px / 4);
-    uint8_t *v_buf    = (uint8_t*)malloc(px / 4);
+    uint8_t *rgba_in = (uint8_t *)malloc(px * 4);
+    uint8_t *rgba_out = (uint8_t *)malloc(px * 4);
+    uint8_t *uyvy = (uint8_t *)malloc(px * 2);
+    uint8_t *y_buf = (uint8_t *)malloc(px);
+    uint8_t *uv_buf = (uint8_t *)malloc(px / 2);
+    uint8_t *u_buf = (uint8_t *)malloc(px / 4);
+    uint8_t *v_buf = (uint8_t *)malloc(px / 4);
     assert(rgba_in && rgba_out && uyvy && y_buf && uv_buf && u_buf && v_buf);
 
     /* Pure red HD frame: BT.709 produces Y=63, U=102, V=240 (vs BT.601 Y=81) */
@@ -539,7 +524,7 @@ static void test_bt709_hd_color_and_420(void) {
     assert(uyvy[0] == 128 && uyvy[2] == 128);
 
     /* HD landscape (1280x720) & HD portrait (720x1280) NV12 + I420 roundtrips */
-    const int dims[2][2] = { { 1280, 720 }, { 720, 1280 } };
+    const int dims[2][2] = {{1280, 720}, {720, 1280}};
     for (int d = 0; d < 2; ++d) {
         int dw = dims[d][0], dh = dims[d][1];
         size_t dpx = (size_t)dw * (size_t)dh;
@@ -557,11 +542,11 @@ static void test_bt709_hd_color_and_420(void) {
         assert(rgba_out[1] <= 3);
         assert(rgba_out[2] <= 3);
 
-        avx_color_rgba_to_i420(rgba_in, (size_t)dw * 4, y_buf, (size_t)dw,
-                               u_buf, (size_t)dw / 2, v_buf, (size_t)dw / 2, dw, dh);
+        avx_color_rgba_to_i420(rgba_in, (size_t)dw * 4, y_buf, (size_t)dw, u_buf, (size_t)dw / 2, v_buf, (size_t)dw / 2,
+                               dw, dh);
         assert(y_buf[0] == 63);
-        avx_color_i420_to_rgba(y_buf, (size_t)dw, u_buf, (size_t)dw / 2, v_buf, (size_t)dw / 2,
-                               rgba_out, (size_t)dw * 4, dw, dh);
+        avx_color_i420_to_rgba(y_buf, (size_t)dw, u_buf, (size_t)dw / 2, v_buf, (size_t)dw / 2, rgba_out,
+                               (size_t)dw * 4, dw, dh);
         assert(abs((int)rgba_out[0] - 255) <= 3);
         assert(rgba_out[1] <= 3);
         assert(rgba_out[2] <= 3);

@@ -21,7 +21,7 @@
 #include "openavx.h"
 #include "avx_platform.h"
 
-static void fill_test_video(oavx_video_frame_t* vframe, uint8_t fill_val) {
+static void fill_test_video(oavx_video_frame_t *vframe, uint8_t fill_val) {
     memset(vframe, 0, sizeof(*vframe));
     vframe->width = 1920;
     vframe->height = 1080;
@@ -35,7 +35,7 @@ static void fill_test_video(oavx_video_frame_t* vframe, uint8_t fill_val) {
     vframe->strides[0] = 1920 * 2;
 
     size_t sz = 1920 * 1080 * 2;
-    vframe->planes[0] = (uint8_t*)malloc(sz);
+    vframe->planes[0] = (uint8_t *)malloc(sz);
     memset(vframe->planes[0], fill_val, sz);
 }
 
@@ -54,17 +54,11 @@ int main(void) {
     printf("[*] 1. Testing Instant Socket Disconnect Failover (0 ms reaction)...\n");
     {
         oavx_stream_config_t pri_tx_cfg = {
-            .direction = OAVX_DIR_TRANSMIT,
-            .name = "CAM_PRIMARY_1",
-            .bind_ip = "127.0.0.1"
-        };
+            .direction = OAVX_DIR_TRANSMIT, .name = "CAM_PRIMARY_1", .bind_ip = "127.0.0.1"};
         oavx_stream_t *pri_tx = oavx_stream_open(ctx, &pri_tx_cfg);
 
         oavx_stream_config_t bak_tx_cfg = {
-            .direction = OAVX_DIR_TRANSMIT,
-            .name = "CAM_BACKUP_1",
-            .bind_ip = "127.0.0.1"
-        };
+            .direction = OAVX_DIR_TRANSMIT, .name = "CAM_BACKUP_1", .bind_ip = "127.0.0.1"};
         oavx_stream_t *bak_tx = oavx_stream_open(ctx, &bak_tx_cfg);
 
         if (!pri_tx || !bak_tx) {
@@ -76,12 +70,10 @@ int main(void) {
         const oavx_endpoint_t *bak_ep = oavx_stream_get_endpoint(bak_tx);
 
         /* Receiver connecting to primary, with backup failover endpoint specified */
-        oavx_stream_config_t rx_cfg = {
-            .direction = OAVX_DIR_RECEIVE,
-            .name = "STUDIO_VIEWER_1",
-            .endpoint = pri_ep->address,
-            .color_format = OAVX_COLOR_FORMAT_FASTEST
-        };
+        oavx_stream_config_t rx_cfg = {.direction = OAVX_DIR_RECEIVE,
+                                       .name = "STUDIO_VIEWER_1",
+                                       .endpoint = pri_ep->address,
+                                       .color_format = OAVX_COLOR_FORMAT_FASTEST};
         oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
         if (!rx) {
             fprintf(stderr, "[-] Failed to create receiver\n");
@@ -166,28 +158,20 @@ int main(void) {
     printf("\n[*] 2. Testing Stream Stall Failover (Encoder Hang with Active Socket)...\n");
     {
         oavx_stream_config_t pri_tx_cfg = {
-            .direction = OAVX_DIR_TRANSMIT,
-            .name = "CAM_PRIMARY_2",
-            .bind_ip = "127.0.0.1"
-        };
+            .direction = OAVX_DIR_TRANSMIT, .name = "CAM_PRIMARY_2", .bind_ip = "127.0.0.1"};
         oavx_stream_t *pri_tx = oavx_stream_open(ctx, &pri_tx_cfg);
 
         oavx_stream_config_t bak_tx_cfg = {
-            .direction = OAVX_DIR_TRANSMIT,
-            .name = "CAM_BACKUP_2",
-            .bind_ip = "127.0.0.1"
-        };
+            .direction = OAVX_DIR_TRANSMIT, .name = "CAM_BACKUP_2", .bind_ip = "127.0.0.1"};
         oavx_stream_t *bak_tx = oavx_stream_open(ctx, &bak_tx_cfg);
 
         const oavx_endpoint_t *pri_ep = oavx_stream_get_endpoint(pri_tx);
         const oavx_endpoint_t *bak_ep = oavx_stream_get_endpoint(bak_tx);
 
-        oavx_stream_config_t rx_cfg = {
-            .direction = OAVX_DIR_RECEIVE,
-            .name = "STUDIO_VIEWER_2",
-            .endpoint = pri_ep->address,
-            .color_format = OAVX_COLOR_FORMAT_FASTEST
-        };
+        oavx_stream_config_t rx_cfg = {.direction = OAVX_DIR_RECEIVE,
+                                       .name = "STUDIO_VIEWER_2",
+                                       .endpoint = pri_ep->address,
+                                       .color_format = OAVX_COLOR_FORMAT_FASTEST};
         oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
 
         oavx_stream_set_failover(rx, bak_ep);
@@ -230,8 +214,7 @@ int main(void) {
          */
         for (int i = 0; i < 60; ++i) {
             ft = oavx_stream_receive(rx, &v_recv, &a_recv, NULL, 50);
-            if (ft == OAVX_FRAME_TYPE_VIDEO)
-                oavx_stream_release_video(rx, &v_recv);
+            if (ft == OAVX_FRAME_TYPE_VIDEO) oavx_stream_release_video(rx, &v_recv);
             if (oavx_stream_is_on_failover(rx)) break;
             avx_sleep_ms(20);
         }
@@ -248,8 +231,7 @@ int main(void) {
         for (int i = 0; i < 80; ++i) {
             if (oavx_stream_get_connection_count(bak_tx, 50) > 0) break;
             ft = oavx_stream_receive(rx, &v_recv, &a_recv, NULL, 20);
-            if (ft == OAVX_FRAME_TYPE_VIDEO)
-                oavx_stream_release_video(rx, &v_recv);
+            if (ft == OAVX_FRAME_TYPE_VIDEO) oavx_stream_release_video(rx, &v_recv);
             avx_sleep_ms(30);
         }
 
@@ -270,10 +252,10 @@ int main(void) {
         }
 
         if (!received_bak) {
-            fprintf(stderr, "[-] Receiver failed to trigger failover on stream stall "
+            fprintf(stderr,
+                    "[-] Receiver failed to trigger failover on stream stall "
                     "(is_on_failover=%d, ft=%d, bak_clients=%d)\n",
-                    oavx_stream_is_on_failover(rx), (int)ft,
-                    oavx_stream_get_connection_count(bak_tx, 0));
+                    oavx_stream_is_on_failover(rx), (int)ft, oavx_stream_get_connection_count(bak_tx, 0));
             return 1;
         }
 
@@ -295,17 +277,11 @@ int main(void) {
     printf("\n[*] 3. Testing Dynamic Sender-Advised Failover via Connection Metadata...\n");
     {
         oavx_stream_config_t pri_tx_cfg = {
-            .direction = OAVX_DIR_TRANSMIT,
-            .name = "CAM_PRIMARY_3",
-            .bind_ip = "127.0.0.1"
-        };
+            .direction = OAVX_DIR_TRANSMIT, .name = "CAM_PRIMARY_3", .bind_ip = "127.0.0.1"};
         oavx_stream_t *pri_tx = oavx_stream_open(ctx, &pri_tx_cfg);
 
         oavx_stream_config_t bak_tx_cfg = {
-            .direction = OAVX_DIR_TRANSMIT,
-            .name = "CAM_BACKUP_3",
-            .bind_ip = "127.0.0.1"
-        };
+            .direction = OAVX_DIR_TRANSMIT, .name = "CAM_BACKUP_3", .bind_ip = "127.0.0.1"};
         oavx_stream_t *bak_tx = oavx_stream_open(ctx, &bak_tx_cfg);
 
         const oavx_endpoint_t *pri_ep = oavx_stream_get_endpoint(pri_tx);
@@ -315,12 +291,10 @@ int main(void) {
         oavx_stream_set_failover(pri_tx, bak_ep);
 
         /* Receiver creates connection WITHOUT explicitly knowing backup URL */
-        oavx_stream_config_t rx_cfg = {
-            .direction = OAVX_DIR_RECEIVE,
-            .name = "STUDIO_VIEWER_3",
-            .endpoint = pri_ep->address,
-            .color_format = OAVX_COLOR_FORMAT_FASTEST
-        };
+        oavx_stream_config_t rx_cfg = {.direction = OAVX_DIR_RECEIVE,
+                                       .name = "STUDIO_VIEWER_3",
+                                       .endpoint = pri_ep->address,
+                                       .color_format = OAVX_COLOR_FORMAT_FASTEST};
         oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
 
         /* Wait for connection and metadata propagation */
@@ -384,17 +358,11 @@ int main(void) {
     printf("\n[*] 4. Testing Latching Policy & Debounced Auto-Revert (Flap Prevention)...\n");
     {
         oavx_stream_config_t pri_tx_cfg = {
-            .direction = OAVX_DIR_TRANSMIT,
-            .name = "CAM_PRIMARY_4",
-            .bind_ip = "127.0.0.1"
-        };
+            .direction = OAVX_DIR_TRANSMIT, .name = "CAM_PRIMARY_4", .bind_ip = "127.0.0.1"};
         oavx_stream_t *pri_tx = oavx_stream_open(ctx, &pri_tx_cfg);
 
         oavx_stream_config_t bak_tx_cfg = {
-            .direction = OAVX_DIR_TRANSMIT,
-            .name = "CAM_BACKUP_4",
-            .bind_ip = "127.0.0.1"
-        };
+            .direction = OAVX_DIR_TRANSMIT, .name = "CAM_BACKUP_4", .bind_ip = "127.0.0.1"};
         oavx_stream_t *bak_tx = oavx_stream_open(ctx, &bak_tx_cfg);
 
         const oavx_endpoint_t *pri_ep = oavx_stream_get_endpoint(pri_tx);
@@ -404,12 +372,10 @@ int main(void) {
         strncpy(saved_pri_url, pri_ep->address, sizeof(saved_pri_url) - 1);
         saved_pri_url[sizeof(saved_pri_url) - 1] = '\0';
 
-        oavx_stream_config_t rx_cfg = {
-            .direction = OAVX_DIR_RECEIVE,
-            .name = "STUDIO_VIEWER_4",
-            .endpoint = pri_ep->address,
-            .color_format = OAVX_COLOR_FORMAT_FASTEST
-        };
+        oavx_stream_config_t rx_cfg = {.direction = OAVX_DIR_RECEIVE,
+                                       .name = "STUDIO_VIEWER_4",
+                                       .endpoint = pri_ep->address,
+                                       .color_format = OAVX_COLOR_FORMAT_FASTEST};
         oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
 
         oavx_stream_set_failover(rx, bak_ep);
@@ -452,7 +418,8 @@ int main(void) {
             return 1;
         }
 
-        /* 4A. Verify LATCHING: Re-open Primary transmitter on the same port/endpoint, verify receiver stays on backup */
+        /* 4A. Verify LATCHING: Re-open Primary transmitter on the same port/endpoint, verify receiver stays on backup
+         */
         pri_tx = oavx_stream_open(ctx, &pri_tx_cfg);
         fill_test_video(&v_pri, 0x99);
         oavx_stream_send_video(pri_tx, &v_pri);

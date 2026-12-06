@@ -17,7 +17,7 @@
 #include "openavx.h"
 #include "openavx_cli.h"
 
-static void print_usage(const char* prog) {
+static void print_usage(const char *prog) {
     printf("OpenAVX Network Source Finder\n");
     printf("Usage: %s [options]\n\n", prog);
     printf("Options:\n");
@@ -34,49 +34,47 @@ static void print_usage(const char* prog) {
     printf("  %s --json                  # Output results formatted as JSON array\n", prog);
 }
 
-int openavx_cmd_find(int argc, char** argv) {
+int openavx_cmd_find(int argc, char **argv) {
     optind = 1;
     int timeout_ms = 1500;
-    const char* groups = NULL;
-    const char* extra_ips = NULL;
+    const char *groups = NULL;
+    const char *extra_ips = NULL;
     bool json_output = false;
     bool quiet_output = false;
 
-    static struct option long_opts[] = {
-        {"wait",      required_argument, 0, 'w'},
-        {"groups",    required_argument, 0, 'g'},
-        {"extra-ips", required_argument, 0, 'e'},
-        {"json",      no_argument,       0, 'j'},
-        {"quiet",     no_argument,       0, 'q'},
-        {"help",      no_argument,       0, 'h'},
-        {0, 0, 0, 0}
-    };
+    static struct option long_opts[] = {{"wait", required_argument, 0, 'w'},
+                                        {"groups", required_argument, 0, 'g'},
+                                        {"extra-ips", required_argument, 0, 'e'},
+                                        {"json", no_argument, 0, 'j'},
+                                        {"quiet", no_argument, 0, 'q'},
+                                        {"help", no_argument, 0, 'h'},
+                                        {0, 0, 0, 0}};
 
     int opt;
     while ((opt = getopt_long(argc, argv, "w:g:e:jqh", long_opts, NULL)) != -1) {
         switch (opt) {
-            case 'w':
-                timeout_ms = atoi(optarg);
-                if (timeout_ms <= 0) timeout_ms = 1500;
-                break;
-            case 'g':
-                groups = optarg;
-                break;
-            case 'e':
-                extra_ips = optarg;
-                break;
-            case 'j':
-                json_output = true;
-                break;
-            case 'q':
-                quiet_output = true;
-                break;
-            case 'h':
-                print_usage(argv[0]);
-                return 0;
-            default:
-                print_usage(argv[0]);
-                return 1;
+        case 'w':
+            timeout_ms = atoi(optarg);
+            if (timeout_ms <= 0) timeout_ms = 1500;
+            break;
+        case 'g':
+            groups = optarg;
+            break;
+        case 'e':
+            extra_ips = optarg;
+            break;
+        case 'j':
+            json_output = true;
+            break;
+        case 'q':
+            quiet_output = true;
+            break;
+        case 'h':
+            print_usage(argv[0]);
+            return 0;
+        default:
+            print_usage(argv[0]);
+            return 1;
         }
     }
 
@@ -119,10 +117,9 @@ int openavx_cmd_find(int argc, char** argv) {
     if (json_output) {
         printf("[\n");
         for (size_t i = 0; i < num_sources; ++i) {
-            const char* name = sources[i].name ? sources[i].name : "";
-            const char* url = sources[i].address ? sources[i].address : "";
-            printf("  {\"name\": \"%s\", \"url\": \"%s\"}%s\n",
-                   name, url, (i + 1 < num_sources) ? "," : "");
+            const char *name = sources[i].name ? sources[i].name : "";
+            const char *url = sources[i].address ? sources[i].address : "";
+            printf("  {\"name\": \"%s\", \"url\": \"%s\"}%s\n", name, url, (i + 1 < num_sources) ? "," : "");
         }
         printf("]\n");
     } else if (quiet_output) {
@@ -139,9 +136,7 @@ int openavx_cmd_find(int argc, char** argv) {
         } else {
             printf("Found %zu active OpenAVX source%s:\n", num_sources, num_sources == 1 ? "" : "s");
             for (size_t i = 0; i < num_sources; ++i) {
-                printf("  [%zu] %-30s -> %s\n",
-                       i,
-                       sources[i].name ? sources[i].name : "(Unnamed)",
+                printf("  [%zu] %-30s -> %s\n", i, sources[i].name ? sources[i].name : "(Unnamed)",
                        sources[i].address ? sources[i].address : "mDNS");
             }
         }

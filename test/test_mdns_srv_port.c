@@ -25,12 +25,12 @@ typedef struct {
 } mdns_case_t;
 
 static const mdns_case_t k_cases[] = {
-    {"GhostTX-OBS", 7960},                                              /* 11 chars -> PTR rd_len == 33 (0x0021) */
-    {"A", 5961},                                                        /* 1 char */
-    {"1234567890", 7961},                                               /* 10 chars */
-    {"12345678901", 12345},                                             /* 11 chars -> PTR rd_len == 33 (0x0021) */
-    {"123456789012", 8080},                                             /* 12 chars */
-    {"NameWith!Bang", 9001},                                            /* contains '!' (0x21) */
+    {"GhostTX-OBS", 7960},   /* 11 chars -> PTR rd_len == 33 (0x0021) */
+    {"A", 5961},             /* 1 char */
+    {"1234567890", 7961},    /* 10 chars */
+    {"12345678901", 12345},  /* 11 chars -> PTR rd_len == 33 (0x0021) */
+    {"123456789012", 8080},  /* 12 chars */
+    {"NameWith!Bang", 9001}, /* contains '!' (0x21) */
     {"MaxLenStreamName_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_01234567", 65000}, /* 63 chars */
 };
 

@@ -19,8 +19,8 @@
  * Background routing worker pumping video, audio, and metadata frames from the routed
  * source receiver to transmitter while forwarding downstream tally state upstream.
  */
-static void* avx_routing_worker(void* arg) {
-    avx_routing_ctx_t* slot = (avx_routing_ctx_t*)arg;
+static void *avx_routing_worker(void *arg) {
+    avx_routing_ctx_t *slot = (avx_routing_ctx_t *)arg;
 
     while (1) {
         avx_mutex_lock(&slot->lock);
@@ -65,9 +65,12 @@ static void* avx_routing_worker(void* arg) {
         avx_mutex_unlock(&slot->lock);
 
         if (!still_valid) {
-            if (ftype == OAVX_FRAME_TYPE_VIDEO) avx_rx_free_video(rx, &video);
-            else if (ftype == OAVX_FRAME_TYPE_AUDIO) avx_rx_free_audio(rx, &audio);
-            else if (ftype == OAVX_FRAME_TYPE_METADATA) avx_rx_free_metadata(rx, &meta);
+            if (ftype == OAVX_FRAME_TYPE_VIDEO)
+                avx_rx_free_video(rx, &video);
+            else if (ftype == OAVX_FRAME_TYPE_AUDIO)
+                avx_rx_free_audio(rx, &audio);
+            else if (ftype == OAVX_FRAME_TYPE_METADATA)
+                avx_rx_free_metadata(rx, &meta);
             continue;
         }
 
@@ -85,7 +88,7 @@ static void* avx_routing_worker(void* arg) {
     return NULL;
 }
 
-avx_router_instance_t avx_router_create(const avx_router_config_t* p_create_settings) {
+avx_router_instance_t avx_router_create(const avx_router_config_t *p_create_settings) {
     avx_mutex_lock(&g_avx_state.global_lock);
     if (!g_avx_state.initialized) {
         avx_mutex_unlock(&g_avx_state.global_lock);
@@ -93,7 +96,7 @@ avx_router_instance_t avx_router_create(const avx_router_config_t* p_create_sett
         avx_mutex_lock(&g_avx_state.global_lock);
     }
 
-    avx_routing_ctx_t* slot = NULL;
+    avx_routing_ctx_t *slot = NULL;
     for (int i = 0; i < AVX_MAX_SESSIONS; ++i) {
         if (!g_avx_state.routing_slots[i].in_use) {
             slot = &g_avx_state.routing_slots[i];
@@ -115,11 +118,7 @@ avx_router_instance_t avx_router_create(const avx_router_config_t* p_create_sett
     slot->last_tally.flags = OAVX_TALLY_NONE;
 
     avx_tx_config_t default_settings = {
-        .name = "OpenAVX (Routing)",
-        .groups = NULL,
-        .clock_video = true,
-        .clock_audio = true
-    };
+        .name = "OpenAVX (Routing)", .groups = NULL, .clock_video = true, .clock_audio = true};
     avx_tx_config_t send_settings;
     memset(&send_settings, 0, sizeof(send_settings));
     if (p_create_settings) {
@@ -158,7 +157,7 @@ avx_router_instance_t avx_router_create(const avx_router_config_t* p_create_sett
 
 void avx_router_destroy(avx_router_instance_t p_instance) {
     if (!p_instance) return;
-    avx_routing_ctx_t* slot = (avx_routing_ctx_t*)p_instance;
+    avx_routing_ctx_t *slot = (avx_routing_ctx_t *)p_instance;
 
     avx_mutex_lock(&slot->lock);
     slot->stop_requested = true;
@@ -178,7 +177,7 @@ void avx_router_destroy(avx_router_instance_t p_instance) {
     avx_mutex_unlock(&slot->lock);
 
     if (rx) {
-        oavx_tally_t off_tally = { .flags = OAVX_TALLY_NONE };
+        oavx_tally_t off_tally = {.flags = OAVX_TALLY_NONE};
         avx_rx_set_tally(rx, &off_tally);
         avx_rx_destroy(rx);
     }
@@ -195,9 +194,9 @@ void avx_router_destroy(avx_router_instance_t p_instance) {
 }
 
 /* Seamlessly switches routed input source without disconnecting downstream transmitter subscribers. */
-bool avx_router_route(avx_router_instance_t p_instance, const oavx_endpoint_t* p_source) {
+bool avx_router_route(avx_router_instance_t p_instance, const oavx_endpoint_t *p_source) {
     if (!p_instance) return false;
-    avx_routing_ctx_t* slot = (avx_routing_ctx_t*)p_instance;
+    avx_routing_ctx_t *slot = (avx_routing_ctx_t *)p_instance;
 
     if (!p_source || (!p_source->name && !p_source->address)) {
         return avx_router_clear(p_instance);
@@ -217,13 +216,11 @@ bool avx_router_route(avx_router_instance_t p_instance, const oavx_endpoint_t* p
     avx_mutex_unlock(&slot->lock);
 
     /* Create new receiver connecting to the new source */
-    avx_rx_config_t recv_create = {
-        .source_to_connect_to = *p_source,
-        .color_format = OAVX_COLOR_FORMAT_FASTEST,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .allow_video_fields = false,
-        .name = "avx_router_rx"
-    };
+    avx_rx_config_t recv_create = {.source_to_connect_to = *p_source,
+                                   .color_format = OAVX_COLOR_FORMAT_FASTEST,
+                                   .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                   .allow_video_fields = false,
+                                   .name = "avx_router_rx"};
     avx_rx_instance_t new_recv = avx_rx_create(&recv_create);
     if (!new_recv) return false;
 
@@ -252,7 +249,7 @@ bool avx_router_route(avx_router_instance_t p_instance, const oavx_endpoint_t* p
 
     /* Disconnect old source cleanly */
     if (old_recv) {
-        oavx_tally_t off_tally = { .flags = OAVX_TALLY_NONE };
+        oavx_tally_t off_tally = {.flags = OAVX_TALLY_NONE};
         avx_rx_set_tally(old_recv, &off_tally);
         avx_rx_destroy(old_recv);
     }
@@ -268,7 +265,7 @@ bool avx_router_route(avx_router_instance_t p_instance, const oavx_endpoint_t* p
 /* Clears routed source and transitions router to idle standby awaiting new input selection. */
 bool avx_router_clear(avx_router_instance_t p_instance) {
     if (!p_instance) return false;
-    avx_routing_ctx_t* slot = (avx_routing_ctx_t*)p_instance;
+    avx_routing_ctx_t *slot = (avx_routing_ctx_t *)p_instance;
 
     avx_mutex_lock(&slot->lock);
     avx_rx_instance_t old_recv = slot->p_recv;
@@ -281,7 +278,7 @@ bool avx_router_clear(avx_router_instance_t p_instance) {
     avx_mutex_unlock(&slot->lock);
 
     if (old_recv) {
-        oavx_tally_t off_tally = { .flags = OAVX_TALLY_NONE };
+        oavx_tally_t off_tally = {.flags = OAVX_TALLY_NONE};
         avx_rx_set_tally(old_recv, &off_tally);
         avx_rx_destroy(old_recv);
     }
@@ -290,13 +287,13 @@ bool avx_router_clear(avx_router_instance_t p_instance) {
 }
 
 oavx_endpoint_t avx_router_get_source(avx_router_instance_t p_instance) {
-    oavx_endpoint_t src = { .name = NULL, .address = NULL, .port = 0, .group = NULL };
+    oavx_endpoint_t src = {.name = NULL, .address = NULL, .port = 0, .group = NULL};
     if (!p_instance) return src;
-    avx_routing_ctx_t* slot = (avx_routing_ctx_t*)p_instance;
+    avx_routing_ctx_t *slot = (avx_routing_ctx_t *)p_instance;
 
     avx_mutex_lock(&slot->lock);
     if (slot->p_send) {
-        avx_send_ctx_t* send = (avx_send_ctx_t*)slot->p_send;
+        avx_send_ctx_t *send = (avx_send_ctx_t *)slot->p_send;
         src.name = send->name;
         static AVX_THREAD_LOCAL char url_buf[128];
         snprintf(url_buf, sizeof(url_buf), "127.0.0.1:%u", send->port);

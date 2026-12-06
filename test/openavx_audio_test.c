@@ -23,21 +23,23 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-#define ASSERT_TRUE(cond) do { \
-    if (!(cond)) { \
-        fprintf(stderr, "[FAIL] %s:%d: Assertion '%s' failed\n", __FILE__, __LINE__, #cond); \
-        exit(1); \
-    } \
-} while(0)
+#define ASSERT_TRUE(cond)                                                                                              \
+    do {                                                                                                               \
+        if (!(cond)) {                                                                                                 \
+            fprintf(stderr, "[FAIL] %s:%d: Assertion '%s' failed\n", __FILE__, __LINE__, #cond);                       \
+            exit(1);                                                                                                   \
+        }                                                                                                              \
+    } while (0)
 
-#define ASSERT_NEAR(a, b, eps) do { \
-    float _diff = fabsf((float)(a) - (float)(b)); \
-    if (_diff > (eps)) { \
-        fprintf(stderr, "[FAIL] %s:%d: Assertion '%s' =~ '%s' failed (diff=%f, eps=%f, a=%f, b=%f)\n", \
-                __FILE__, __LINE__, #a, #b, _diff, (float)(eps), (float)(a), (float)(b)); \
-        exit(1); \
-    } \
-} while(0)
+#define ASSERT_NEAR(a, b, eps)                                                                                         \
+    do {                                                                                                               \
+        float _diff = fabsf((float)(a) - (float)(b));                                                                  \
+        if (_diff > (eps)) {                                                                                           \
+            fprintf(stderr, "[FAIL] %s:%d: Assertion '%s' =~ '%s' failed (diff=%f, eps=%f, a=%f, b=%f)\n", __FILE__,   \
+                    __LINE__, #a, #b, _diff, (float)(eps), (float)(a), (float)(b));                                    \
+            exit(1);                                                                                                   \
+        }                                                                                                              \
+    } while (0)
 
 /* ========================================================================= */
 /* TEST 1: 5.1 DOWNMIXING TO STEREO                                          */
@@ -46,19 +48,20 @@
 static void test_downmix_5_1(void) {
     printf("[*] Testing 5.1 -> Stereo Downmixing...\n");
     int n = 1024;
-    float* fl  = (float*)calloc(n, sizeof(float));
-    float* fr  = (float*)calloc(n, sizeof(float));
-    float* c   = (float*)calloc(n, sizeof(float));
-    float* lfe = (float*)calloc(n, sizeof(float));
-    float* bl  = (float*)calloc(n, sizeof(float));
-    float* br  = (float*)calloc(n, sizeof(float));
+    float *fl = (float *)calloc(n, sizeof(float));
+    float *fr = (float *)calloc(n, sizeof(float));
+    float *c = (float *)calloc(n, sizeof(float));
+    float *lfe = (float *)calloc(n, sizeof(float));
+    float *bl = (float *)calloc(n, sizeof(float));
+    float *br = (float *)calloc(n, sizeof(float));
 
-    float* out_l = (float*)malloc(n * sizeof(float));
-    float* out_r = (float*)malloc(n * sizeof(float));
-    const float* const in[6] = { fl, fr, c, lfe, bl, br };
+    float *out_l = (float *)malloc(n * sizeof(float));
+    float *out_r = (float *)malloc(n * sizeof(float));
+    const float *const in[6] = {fl, fr, c, lfe, bl, br};
 
     /* 1A: Center-only signal (should appear symmetrically in L and R with -3dB attenuation) */
-    for (int i = 0; i < n; ++i) c[i] = 1.0f;
+    for (int i = 0; i < n; ++i)
+        c[i] = 1.0f;
     avx_audio_downmix_5_1_to_stereo(in, out_l, out_r, n, AVX_AUDIO_NORMALIZE_NONE);
     for (int i = 0; i < n; ++i) {
         ASSERT_NEAR(out_l[i], 0.70710678f, 1e-4f);
@@ -67,7 +70,8 @@ static void test_downmix_5_1(void) {
     memset(c, 0, n * sizeof(float));
 
     /* 1B: LFE-only signal (should be muted in ITU-R BS.775 stereo downmix) */
-    for (int i = 0; i < n; ++i) lfe[i] = 1.0f;
+    for (int i = 0; i < n; ++i)
+        lfe[i] = 1.0f;
     avx_audio_downmix_5_1_to_stereo(in, out_l, out_r, n, AVX_AUDIO_NORMALIZE_NONE);
     for (int i = 0; i < n; ++i) {
         ASSERT_NEAR(out_l[i], 0.0f, 1e-6f);
@@ -76,7 +80,8 @@ static void test_downmix_5_1(void) {
     memset(lfe, 0, n * sizeof(float));
 
     /* 1C: Left surround only (should only appear in Left output) */
-    for (int i = 0; i < n; ++i) bl[i] = 0.8f;
+    for (int i = 0; i < n; ++i)
+        bl[i] = 0.8f;
     avx_audio_downmix_5_1_to_stereo(in, out_l, out_r, n, AVX_AUDIO_NORMALIZE_NONE);
     for (int i = 0; i < n; ++i) {
         ASSERT_NEAR(out_l[i], 0.8f * 0.70710678f, 1e-4f);
@@ -88,7 +93,7 @@ static void test_downmix_5_1(void) {
     for (int i = 0; i < n; ++i) {
         fl[i] = 1.0f;
         fr[i] = 1.0f;
-        c[i]  = 1.0f;
+        c[i] = 1.0f;
         bl[i] = 1.0f;
         br[i] = 1.0f;
     }
@@ -108,8 +113,14 @@ static void test_downmix_5_1(void) {
         ASSERT_NEAR(out_l[i], 1.0f, 1e-4f); /* Full-scale inputs normalized by sum */
     }
 
-    free(fl); free(fr); free(c); free(lfe); free(bl); free(br);
-    free(out_l); free(out_r);
+    free(fl);
+    free(fr);
+    free(c);
+    free(lfe);
+    free(bl);
+    free(br);
+    free(out_l);
+    free(out_r);
     printf("  [+] 5.1 Downmix: PASSED\n");
 }
 
@@ -120,14 +131,16 @@ static void test_downmix_5_1(void) {
 static void test_downmix_7_1(void) {
     printf("[*] Testing 7.1 -> Stereo Downmixing...\n");
     int n = 512;
-    float* ch[8];
-    for (int i = 0; i < 8; ++i) ch[i] = (float*)calloc(n, sizeof(float));
-    float* out_l = (float*)malloc(n * sizeof(float));
-    float* out_r = (float*)malloc(n * sizeof(float));
+    float *ch[8];
+    for (int i = 0; i < 8; ++i)
+        ch[i] = (float *)calloc(n, sizeof(float));
+    float *out_l = (float *)malloc(n * sizeof(float));
+    float *out_r = (float *)malloc(n * sizeof(float));
 
     /* Side Left active */
-    for (int i = 0; i < n; ++i) ch[6][i] = 0.5f; /* SL */
-    avx_audio_downmix_7_1_to_stereo((const float* const*)ch, out_l, out_r, n, AVX_AUDIO_NORMALIZE_NONE);
+    for (int i = 0; i < n; ++i)
+        ch[6][i] = 0.5f; /* SL */
+    avx_audio_downmix_7_1_to_stereo((const float *const *)ch, out_l, out_r, n, AVX_AUDIO_NORMALIZE_NONE);
     for (int i = 0; i < n; ++i) {
         ASSERT_NEAR(out_l[i], 0.5f * 0.70710678f, 1e-4f);
         ASSERT_NEAR(out_r[i], 0.0f, 1e-6f);
@@ -135,15 +148,18 @@ static void test_downmix_7_1(void) {
 
     /* Side Right active */
     memset(ch[6], 0, n * sizeof(float));
-    for (int i = 0; i < n; ++i) ch[7][i] = 0.5f; /* SR */
-    avx_audio_downmix_7_1_to_stereo((const float* const*)ch, out_l, out_r, n, AVX_AUDIO_NORMALIZE_NONE);
+    for (int i = 0; i < n; ++i)
+        ch[7][i] = 0.5f; /* SR */
+    avx_audio_downmix_7_1_to_stereo((const float *const *)ch, out_l, out_r, n, AVX_AUDIO_NORMALIZE_NONE);
     for (int i = 0; i < n; ++i) {
         ASSERT_NEAR(out_l[i], 0.0f, 1e-6f);
         ASSERT_NEAR(out_r[i], 0.5f * 0.70710678f, 1e-4f);
     }
 
-    for (int i = 0; i < 8; ++i) free(ch[i]);
-    free(out_l); free(out_r);
+    for (int i = 0; i < 8; ++i)
+        free(ch[i]);
+    free(out_l);
+    free(out_r);
     printf("  [+] 7.1 Downmix: PASSED\n");
 }
 
@@ -154,10 +170,11 @@ static void test_downmix_7_1(void) {
 static void test_quad_and_mono(void) {
     printf("[*] Testing Quad & Stereo-to-Mono Downmixing...\n");
     int n = 256;
-    float* q[4];
-    for (int i = 0; i < 4; ++i) q[i] = (float*)calloc(n, sizeof(float));
-    float* out_l = (float*)malloc(n * sizeof(float));
-    float* out_r = (float*)malloc(n * sizeof(float));
+    float *q[4];
+    for (int i = 0; i < 4; ++i)
+        q[i] = (float *)calloc(n, sizeof(float));
+    float *out_l = (float *)malloc(n * sizeof(float));
+    float *out_r = (float *)malloc(n * sizeof(float));
 
     for (int i = 0; i < n; ++i) {
         q[0][i] = 0.6f; /* FL */
@@ -166,22 +183,25 @@ static void test_quad_and_mono(void) {
         q[3][i] = 0.2f; /* BR */
     }
 
-    avx_audio_downmix_quad_to_stereo((const float* const*)q, out_l, out_r, n, AVX_AUDIO_NORMALIZE_NONE);
+    avx_audio_downmix_quad_to_stereo((const float *const *)q, out_l, out_r, n, AVX_AUDIO_NORMALIZE_NONE);
     for (int i = 0; i < n; ++i) {
         ASSERT_NEAR(out_l[i], 0.6f + 0.2f * 0.70710678f, 1e-4f);
         ASSERT_NEAR(out_r[i], 0.4f + 0.2f * 0.70710678f, 1e-4f);
     }
 
     /* Test Stereo to Mono */
-    float* mono = (float*)malloc(n * sizeof(float));
+    float *mono = (float *)malloc(n * sizeof(float));
     avx_audio_downmix_stereo_to_mono(out_l, out_r, mono, n, AVX_AUDIO_NORMALIZE_ATTEN_3DB);
     for (int i = 0; i < n; ++i) {
         float expected = 0.5f * (out_l[i] + out_r[i]);
         ASSERT_NEAR(mono[i], expected, 1e-4f);
     }
 
-    for (int i = 0; i < 4; ++i) free(q[i]);
-    free(out_l); free(out_r); free(mono);
+    for (int i = 0; i < 4; ++i)
+        free(q[i]);
+    free(out_l);
+    free(out_r);
+    free(mono);
     printf("  [+] Quad & Stereo-to-Mono: PASSED\n");
 }
 
@@ -192,32 +212,36 @@ static void test_quad_and_mono(void) {
 static void test_matrix_mix(void) {
     printf("[*] Testing Arbitrary Matrix Mixing...\n");
     int n = 128;
-    float* in_ch[3];
-    for (int i = 0; i < 3; ++i) in_ch[i] = (float*)malloc(n * sizeof(float));
+    float *in_ch[3];
+    for (int i = 0; i < 3; ++i)
+        in_ch[i] = (float *)malloc(n * sizeof(float));
     for (int i = 0; i < n; ++i) {
         in_ch[0][i] = 1.0f;
         in_ch[1][i] = 2.0f;
         in_ch[2][i] = 3.0f;
     }
 
-    float* out_ch[2];
-    for (int i = 0; i < 2; ++i) out_ch[i] = (float*)malloc(n * sizeof(float));
+    float *out_ch[2];
+    for (int i = 0; i < 2; ++i)
+        out_ch[i] = (float *)malloc(n * sizeof(float));
 
     /* 2x3 matrix */
     const float matrix[6] = {
-        0.5f,  0.25f, 0.1f,   /* Out 0 = 0.5*1 + 0.25*2 + 0.1*3 = 0.5 + 0.5 + 0.3 = 1.3 */
-        0.0f,  1.0f,  0.5f    /* Out 1 = 0 + 1.0*2 + 0.5*3 = 2.0 + 1.5 = 3.5 */
+        0.5f, 0.25f, 0.1f, /* Out 0 = 0.5*1 + 0.25*2 + 0.1*3 = 0.5 + 0.5 + 0.3 = 1.3 */
+        0.0f, 1.0f,  0.5f  /* Out 1 = 0 + 1.0*2 + 0.5*3 = 2.0 + 1.5 = 3.5 */
     };
 
-    avx_audio_matrix_mix((const float* const*)in_ch, 3, out_ch, 2, matrix, n, AVX_AUDIO_NORMALIZE_PEAK);
+    avx_audio_matrix_mix((const float *const *)in_ch, 3, out_ch, 2, matrix, n, AVX_AUDIO_NORMALIZE_PEAK);
     /* Peak is 3.5, normalized to 1.0 */
     for (int i = 0; i < n; ++i) {
         ASSERT_NEAR(out_ch[1][i], 1.0f, 1e-4f);
         ASSERT_NEAR(out_ch[0][i], 1.3f / 3.5f, 1e-4f);
     }
 
-    for (int i = 0; i < 3; ++i) free(in_ch[i]);
-    for (int i = 0; i < 2; ++i) free(out_ch[i]);
+    for (int i = 0; i < 3; ++i)
+        free(in_ch[i]);
+    for (int i = 0; i < 2; ++i)
+        free(out_ch[i]);
     printf("  [+] Matrix Mix: PASSED\n");
 }
 
@@ -229,7 +253,7 @@ static void test_frame_downmix(void) {
     printf("[*] Testing oavx_audio_frame_t Frame Downmix Helper...\n");
     int samples = 480;
     int channels = 6;
-    float* data = (float*)calloc((size_t)channels * samples, sizeof(float));
+    float *data = (float *)calloc((size_t)channels * samples, sizeof(float));
     /* Fill channel 0 (FL) and 1 (FR) */
     for (int i = 0; i < samples; ++i) {
         data[0 * samples + i] = 0.5f;
@@ -258,8 +282,8 @@ static void test_frame_downmix(void) {
     ASSERT_TRUE(dst.sample_rate == 48000);
     ASSERT_TRUE(dst.pts_ns == 12345678LL);
 
-    const float* out_l = (const float*)dst.planes[0];
-    const float* out_r = (const float*)dst.planes[1];
+    const float *out_l = (const float *)dst.planes[0];
+    const float *out_r = (const float *)dst.planes[1];
     for (int i = 0; i < samples; ++i) {
         ASSERT_NEAR(out_l[i], 0.5f, 1e-5f);
         ASSERT_NEAR(out_r[i], 0.25f, 1e-5f);
@@ -278,13 +302,10 @@ static void test_frame_downmix(void) {
 static void test_resampler_exact_count(void) {
     printf("[*] Testing Streaming Resampler Continuity & Exact Sample Counts...\n");
 
-    const int chunk_sizes[] = { 128, 256, 512, 1000 };
-    const avx_audio_resample_mode_e modes[] = {
-        AVX_AUDIO_RESAMPLE_LINEAR,
-        AVX_AUDIO_RESAMPLE_CUBIC,
-        AVX_AUDIO_RESAMPLE_SINC
-    };
-    const char* mode_names[] = { "Linear", "Cubic", "Sinc" };
+    const int chunk_sizes[] = {128, 256, 512, 1000};
+    const avx_audio_resample_mode_e modes[] = {AVX_AUDIO_RESAMPLE_LINEAR, AVX_AUDIO_RESAMPLE_CUBIC,
+                                               AVX_AUDIO_RESAMPLE_SINC};
+    const char *mode_names[] = {"Linear", "Cubic", "Sinc"};
 
     /* 6A: 44.1 kHz -> 48 kHz (exact 48000 output samples for 44100 input samples) */
     for (int m = 0; m < 3; ++m) {
@@ -294,15 +315,15 @@ static void test_resampler_exact_count(void) {
             int out_rate = 48000;
             int total_in = in_rate;
 
-            avx_resampler_t* r = avx_resampler_create(in_rate, out_rate, 2, modes[m]);
+            avx_resampler_t *r = avx_resampler_create(in_rate, out_rate, 2, modes[m]);
             ASSERT_TRUE(r != NULL);
 
-            float* in_l = (float*)malloc(chunk * sizeof(float));
-            float* in_r = (float*)malloc(chunk * sizeof(float));
-            float* out_l = (float*)malloc(2048 * sizeof(float));
-            float* out_r = (float*)malloc(2048 * sizeof(float));
-            const float* in_ch[2] = { in_l, in_r };
-            float* out_ch[2] = { out_l, out_r };
+            float *in_l = (float *)malloc(chunk * sizeof(float));
+            float *in_r = (float *)malloc(chunk * sizeof(float));
+            float *out_l = (float *)malloc(2048 * sizeof(float));
+            float *out_r = (float *)malloc(2048 * sizeof(float));
+            const float *in_ch[2] = {in_l, in_r};
+            float *out_ch[2] = {out_l, out_r};
 
             int total_out = 0;
             int processed_in = 0;
@@ -328,7 +349,10 @@ static void test_resampler_exact_count(void) {
 
             ASSERT_TRUE(total_out == out_rate);
 
-            free(in_l); free(in_r); free(out_l); free(out_r);
+            free(in_l);
+            free(in_r);
+            free(out_l);
+            free(out_r);
             avx_resampler_destroy(r);
         }
         printf("  [+] 44.1k -> 48k Exact 48,000 Samples (%s across all chunk sizes): PASSED\n", mode_names[m]);
@@ -336,7 +360,7 @@ static void test_resampler_exact_count(void) {
 
     /* 6B: 48 kHz -> 44.1 kHz (exact 44100 output samples for 48000 input samples) */
     for (int m = 0; m < 3; ++m) {
-        avx_resampler_t* r = avx_resampler_create(48000, 44100, 1, modes[m]);
+        avx_resampler_t *r = avx_resampler_create(48000, 44100, 1, modes[m]);
         ASSERT_TRUE(r != NULL);
 
         int chunk = 512;
@@ -344,10 +368,10 @@ static void test_resampler_exact_count(void) {
         int processed_in = 0;
         int total_out = 0;
 
-        float* in = (float*)malloc(chunk * sizeof(float));
-        float* out = (float*)malloc(2048 * sizeof(float));
-        const float* in_ch[1] = { in };
-        float* out_ch[1] = { out };
+        float *in = (float *)malloc(chunk * sizeof(float));
+        float *out = (float *)malloc(2048 * sizeof(float));
+        const float *in_ch[1] = {in};
+        float *out_ch[1] = {out};
 
         while (processed_in < total_in) {
             int this_chunk = chunk;
@@ -367,7 +391,8 @@ static void test_resampler_exact_count(void) {
 
         ASSERT_TRUE(total_out == 44100);
 
-        free(in); free(out);
+        free(in);
+        free(out);
         avx_resampler_destroy(r);
         printf("  [+] 48k -> 44.1k Exact 44,100 Samples (%s): PASSED\n", mode_names[m]);
     }
@@ -384,22 +409,19 @@ static void test_resampler_snr(void) {
     int out_rate = 48000;
     float f0 = 1000.0f; /* 1 kHz test tone */
 
-    float* in_buf = (float*)malloc(in_rate * sizeof(float));
+    float *in_buf = (float *)malloc(in_rate * sizeof(float));
     for (int i = 0; i < in_rate; ++i) {
         float t = (float)i / (float)in_rate;
         in_buf[i] = sinf(2.0f * (float)M_PI * f0 * t);
     }
 
-    const avx_audio_resample_mode_e modes[] = {
-        AVX_AUDIO_RESAMPLE_LINEAR,
-        AVX_AUDIO_RESAMPLE_CUBIC,
-        AVX_AUDIO_RESAMPLE_SINC
-    };
-    const float min_snr[] = { 45.0f, 70.0f, 70.0f };
-    const char* mode_names[] = { "Linear", "Cubic", "Windowed Sinc" };
+    const avx_audio_resample_mode_e modes[] = {AVX_AUDIO_RESAMPLE_LINEAR, AVX_AUDIO_RESAMPLE_CUBIC,
+                                               AVX_AUDIO_RESAMPLE_SINC};
+    const float min_snr[] = {45.0f, 70.0f, 70.0f};
+    const char *mode_names[] = {"Linear", "Cubic", "Windowed Sinc"};
 
     for (int m = 0; m < 3; ++m) {
-        float* out_buf = (float*)malloc((out_rate + 256) * sizeof(float));
+        float *out_buf = (float *)malloc((out_rate + 256) * sizeof(float));
 
         int written = avx_audio_resample_simple(in_buf, in_rate, in_rate, out_buf, out_rate + 256, out_rate, modes[m]);
         ASSERT_TRUE(written >= out_rate);
@@ -439,11 +461,11 @@ static void test_resampler_snr(void) {
 static void test_frame_resample(void) {
     printf("[*] Testing oavx_audio_frame_t Frame Resampling Helper...\n");
 
-    avx_resampler_t* r = avx_resampler_create(44100, 48000, 2, AVX_AUDIO_RESAMPLE_CUBIC);
+    avx_resampler_t *r = avx_resampler_create(44100, 48000, 2, AVX_AUDIO_RESAMPLE_CUBIC);
     ASSERT_TRUE(r != NULL);
 
     int in_samples = 441;
-    float* in_data = (float*)calloc(2 * in_samples, sizeof(float));
+    float *in_data = (float *)calloc(2 * in_samples, sizeof(float));
     for (int i = 0; i < in_samples; ++i) {
         in_data[i] = 0.3f;
         in_data[in_samples + i] = 0.7f;
@@ -495,27 +517,27 @@ static void test_audio_jitter_buffer(void) {
         .max_cushion_ms = 35     /* 1680 samples */
     };
 
-    avx_audio_jitter_t* jb = avx_audio_jitter_create(&cfg);
+    avx_audio_jitter_t *jb = avx_audio_jitter_create(&cfg);
     ASSERT_TRUE(jb != NULL);
     ASSERT_TRUE(avx_audio_jitter_get_depth_samples(jb) == 0);
     ASSERT_NEAR(avx_audio_jitter_get_depth_ms(jb), 0.0f, 1e-4f);
 
     /* 1. Pre-roll verification: pushing less than target cushion outputs pre-roll silence */
     const int chunk1_len = 480;
-    float* in_l = (float*)malloc(chunk1_len * sizeof(float));
-    float* in_r = (float*)malloc(chunk1_len * sizeof(float));
+    float *in_l = (float *)malloc(chunk1_len * sizeof(float));
+    float *in_r = (float *)malloc(chunk1_len * sizeof(float));
     for (int i = 0; i < chunk1_len; ++i) {
         in_l[i] = 0.5f;
         in_r[i] = -0.5f;
     }
-    const float* in_ch[2] = { in_l, in_r };
+    const float *in_ch[2] = {in_l, in_r};
     avx_audio_jitter_push(jb, in_ch, chunk1_len);
     ASSERT_TRUE(avx_audio_jitter_get_depth_samples(jb) == 480);
 
     /* Pull 240 samples during pre-roll -> should deliver pre-roll silence */
-    float* out_l = (float*)malloc(480 * sizeof(float));
-    float* out_r = (float*)malloc(480 * sizeof(float));
-    float* out_ch[2] = { out_l, out_r };
+    float *out_l = (float *)malloc(480 * sizeof(float));
+    float *out_r = (float *)malloc(480 * sizeof(float));
+    float *out_ch[2] = {out_l, out_r};
 
     int pulled = avx_audio_jitter_pull(jb, out_ch, 240);
     ASSERT_TRUE(pulled == 240);
@@ -648,9 +670,9 @@ static void test_channel_layouts_and_masks(void) {
     f32.channels = 32;
     f32.channel_mask = avx_audio_layout_to_mask(AVX_AUDIO_LAYOUT_BROADCAST_32CH);
     for (int i = 0; i < 32; ++i) {
-        f32.planes[i] = (void*)(uintptr_t)(0x1000 + i * 8);
+        f32.planes[i] = (void *)(uintptr_t)(0x1000 + i * 8);
     }
-    ASSERT_TRUE(f32.planes[31] == (void*)(uintptr_t)(0x1000 + 31 * 8));
+    ASSERT_TRUE(f32.planes[31] == (void *)(uintptr_t)(0x1000 + 31 * 8));
 
     printf("  [+] Channel Layouts, Semantic Masks & 32-Channel Semantics: PASSED\n");
 }
@@ -665,32 +687,37 @@ static void test_audio_route_channels(void) {
 
     /* 1. 1:1 Identity routing with NULL map */
     {
-        float* in[4];
-        float* out[4];
+        float *in[4];
+        float *out[4];
         for (int c = 0; c < 4; ++c) {
-            in[c] = (float*)malloc(n * sizeof(float));
-            out[c] = (float*)malloc(n * sizeof(float));
-            for (int i = 0; i < n; ++i) in[c][i] = (float)(c + 1) * 10.0f + (float)i;
+            in[c] = (float *)malloc(n * sizeof(float));
+            out[c] = (float *)malloc(n * sizeof(float));
+            for (int i = 0; i < n; ++i)
+                in[c][i] = (float)(c + 1) * 10.0f + (float)i;
         }
 
-        avx_audio_route_channels((const float* const*)in, 4, out, 4, NULL, NULL, n);
+        avx_audio_route_channels((const float *const *)in, 4, out, 4, NULL, NULL, n);
         for (int c = 0; c < 4; ++c) {
             for (int i = 0; i < n; ++i) {
                 ASSERT_NEAR(out[c][i], in[c][i], 1e-6f);
             }
         }
 
-        for (int c = 0; c < 4; ++c) { free(in[c]); free(out[c]); }
+        for (int c = 0; c < 4; ++c) {
+            free(in[c]);
+            free(out[c]);
+        }
     }
 
     /* 2. Custom shuffle, track duplication, and muting (-1) with gains */
     {
-        float* in[4];
-        float* out[4];
+        float *in[4];
+        float *out[4];
         for (int c = 0; c < 4; ++c) {
-            in[c] = (float*)malloc(n * sizeof(float));
-            out[c] = (float*)malloc(n * sizeof(float));
-            for (int i = 0; i < n; ++i) in[c][i] = 1.0f + (float)c;
+            in[c] = (float *)malloc(n * sizeof(float));
+            out[c] = (float *)malloc(n * sizeof(float));
+            for (int i = 0; i < n; ++i)
+                in[c][i] = 1.0f + (float)c;
         }
 
         /* out[0] = in[3] * 0.5f
@@ -698,10 +725,10 @@ static void test_audio_route_channels(void) {
          * out[2] = -1 (muted -> 0.0f)
          * out[3] = in[0] * 0.25f (duplicated in[0])
          */
-        int8_t map[4] = { 3, 0, -1, 0 };
-        float gains[4] = { 0.5f, 1.0f, 1.0f, 0.25f };
+        int8_t map[4] = {3, 0, -1, 0};
+        float gains[4] = {0.5f, 1.0f, 1.0f, 0.25f};
 
-        avx_audio_route_channels((const float* const*)in, 4, out, 4, map, gains, n);
+        avx_audio_route_channels((const float *const *)in, 4, out, 4, map, gains, n);
 
         for (int i = 0; i < n; ++i) {
             ASSERT_NEAR(out[0][i], 4.0f * 0.5f, 1e-6f);  /* in[3]=4.0 * 0.5 = 2.0 */
@@ -710,45 +737,51 @@ static void test_audio_route_channels(void) {
             ASSERT_NEAR(out[3][i], 1.0f * 0.25f, 1e-6f); /* in[0]=1.0 * 0.25 = 0.25 */
         }
 
-        for (int c = 0; c < 4; ++c) { free(in[c]); free(out[c]); }
+        for (int c = 0; c < 4; ++c) {
+            free(in[c]);
+            free(out[c]);
+        }
     }
 
     /* 3. In-place aliasing channel swap */
     {
-        float* ch[2];
-        ch[0] = (float*)malloc(n * sizeof(float));
-        ch[1] = (float*)malloc(n * sizeof(float));
+        float *ch[2];
+        ch[0] = (float *)malloc(n * sizeof(float));
+        ch[1] = (float *)malloc(n * sizeof(float));
         for (int i = 0; i < n; ++i) {
             ch[0][i] = 111.0f;
             ch[1][i] = 222.0f;
         }
 
-        int8_t swap_map[2] = { 1, 0 };
-        avx_audio_route_channels((const float* const*)ch, 2, ch, 2, swap_map, NULL, n);
+        int8_t swap_map[2] = {1, 0};
+        avx_audio_route_channels((const float *const *)ch, 2, ch, 2, swap_map, NULL, n);
 
         for (int i = 0; i < n; ++i) {
             ASSERT_NEAR(ch[0][i], 222.0f, 1e-6f);
             ASSERT_NEAR(ch[1][i], 111.0f, 1e-6f);
         }
 
-        free(ch[0]); free(ch[1]);
+        free(ch[0]);
+        free(ch[1]);
     }
 
     /* 4. 32-Channel Broadcast Shuffler */
     {
-        float* in32[32];
-        float* out32[32];
+        float *in32[32];
+        float *out32[32];
         for (int c = 0; c < 32; ++c) {
-            in32[c] = (float*)malloc(n * sizeof(float));
-            out32[c] = (float*)malloc(n * sizeof(float));
-            for (int i = 0; i < n; ++i) in32[c][i] = (float)(c + 1);
+            in32[c] = (float *)malloc(n * sizeof(float));
+            out32[c] = (float *)malloc(n * sizeof(float));
+            for (int i = 0; i < n; ++i)
+                in32[c][i] = (float)(c + 1);
         }
 
         /* Reverse 32 channels */
         int8_t rev_map[32];
-        for (int c = 0; c < 32; ++c) rev_map[c] = (int8_t)(31 - c);
+        for (int c = 0; c < 32; ++c)
+            rev_map[c] = (int8_t)(31 - c);
 
-        avx_audio_route_channels((const float* const*)in32, 32, out32, 32, rev_map, NULL, n);
+        avx_audio_route_channels((const float *const *)in32, 32, out32, 32, rev_map, NULL, n);
         for (int c = 0; c < 32; ++c) {
             float expected = (float)(32 - c);
             for (int i = 0; i < n; ++i) {
@@ -756,7 +789,10 @@ static void test_audio_route_channels(void) {
             }
         }
 
-        for (int c = 0; c < 32; ++c) { free(in32[c]); free(out32[c]); }
+        for (int c = 0; c < 32; ++c) {
+            free(in32[c]);
+            free(out32[c]);
+        }
     }
 
     /* 5. Frame-level routing helper (avx_audio_frame_route_channels) */
@@ -767,26 +803,26 @@ static void test_audio_route_channels(void) {
         src_frame.frames = (uint32_t)n;
         src_frame.sample_rate = 48000;
         src_frame.format = OAVX_AUDIO_FMT_FLT_PLANAR;
-        float* p0 = (float*)malloc(2 * n * sizeof(float));
+        float *p0 = (float *)malloc(2 * n * sizeof(float));
         src_frame.planes[0] = p0;
         src_frame.planes[1] = p0 + n;
         for (int i = 0; i < n; ++i) {
-            ((float*)src_frame.planes[0])[i] = 10.0f;
-            ((float*)src_frame.planes[1])[i] = 20.0f;
+            ((float *)src_frame.planes[0])[i] = 10.0f;
+            ((float *)src_frame.planes[1])[i] = 20.0f;
         }
 
         oavx_audio_frame_t dst_frame;
-        int8_t map4[4] = { 1, 0, -1, 0 };
+        int8_t map4[4] = {1, 0, -1, 0};
         bool ok = avx_audio_frame_route_channels(&src_frame, &dst_frame, map4, NULL, 4);
         ASSERT_TRUE(ok);
         ASSERT_TRUE(dst_frame.channels == 4);
         ASSERT_TRUE(dst_frame.frames == (uint32_t)n);
 
         for (int i = 0; i < n; ++i) {
-            ASSERT_NEAR(((float*)dst_frame.planes[0])[i], 20.0f, 1e-6f);
-            ASSERT_NEAR(((float*)dst_frame.planes[1])[i], 10.0f, 1e-6f);
-            ASSERT_NEAR(((float*)dst_frame.planes[2])[i], 0.0f, 1e-6f);
-            ASSERT_NEAR(((float*)dst_frame.planes[3])[i], 10.0f, 1e-6f);
+            ASSERT_NEAR(((float *)dst_frame.planes[0])[i], 20.0f, 1e-6f);
+            ASSERT_NEAR(((float *)dst_frame.planes[1])[i], 10.0f, 1e-6f);
+            ASSERT_NEAR(((float *)dst_frame.planes[2])[i], 0.0f, 1e-6f);
+            ASSERT_NEAR(((float *)dst_frame.planes[3])[i], 10.0f, 1e-6f);
         }
 
         avx_audio_frame_free_data(&dst_frame);
@@ -803,19 +839,20 @@ static void test_audio_route_channels(void) {
 static void test_downmix_5_1_ltrt(void) {
     printf("[*] Testing 5.1 -> Lt/Rt Matrix Downmixing...\n");
     int n = 1024;
-    float* fl  = (float*)calloc(n, sizeof(float));
-    float* fr  = (float*)calloc(n, sizeof(float));
-    float* c   = (float*)calloc(n, sizeof(float));
-    float* lfe = (float*)calloc(n, sizeof(float));
-    float* bl  = (float*)calloc(n, sizeof(float));
-    float* br  = (float*)calloc(n, sizeof(float));
+    float *fl = (float *)calloc(n, sizeof(float));
+    float *fr = (float *)calloc(n, sizeof(float));
+    float *c = (float *)calloc(n, sizeof(float));
+    float *lfe = (float *)calloc(n, sizeof(float));
+    float *bl = (float *)calloc(n, sizeof(float));
+    float *br = (float *)calloc(n, sizeof(float));
 
-    float* out_l = (float*)malloc(n * sizeof(float));
-    float* out_r = (float*)malloc(n * sizeof(float));
-    const float* const in[6] = { fl, fr, c, lfe, bl, br };
+    float *out_l = (float *)malloc(n * sizeof(float));
+    float *out_r = (float *)malloc(n * sizeof(float));
+    const float *const in[6] = {fl, fr, c, lfe, bl, br};
 
     /* 1. Center-only: appears in-phase in both Lt and Rt at 0.7071 */
-    for (int i = 0; i < n; ++i) c[i] = 1.0f;
+    for (int i = 0; i < n; ++i)
+        c[i] = 1.0f;
     avx_audio_downmix_5_1_to_ltrt(in, out_l, out_r, n, AVX_AUDIO_NORMALIZE_NONE);
     for (int i = 0; i < n; ++i) {
         ASSERT_NEAR(out_l[i], 0.70710678f, 1e-4f);
@@ -823,27 +860,33 @@ static void test_downmix_5_1_ltrt(void) {
         /* In matrix decoder, (Lt - Rt) cancels Center completely */
         ASSERT_NEAR(out_l[i] - out_r[i], 0.0f, 1e-5f);
     }
-    for (int i = 0; i < n; ++i) c[i] = 0.0f;
+    for (int i = 0; i < n; ++i)
+        c[i] = 0.0f;
 
     /* 2. Left-only / Right-only */
-    for (int i = 0; i < n; ++i) fl[i] = 1.0f;
+    for (int i = 0; i < n; ++i)
+        fl[i] = 1.0f;
     avx_audio_downmix_5_1_to_ltrt(in, out_l, out_r, n, AVX_AUDIO_NORMALIZE_NONE);
     for (int i = 0; i < n; ++i) {
         ASSERT_NEAR(out_l[i], 1.0f, 1e-4f);
         ASSERT_NEAR(out_r[i], 0.0f, 1e-4f);
     }
-    for (int i = 0; i < n; ++i) fl[i] = 0.0f;
+    for (int i = 0; i < n; ++i)
+        fl[i] = 0.0f;
 
-    for (int i = 0; i < n; ++i) fr[i] = 1.0f;
+    for (int i = 0; i < n; ++i)
+        fr[i] = 1.0f;
     avx_audio_downmix_5_1_to_ltrt(in, out_l, out_r, n, AVX_AUDIO_NORMALIZE_NONE);
     for (int i = 0; i < n; ++i) {
         ASSERT_NEAR(out_l[i], 0.0f, 1e-4f);
         ASSERT_NEAR(out_r[i], 1.0f, 1e-4f);
     }
-    for (int i = 0; i < n; ++i) fr[i] = 0.0f;
+    for (int i = 0; i < n; ++i)
+        fr[i] = 0.0f;
 
     /* 3. Surround Left (BL): Lt = -0.7071, Rt = +0.7071 (180 deg phase steering) */
-    for (int i = 0; i < n; ++i) bl[i] = 1.0f;
+    for (int i = 0; i < n; ++i)
+        bl[i] = 1.0f;
     avx_audio_downmix_5_1_to_ltrt(in, out_l, out_r, n, AVX_AUDIO_NORMALIZE_NONE);
     for (int i = 0; i < n; ++i) {
         ASSERT_NEAR(out_l[i], -0.70710678f, 1e-4f);
@@ -851,22 +894,25 @@ static void test_downmix_5_1_ltrt(void) {
         /* In matrix decoder sum (Lt + Rt), Surround cancels completely */
         ASSERT_NEAR(out_l[i] + out_r[i], 0.0f, 1e-5f);
     }
-    for (int i = 0; i < n; ++i) bl[i] = 0.0f;
+    for (int i = 0; i < n; ++i)
+        bl[i] = 0.0f;
 
     /* 4. Surround Right (BR): Lt = -0.7071, Rt = +0.7071 */
-    for (int i = 0; i < n; ++i) br[i] = 1.0f;
+    for (int i = 0; i < n; ++i)
+        br[i] = 1.0f;
     avx_audio_downmix_5_1_to_ltrt(in, out_l, out_r, n, AVX_AUDIO_NORMALIZE_NONE);
     for (int i = 0; i < n; ++i) {
         ASSERT_NEAR(out_l[i], -0.70710678f, 1e-4f);
         ASSERT_NEAR(out_r[i], +0.70710678f, 1e-4f);
     }
-    for (int i = 0; i < n; ++i) br[i] = 0.0f;
+    for (int i = 0; i < n; ++i)
+        br[i] = 0.0f;
 
     /* 5. Normalization modes: ATTEN_3DB and PEAK */
     for (int i = 0; i < n; ++i) {
         fl[i] = 0.8f;
         fr[i] = 0.8f;
-        c[i]  = 0.8f;
+        c[i] = 0.8f;
         bl[i] = 0.8f;
         br[i] = 0.8f;
     }
@@ -884,8 +930,14 @@ static void test_downmix_5_1_ltrt(void) {
     }
     ASSERT_NEAR(max_p, 1.0f, 1e-4f);
 
-    free(fl); free(fr); free(c); free(lfe); free(bl); free(br);
-    free(out_l); free(out_r);
+    free(fl);
+    free(fr);
+    free(c);
+    free(lfe);
+    free(bl);
+    free(br);
+    free(out_l);
+    free(out_r);
     printf("  [+] 5.1 -> Lt/Rt Matrix Downmixing: PASSED\n");
 }
 
@@ -897,18 +949,22 @@ static void test_upmix_stereo_to_5_1(void) {
     printf("[*] Testing Stereo -> 5.1 Surround Upmixer...\n");
     int n = 1000;
     int sample_rate = 48000;
-    float* in_l = (float*)calloc(n, sizeof(float));
-    float* in_r = (float*)calloc(n, sizeof(float));
+    float *in_l = (float *)calloc(n, sizeof(float));
+    float *in_r = (float *)calloc(n, sizeof(float));
 
-    float* out[6];
-    for (int c = 0; c < 6; ++c) out[c] = (float*)malloc(n * sizeof(float));
+    float *out[6];
+    for (int c = 0; c < 6; ++c)
+        out[c] = (float *)malloc(n * sizeof(float));
 
     /* 1. Pure Mono Dialogue: L = 1.0, R = 1.0
      * Should extract Center C = 0.7071
      * Surrounds BL, BR must be 0.0 (no bleed of dialogue into rear speakers)
      * Fronts FL and FR are attenuated by center extraction (1.0 - 0.5 * 0.7071 ~= 0.64645)
      */
-    for (int i = 0; i < n; ++i) { in_l[i] = 1.0f; in_r[i] = 1.0f; }
+    for (int i = 0; i < n; ++i) {
+        in_l[i] = 1.0f;
+        in_r[i] = 1.0f;
+    }
     avx_audio_upmix_cfg_t cfg;
     avx_audio_upmix_cfg_default(&cfg);
     cfg.ambient_delay_ms = 0; /* test direct without delay first */
@@ -916,9 +972,9 @@ static void test_upmix_stereo_to_5_1(void) {
     avx_audio_upmix_stereo_to_5_1(in_l, in_r, out, n, sample_rate, &cfg);
 
     for (int i = 0; i < n; ++i) {
-        ASSERT_NEAR(out[2][i], 0.70710678f, 1e-4f);          /* Center */
-        ASSERT_NEAR(out[4][i], 0.0f, 1e-5f);                /* Back Left = 0 */
-        ASSERT_NEAR(out[5][i], 0.0f, 1e-5f);                /* Back Right = 0 */
+        ASSERT_NEAR(out[2][i], 0.70710678f, 1e-4f);               /* Center */
+        ASSERT_NEAR(out[4][i], 0.0f, 1e-5f);                      /* Back Left = 0 */
+        ASSERT_NEAR(out[5][i], 0.0f, 1e-5f);                      /* Back Right = 0 */
         ASSERT_NEAR(out[0][i], 1.0f - 0.5f * 0.70710678f, 1e-4f); /* FL */
         ASSERT_NEAR(out[1][i], 1.0f - 0.5f * 0.70710678f, 1e-4f); /* FR */
     }
@@ -927,15 +983,18 @@ static void test_upmix_stereo_to_5_1(void) {
      * Center C must be 0.0 (cancels completely)
      * Surrounds BL and BR receive maximum energy with opposite phase
      */
-    for (int i = 0; i < n; ++i) { in_l[i] = 1.0f; in_r[i] = -1.0f; }
+    for (int i = 0; i < n; ++i) {
+        in_l[i] = 1.0f;
+        in_r[i] = -1.0f;
+    }
     avx_audio_upmix_stereo_to_5_1(in_l, in_r, out, n, sample_rate, &cfg);
 
     for (int i = 0; i < n; ++i) {
-        ASSERT_NEAR(out[2][i], 0.0f, 1e-5f);                /* Center = 0 */
-        ASSERT_NEAR(out[4][i], 0.70710678f, 1e-4f);         /* BL */
-        ASSERT_NEAR(out[5][i], -0.70710678f, 1e-4f);        /* BR */
-        ASSERT_NEAR(out[0][i], 1.0f, 1e-4f);                /* FL */
-        ASSERT_NEAR(out[1][i], -1.0f, 1e-4f);               /* FR */
+        ASSERT_NEAR(out[2][i], 0.0f, 1e-5f);         /* Center = 0 */
+        ASSERT_NEAR(out[4][i], 0.70710678f, 1e-4f);  /* BL */
+        ASSERT_NEAR(out[5][i], -0.70710678f, 1e-4f); /* BR */
+        ASSERT_NEAR(out[0][i], 1.0f, 1e-4f);         /* FL */
+        ASSERT_NEAR(out[1][i], -1.0f, 1e-4f);        /* FR */
     }
 
     /* 3. Streaming Stateful Upmixer & Ambient Delay Ring Buffer
@@ -945,14 +1004,15 @@ static void test_upmix_stereo_to_5_1(void) {
     {
         avx_audio_upmix_cfg_default(&cfg);
         cfg.ambient_delay_ms = 15; /* 15 ms * 48 = 720 samples */
-        avx_audio_upmixer_t* u = avx_audio_upmixer_create(sample_rate, &cfg);
+        avx_audio_upmixer_t *u = avx_audio_upmixer_create(sample_rate, &cfg);
         ASSERT_TRUE(u != NULL);
 
         int chunk_size = 480; /* 10 ms chunks */
-        float* chk_in_l = (float*)calloc(chunk_size, sizeof(float));
-        float* chk_in_r = (float*)calloc(chunk_size, sizeof(float));
-        float* chk_out[6];
-        for (int c = 0; c < 6; ++c) chk_out[c] = (float*)calloc(chunk_size, sizeof(float));
+        float *chk_in_l = (float *)calloc(chunk_size, sizeof(float));
+        float *chk_in_r = (float *)calloc(chunk_size, sizeof(float));
+        float *chk_out[6];
+        for (int c = 0; c < 6; ++c)
+            chk_out[c] = (float *)calloc(chunk_size, sizeof(float));
 
         /* Put out-of-phase impulse at index 0 of chunk 0: L=1.0, R=-1.0 */
         chk_in_l[0] = 1.0f;
@@ -975,8 +1035,10 @@ static void test_upmix_stereo_to_5_1(void) {
         ASSERT_NEAR(chk_out[4][241], 0.0f, 1e-5f);
 
         avx_audio_upmixer_destroy(u);
-        for (int c = 0; c < 6; ++c) free(chk_out[c]);
-        free(chk_in_l); free(chk_in_r);
+        for (int c = 0; c < 6; ++c)
+            free(chk_out[c]);
+        free(chk_in_l);
+        free(chk_in_r);
     }
 
     /* 4. LFE Butterworth Low-Pass Filter Frequency Response:
@@ -985,10 +1047,11 @@ static void test_upmix_stereo_to_5_1(void) {
      */
     {
         int num_filt_samples = 4800; /* 100 ms */
-        float* low_l = (float*)malloc(num_filt_samples * sizeof(float));
-        float* low_r = (float*)malloc(num_filt_samples * sizeof(float));
-        float* filt_out[6];
-        for (int c = 0; c < 6; ++c) filt_out[c] = (float*)malloc(num_filt_samples * sizeof(float));
+        float *low_l = (float *)malloc(num_filt_samples * sizeof(float));
+        float *low_r = (float *)malloc(num_filt_samples * sizeof(float));
+        float *filt_out[6];
+        for (int c = 0; c < 6; ++c)
+            filt_out[c] = (float *)malloc(num_filt_samples * sizeof(float));
 
         /* 50 Hz sine wave */
         for (int i = 0; i < num_filt_samples; ++i) {
@@ -1024,12 +1087,16 @@ static void test_upmix_stereo_to_5_1(void) {
         /* 5000 Hz is over 5 octaves above 120 Hz -> > 40 dB attenuation */
         ASSERT_TRUE(peak_5khz < 0.01f);
 
-        for (int c = 0; c < 6; ++c) free(filt_out[c]);
-        free(low_l); free(low_r);
+        for (int c = 0; c < 6; ++c)
+            free(filt_out[c]);
+        free(low_l);
+        free(low_r);
     }
 
-    for (int c = 0; c < 6; ++c) free(out[c]);
-    free(in_l); free(in_r);
+    for (int c = 0; c < 6; ++c)
+        free(out[c]);
+    free(in_l);
+    free(in_r);
 
     printf("  [+] Stereo -> 5.1 Surround Upmixer: PASSED\n");
 }
@@ -1057,25 +1124,18 @@ static void test_interleaved_audio_send_formats(void) {
         s32_in[2 * i + 1] = (int32_t)((double)r * 2147483648.0);
     }
 
-    const oavx_audio_format_t fmts[3] = {
-        OAVX_AUDIO_FMT_FLT_INTERLEAVED,
-        OAVX_AUDIO_FMT_S16_INTERLEAVED,
-        OAVX_AUDIO_FMT_S32_INTERLEAVED
-    };
-    void *bufs[3] = { flt_in, s16_in, s32_in };
-    const size_t strides[3] = { sizeof(flt_in), sizeof(s16_in), sizeof(s32_in) };
+    const oavx_audio_format_t fmts[3] = {OAVX_AUDIO_FMT_FLT_INTERLEAVED, OAVX_AUDIO_FMT_S16_INTERLEAVED,
+                                         OAVX_AUDIO_FMT_S32_INTERLEAVED};
+    void *bufs[3] = {flt_in, s16_in, s32_in};
+    const size_t strides[3] = {sizeof(flt_in), sizeof(s16_in), sizeof(s32_in)};
 
     for (int mode_idx = 0; mode_idx < 2; ++mode_idx) {
-        oavx_audio_compression_mode_e comp = (mode_idx == 0)
-            ? OAVX_AUDIO_COMPRESSION_OFF
-            : OAVX_AUDIO_COMPRESSION_MANUAL;
+        oavx_audio_compression_mode_e comp =
+            (mode_idx == 0) ? OAVX_AUDIO_COMPRESSION_OFF : OAVX_AUDIO_COMPRESSION_MANUAL;
 
         for (int f = 0; f < 3; ++f) {
             oavx_stream_config_t tx_cfg = {
-                .name = "InterleavedAudioTest",
-                .direction = OAVX_DIR_TRANSMIT,
-                .clock_sync = false
-            };
+                .name = "InterleavedAudioTest", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false};
             oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
             ASSERT_TRUE(tx != NULL);
             if (comp != OAVX_AUDIO_COMPRESSION_OFF) {
@@ -1085,35 +1145,31 @@ static void test_interleaved_audio_send_formats(void) {
             const oavx_endpoint_t *ep = oavx_stream_get_endpoint(tx);
             ASSERT_TRUE(ep && ep->address);
 
-            oavx_stream_config_t rx_cfg = {
-                .name = "InterleavedAudioRecv",
-                .endpoint = ep->address,
-                .direction = OAVX_DIR_RECEIVE,
-                .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-                .clock_sync = false
-            };
+            oavx_stream_config_t rx_cfg = {.name = "InterleavedAudioRecv",
+                                           .endpoint = ep->address,
+                                           .direction = OAVX_DIR_RECEIVE,
+                                           .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                           .clock_sync = false};
             oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
             ASSERT_TRUE(rx != NULL);
             oavx_stream_get_connection_count(tx, 500);
 
             int got = 0;
             for (int k = 0; k < 5 && !got; ++k) {
-                oavx_audio_frame_t aout = {
-                    .sample_rate = 48000,
-                    .channels = channels,
-                    .frames = frames,
-                    .format = fmts[f],
-                    .planes = { bufs[f] },
-                    .stride_bytes = strides[f],
-                    .pts_ns = (int64_t)k * 20000000LL
-                };
+                oavx_audio_frame_t aout = {.sample_rate = 48000,
+                                           .channels = channels,
+                                           .frames = frames,
+                                           .format = fmts[f],
+                                           .planes = {bufs[f]},
+                                           .stride_bytes = strides[f],
+                                           .pts_ns = (int64_t)k * 20000000LL};
                 oavx_stream_send_audio(tx, &aout);
 
                 oavx_audio_frame_t ain;
                 memset(&ain, 0, sizeof(ain));
                 if (oavx_stream_receive(rx, NULL, &ain, NULL, 100) == OAVX_FRAME_TYPE_AUDIO && ain.frames == frames) {
-                    const float *l_rx = (const float*)ain.planes[0];
-                    const float *r_rx = (const float*)ain.planes[1];
+                    const float *l_rx = (const float *)ain.planes[0];
+                    const float *r_rx = (const float *)ain.planes[1];
                     ASSERT_TRUE(l_rx && r_rx);
 
                     if (comp == OAVX_AUDIO_COMPRESSION_OFF) {
@@ -1123,23 +1179,27 @@ static void test_interleaved_audio_send_formats(void) {
                         }
                     } else {
                         float cos440_l = 0.0f, sin440_l = 0.0f;
-                        float cos1k_l  = 0.0f, sin1k_l  = 0.0f;
+                        float cos1k_l = 0.0f, sin1k_l = 0.0f;
                         float cos440_r = 0.0f, sin440_r = 0.0f;
-                        float cos1k_r  = 0.0f, sin1k_r  = 0.0f;
+                        float cos1k_r = 0.0f, sin1k_r = 0.0f;
                         for (uint32_t i = 0; i < frames; ++i) {
                             float p440 = 2.0f * (float)M_PI * 440.0f * (float)i / 48000.0f;
-                            float p1k  = 2.0f * (float)M_PI * 1000.0f * (float)i / 48000.0f;
-                            cos440_l += l_rx[i] * cosf(p440); sin440_l += l_rx[i] * sinf(p440);
-                            cos1k_l  += l_rx[i] * cosf(p1k);  sin1k_l  += l_rx[i] * sinf(p1k);
-                            cos440_r += r_rx[i] * cosf(p440); sin440_r += r_rx[i] * sinf(p440);
-                            cos1k_r  += r_rx[i] * cosf(p1k);  sin1k_r  += r_rx[i] * sinf(p1k);
+                            float p1k = 2.0f * (float)M_PI * 1000.0f * (float)i / 48000.0f;
+                            cos440_l += l_rx[i] * cosf(p440);
+                            sin440_l += l_rx[i] * sinf(p440);
+                            cos1k_l += l_rx[i] * cosf(p1k);
+                            sin1k_l += l_rx[i] * sinf(p1k);
+                            cos440_r += r_rx[i] * cosf(p440);
+                            sin440_r += r_rx[i] * sinf(p440);
+                            cos1k_r += r_rx[i] * cosf(p1k);
+                            sin1k_r += r_rx[i] * sinf(p1k);
                         }
                         float pwr_l_440 = cos440_l * cos440_l + sin440_l * sin440_l;
-                        float pwr_l_1k  = cos1k_l  * cos1k_l  + sin1k_l  * sin1k_l;
+                        float pwr_l_1k = cos1k_l * cos1k_l + sin1k_l * sin1k_l;
                         float pwr_r_440 = cos440_r * cos440_r + sin440_r * sin440_r;
-                        float pwr_r_1k  = cos1k_r  * cos1k_r  + sin1k_r  * sin1k_r;
+                        float pwr_r_1k = cos1k_r * cos1k_r + sin1k_r * sin1k_r;
                         ASSERT_TRUE(pwr_l_440 > pwr_l_1k * 4.0f);
-                        ASSERT_TRUE(pwr_r_1k  > pwr_r_440 * 4.0f);
+                        ASSERT_TRUE(pwr_r_1k > pwr_r_440 * 4.0f);
                     }
                     oavx_stream_release_audio(rx, &ain);
                     got = 1;
@@ -1173,30 +1233,36 @@ static void test_audio_send_edge_cases(void) {
             s32[2 * i + 0] = (i & 1) ? INT32_MAX : INT32_MIN;
             s32[2 * i + 1] = (i & 1) ? INT32_MIN : INT32_MAX;
         }
-        const oavx_audio_format_t fmts[2] = { OAVX_AUDIO_FMT_S16_INTERLEAVED, OAVX_AUDIO_FMT_S32_INTERLEAVED };
-        void *bufs[2] = { s16, s32 };
+        const oavx_audio_format_t fmts[2] = {OAVX_AUDIO_FMT_S16_INTERLEAVED, OAVX_AUDIO_FMT_S32_INTERLEAVED};
+        void *bufs[2] = {s16, s32};
         for (int f = 0; f < 2; ++f) {
-            oavx_stream_config_t tx_cfg = { .name = "EdgeScaleTx", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false };
+            oavx_stream_config_t tx_cfg = {.name = "EdgeScaleTx", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false};
             oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
             ASSERT_TRUE(tx != NULL);
             const oavx_endpoint_t *ep = oavx_stream_get_endpoint(tx);
-            oavx_stream_config_t rx_cfg = { .name = "EdgeScaleRx", .endpoint = ep->address, .direction = OAVX_DIR_RECEIVE, .bandwidth = OAVX_BANDWIDTH_HIGHEST, .clock_sync = false };
+            oavx_stream_config_t rx_cfg = {.name = "EdgeScaleRx",
+                                           .endpoint = ep->address,
+                                           .direction = OAVX_DIR_RECEIVE,
+                                           .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                           .clock_sync = false};
             oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
             ASSERT_TRUE(rx != NULL);
             oavx_stream_get_connection_count(tx, 500);
 
             int got = 0;
             for (int k = 0; k < 5 && !got; ++k) {
-                oavx_audio_frame_t aout = {
-                    .sample_rate = 48000, .channels = ch, .frames = frames,
-                    .format = fmts[f], .planes = { bufs[f] }, .pts_ns = (int64_t)k * 10000000LL
-                };
+                oavx_audio_frame_t aout = {.sample_rate = 48000,
+                                           .channels = ch,
+                                           .frames = frames,
+                                           .format = fmts[f],
+                                           .planes = {bufs[f]},
+                                           .pts_ns = (int64_t)k * 10000000LL};
                 oavx_stream_send_audio(tx, &aout);
                 oavx_audio_frame_t ain;
                 memset(&ain, 0, sizeof(ain));
                 if (oavx_stream_receive(rx, NULL, &ain, NULL, 100) == OAVX_FRAME_TYPE_AUDIO && ain.frames == frames) {
-                    const float *l = (const float*)ain.planes[0];
-                    const float *r = (const float*)ain.planes[1];
+                    const float *l = (const float *)ain.planes[0];
+                    const float *r = (const float *)ain.planes[1];
                     for (uint32_t i = 0; i < frames; ++i) {
                         float exp_l = (i & 1) ? (f == 0 ? 32767.0f / 32768.0f : 1.0f) : -1.0f;
                         float exp_r = (i & 1) ? -1.0f : (f == 0 ? 32767.0f / 32768.0f : 1.0f);
@@ -1217,7 +1283,7 @@ static void test_audio_send_edge_cases(void) {
     {
         const uint16_t ch = 16;
         const uint32_t frames = 1280;
-        int16_t *s16_16ch = (int16_t*)malloc((size_t)ch * frames * sizeof(int16_t));
+        int16_t *s16_16ch = (int16_t *)malloc((size_t)ch * frames * sizeof(int16_t));
         ASSERT_TRUE(s16_16ch != NULL);
         for (uint32_t i = 0; i < frames; ++i) {
             for (uint16_t c = 0; c < ch; ++c) {
@@ -1226,31 +1292,39 @@ static void test_audio_send_edge_cases(void) {
             }
         }
         for (int comp = 0; comp < 2; ++comp) {
-            oavx_stream_config_t tx_cfg = { .name = "Edge16ChTx", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false };
+            oavx_stream_config_t tx_cfg = {.name = "Edge16ChTx", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false};
             oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
             ASSERT_TRUE(tx != NULL);
             if (comp) oavx_stream_set_audio_compression(tx, OAVX_AUDIO_COMPRESSION_MANUAL, 256);
             const oavx_endpoint_t *ep = oavx_stream_get_endpoint(tx);
-            oavx_stream_config_t rx_cfg = { .name = "Edge16ChRx", .endpoint = ep->address, .direction = OAVX_DIR_RECEIVE, .bandwidth = OAVX_BANDWIDTH_HIGHEST, .clock_sync = false };
+            oavx_stream_config_t rx_cfg = {.name = "Edge16ChRx",
+                                           .endpoint = ep->address,
+                                           .direction = OAVX_DIR_RECEIVE,
+                                           .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                           .clock_sync = false};
             oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
             ASSERT_TRUE(rx != NULL);
             oavx_stream_get_connection_count(tx, 500);
 
             int got = 0;
             for (int k = 0; k < 5 && !got; ++k) {
-                oavx_audio_frame_t aout = {
-                    .sample_rate = 48000, .channels = ch, .frames = frames,
-                    .format = OAVX_AUDIO_FMT_S16_INTERLEAVED, .planes = { s16_16ch }, .pts_ns = (int64_t)k * 26666666LL
-                };
+                oavx_audio_frame_t aout = {.sample_rate = 48000,
+                                           .channels = ch,
+                                           .frames = frames,
+                                           .format = OAVX_AUDIO_FMT_S16_INTERLEAVED,
+                                           .planes = {s16_16ch},
+                                           .pts_ns = (int64_t)k * 26666666LL};
                 oavx_stream_send_audio(tx, &aout);
                 oavx_audio_frame_t ain;
                 memset(&ain, 0, sizeof(ain));
-                if (oavx_stream_receive(rx, NULL, &ain, NULL, 150) == OAVX_FRAME_TYPE_AUDIO && ain.channels == ch && ain.frames > 0) {
+                if (oavx_stream_receive(rx, NULL, &ain, NULL, 150) == OAVX_FRAME_TYPE_AUDIO && ain.channels == ch &&
+                    ain.frames > 0) {
                     for (uint16_t c = 0; c < ch; ++c) {
-                        const float *pc = (const float*)ain.planes[c];
+                        const float *pc = (const float *)ain.planes[c];
                         ASSERT_TRUE(pc != NULL);
                         float rms = 0.0f;
-                        for (uint32_t i = 0; i < ain.frames; ++i) rms += pc[i] * pc[i];
+                        for (uint32_t i = 0; i < ain.frames; ++i)
+                            rms += pc[i] * pc[i];
                         ASSERT_TRUE(sqrtf(rms / ain.frames) > 0.1f);
                     }
                     oavx_stream_release_audio(rx, &ain);
@@ -1269,8 +1343,8 @@ static void test_audio_send_edge_cases(void) {
         const uint16_t ch = 4;
         const uint32_t frames = 256;
         const uint32_t stride_floats = frames + 32;
-        float *padded = (float*)calloc((size_t)ch * stride_floats, sizeof(float));
-        float *extra_ch2 = (float*)calloc(frames, sizeof(float));
+        float *padded = (float *)calloc((size_t)ch * stride_floats, sizeof(float));
+        float *extra_ch2 = (float *)calloc(frames, sizeof(float));
         ASSERT_TRUE(padded && extra_ch2);
         for (uint16_t c = 0; c < ch; ++c) {
             for (uint32_t i = 0; i < frames; ++i) {
@@ -1280,24 +1354,29 @@ static void test_audio_send_edge_cases(void) {
                 padded[(size_t)c * stride_floats + i] = 999.0f; /* Sentinel padding */
             }
         }
-        for (uint32_t i = 0; i < frames; ++i) extra_ch2[i] = -0.75f;
+        for (uint32_t i = 0; i < frames; ++i)
+            extra_ch2[i] = -0.75f;
 
         for (int mode = 0; mode < 2; ++mode) {
-            oavx_stream_config_t tx_cfg = { .name = "EdgeStrideTx", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false };
+            oavx_stream_config_t tx_cfg = {.name = "EdgeStrideTx", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false};
             oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
             const oavx_endpoint_t *ep = oavx_stream_get_endpoint(tx);
-            oavx_stream_config_t rx_cfg = { .name = "EdgeStrideRx", .endpoint = ep->address, .direction = OAVX_DIR_RECEIVE, .bandwidth = OAVX_BANDWIDTH_HIGHEST, .clock_sync = false };
+            oavx_stream_config_t rx_cfg = {.name = "EdgeStrideRx",
+                                           .endpoint = ep->address,
+                                           .direction = OAVX_DIR_RECEIVE,
+                                           .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                           .clock_sync = false};
             oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
             oavx_stream_get_connection_count(tx, 500);
 
             int got = 0;
             for (int k = 0; k < 5 && !got; ++k) {
-                oavx_audio_frame_t aout = {
-                    .sample_rate = 48000, .channels = ch, .frames = frames,
-                    .format = OAVX_AUDIO_FMT_FLT_PLANAR,
-                    .stride_bytes = stride_floats * sizeof(float),
-                    .pts_ns = (int64_t)k * 10000000LL
-                };
+                oavx_audio_frame_t aout = {.sample_rate = 48000,
+                                           .channels = ch,
+                                           .frames = frames,
+                                           .format = OAVX_AUDIO_FMT_FLT_PLANAR,
+                                           .stride_bytes = stride_floats * sizeof(float),
+                                           .pts_ns = (int64_t)k * 10000000LL};
                 if (mode == 0) {
                     aout.planes[0] = padded;
                 } else {
@@ -1311,7 +1390,7 @@ static void test_audio_send_edge_cases(void) {
                 memset(&ain, 0, sizeof(ain));
                 if (oavx_stream_receive(rx, NULL, &ain, NULL, 100) == OAVX_FRAME_TYPE_AUDIO && ain.frames == frames) {
                     for (uint16_t c = 0; c < ch; ++c) {
-                        const float *pc = (const float*)ain.planes[c];
+                        const float *pc = (const float *)ain.planes[c];
                         ASSERT_TRUE(pc != NULL);
                         for (uint32_t i = 0; i < frames; ++i) {
                             float expected = (mode == 1 && c == 2) ? -0.75f : (0.1f * (c + 1) + 0.001f * (float)i);
@@ -1335,8 +1414,8 @@ static void test_audio_send_edge_cases(void) {
 }
 
 static int cmp_double_asc(const void *a, const void *b) {
-    double da = *(const double*)a;
-    double db = *(const double*)b;
+    double da = *(const double *)a;
+    double db = *(const double *)b;
     return (da > db) - (da < db);
 }
 
@@ -1395,28 +1474,33 @@ static void test_simd_deinterleave_and_p99_latency(void) {
     {
         oavx_context_t *ctx = oavx_context_create();
         ASSERT_TRUE(ctx != NULL);
-        oavx_stream_config_t tx_cfg = { .name = "P99AudioTx", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false };
+        oavx_stream_config_t tx_cfg = {.name = "P99AudioTx", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false};
         oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
         ASSERT_TRUE(tx != NULL);
         const oavx_endpoint_t *ep = oavx_stream_get_endpoint(tx);
-        oavx_stream_config_t rx_cfg = { .name = "P99AudioRx", .endpoint = ep->address, .direction = OAVX_DIR_RECEIVE, .bandwidth = OAVX_BANDWIDTH_HIGHEST, .clock_sync = false };
+        oavx_stream_config_t rx_cfg = {.name = "P99AudioRx",
+                                       .endpoint = ep->address,
+                                       .direction = OAVX_DIR_RECEIVE,
+                                       .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                       .clock_sync = false};
         oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
         ASSERT_TRUE(rx != NULL);
         oavx_stream_get_connection_count(tx, 500);
 
         const uint32_t frames = 960;
         int16_t s16_buf[960 * 2];
-        for (uint32_t i = 0; i < frames * 2; ++i) s16_buf[i] = (int16_t)(i & 0x7FF);
+        for (uint32_t i = 0; i < frames * 2; ++i)
+            s16_buf[i] = (int16_t)(i & 0x7FF);
 
         enum { N_ITERS = 500 };
         double lats[N_ITERS];
         for (int k = 0; k < N_ITERS; ++k) {
-            oavx_audio_frame_t aout = {
-                .sample_rate = 48000, .channels = 2, .frames = frames,
-                .format = OAVX_AUDIO_FMT_S16_INTERLEAVED,
-                .planes = { s16_buf },
-                .pts_ns = (int64_t)k * 20000000LL
-            };
+            oavx_audio_frame_t aout = {.sample_rate = 48000,
+                                       .channels = 2,
+                                       .frames = frames,
+                                       .format = OAVX_AUDIO_FMT_S16_INTERLEAVED,
+                                       .planes = {s16_buf},
+                                       .pts_ns = (int64_t)k * 20000000LL};
             double t0 = now_us_monotonic();
             oavx_stream_send_audio(tx, &aout);
             double t1 = now_us_monotonic();

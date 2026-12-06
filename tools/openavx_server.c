@@ -25,15 +25,8 @@ static int64_t s_last_ingress_log_ms = 0;
 static uint64_t s_ingress_frame_count = 0;
 static uint64_t s_ingress_byte_count = 0;
 
-static void on_relay_ingress_frame(
-    const uint8_t *frame_data,
-    size_t frame_size,
-    uint32_t fourcc,
-    uint32_t width,
-    uint32_t height,
-    bool is_keyframe,
-    void *user_ctx
-) {
+static void on_relay_ingress_frame(const uint8_t *frame_data, size_t frame_size, uint32_t fourcc, uint32_t width,
+                                   uint32_t height, bool is_keyframe, void *user_ctx) {
     (void)user_ctx;
     if (!frame_data || frame_size == 0) return;
 
@@ -47,10 +40,9 @@ static void on_relay_ingress_frame(
         double dt = (double)(now_ms - s_last_ingress_log_ms) / 1000.0;
         double fps = dt > 0.0 ? (double)s_ingress_frame_count / dt : 0.0;
         double mbps = dt > 0.0 ? ((double)s_ingress_byte_count * 8.0) / (dt * 1000000.0) : 0.0;
-        const char *cname = (fourcc == OAVX_FOURCC_VIDEO_TYPE_H264) ? "H.264" :
-                            (fourcc == 0x47504A4D ? "MJPG" : "RAW");
-        oavx_log_write(OAVX_LOG_INFO, "server", "Ingress active: %ux%u %s @ %.1f fps (%.2f Mb/s)",
-                       width, height, cname, fps, mbps);
+        const char *cname = (fourcc == OAVX_FOURCC_VIDEO_TYPE_H264) ? "H.264" : (fourcc == 0x47504A4D ? "MJPG" : "RAW");
+        oavx_log_write(OAVX_LOG_INFO, "server", "Ingress active: %ux%u %s @ %.1f fps (%.2f Mb/s)", width, height, cname,
+                       fps, mbps);
         s_ingress_frame_count = 0;
         s_ingress_byte_count = 0;
         s_last_ingress_log_ms = now_ms;
@@ -66,7 +58,7 @@ static void on_relay_ingress_frame(
         vf.width = width;
         vf.height = height;
         vf.fourcc = (oavx_fourcc_video_type_e)fourcc;
-        vf.planes[0] = (uint8_t*)frame_data;
+        vf.planes[0] = (uint8_t *)frame_data;
         vf.strides[0] = frame_size;
         vf.pts_ns = avx_time_ns();
         vf.dts_ns = vf.pts_ns;
@@ -76,14 +68,12 @@ static void on_relay_ingress_frame(
     }
 }
 
-static void sig_handler(int sig)
-{
+static void sig_handler(int sig) {
     (void)sig;
     s_keep_running = false;
 }
 
-int openavx_cmd_server(int argc, char** argv)
-{
+int openavx_cmd_server(int argc, char **argv) {
     optind = 1;
     s_keep_running = true;
     uint16_t port = AVX_DISCOVERY_SERVER_DEFAULT_PORT;
@@ -156,16 +146,15 @@ int openavx_cmd_server(int argc, char** argv)
     }
 
     if (enable_web) {
-        avx_web_server_config_t web_cfg = {
-            .port = web_port,
-            .stream_name = "OpenAVX Cloud Ingress Relay",
-            .codec = AVX_RTSP_CODEC_H264,
-            .on_ingress_frame = on_relay_ingress_frame,
-            .user_ctx = NULL
-        };
+        avx_web_server_config_t web_cfg = {.port = web_port,
+                                           .stream_name = "OpenAVX Cloud Ingress Relay",
+                                           .codec = AVX_RTSP_CODEC_H264,
+                                           .on_ingress_frame = on_relay_ingress_frame,
+                                           .user_ctx = NULL};
         s_web_srv = avx_web_server_create(&web_cfg);
         if (s_web_srv) {
-            oavx_log_write(OAVX_LOG_INFO, "server", "Web camera ingress service active on port %u (RFC 6455)", web_port);
+            oavx_log_write(OAVX_LOG_INFO, "server", "Web camera ingress service active on port %u (RFC 6455)",
+                           web_port);
         } else {
             oavx_log_write(OAVX_LOG_WARN, "server", "Failed to start web camera ingress on port %u", web_port);
         }

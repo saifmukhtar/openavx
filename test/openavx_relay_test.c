@@ -19,20 +19,17 @@
 #include "avx_fec.h"
 #include "avx_rate_control.h"
 
-#define TEST_TCP_PORT   17959
+#define TEST_TCP_PORT 17959
 #define TEST_RELAY_PORT 17960
 
-static void test_stun_reflection(void)
-{
+static void test_stun_reflection(void) {
     printf("[*] Test 1: STUN Reflexive Address Discovery across UDP...\n");
 
-    avx_discovery_server_config_t cfg = {
-        .bind_ip = "127.0.0.1",
-        .tcp_port = TEST_TCP_PORT,
-        .relay_udp_port = TEST_RELAY_PORT,
-        .enable_relay = true,
-        .public_ip = "127.0.0.1"
-    };
+    avx_discovery_server_config_t cfg = {.bind_ip = "127.0.0.1",
+                                         .tcp_port = TEST_TCP_PORT,
+                                         .relay_udp_port = TEST_RELAY_PORT,
+                                         .enable_relay = true,
+                                         .public_ip = "127.0.0.1"};
 
     avx_discovery_server_t *srv = avx_discovery_server_create_ex(&cfg);
     assert(srv != NULL);
@@ -64,17 +61,14 @@ static void test_stun_reflection(void)
     printf("    [PASS] Test 1: STUN Reflexive Address Discovery passed.\n");
 }
 
-static void test_relay_fanout_and_feedback(void)
-{
+static void test_relay_fanout_and_feedback(void) {
     printf("[*] Test 2: Symmetric NAT Simulated Relay Forwarding & Multiplexing...\n");
 
-    avx_discovery_server_config_t cfg = {
-        .bind_ip = "127.0.0.1",
-        .tcp_port = TEST_TCP_PORT,
-        .relay_udp_port = TEST_RELAY_PORT,
-        .enable_relay = true,
-        .public_ip = "127.0.0.1"
-    };
+    avx_discovery_server_config_t cfg = {.bind_ip = "127.0.0.1",
+                                         .tcp_port = TEST_TCP_PORT,
+                                         .relay_udp_port = TEST_RELAY_PORT,
+                                         .enable_relay = true,
+                                         .public_ip = "127.0.0.1"};
 
     avx_discovery_server_t *srv = avx_discovery_server_create_ex(&cfg);
     assert(srv != NULL);
@@ -111,15 +105,15 @@ static void test_relay_fanout_and_feedback(void)
         char payload[128];
         snprintf(payload, sizeof(payload), "MEDIA_DATAGRAM_SEQ_%04d_PAYLOAD_DATA", i);
 
-        int sent = avx_relay_send_packet(pub_sock, (struct sockaddr*)&relay_sa, sizeof(relay_sa),
-                                         session_id, AVX_RELAY_CHANNEL_MEDIA, payload, strlen(payload) + 1);
+        int sent = avx_relay_send_packet(pub_sock, (struct sockaddr *)&relay_sa, sizeof(relay_sa), session_id,
+                                         AVX_RELAY_CHANNEL_MEDIA, payload, strlen(payload) + 1);
         assert(sent > 0);
 
         /* Verify Subscriber 1 receives payload bit-exact */
         char buf1[256] = {0};
         struct sockaddr_storage from1;
         avx_socklen_t flen1 = sizeof(from1);
-        ssize_t n1 = recvfrom(sub1_sock, buf1, sizeof(buf1), 0, (struct sockaddr*)&from1, &flen1);
+        ssize_t n1 = recvfrom(sub1_sock, buf1, sizeof(buf1), 0, (struct sockaddr *)&from1, &flen1);
         assert(n1 > 0);
         assert(strcmp(buf1, payload) == 0);
 
@@ -127,7 +121,7 @@ static void test_relay_fanout_and_feedback(void)
         char buf2[256] = {0};
         struct sockaddr_storage from2;
         avx_socklen_t flen2 = sizeof(from2);
-        ssize_t n2 = recvfrom(sub2_sock, buf2, sizeof(buf2), 0, (struct sockaddr*)&from2, &flen2);
+        ssize_t n2 = recvfrom(sub2_sock, buf2, sizeof(buf2), 0, (struct sockaddr *)&from2, &flen2);
         assert(n2 > 0);
         assert(strcmp(buf2, payload) == 0);
     }
@@ -140,20 +134,20 @@ static void test_relay_fanout_and_feedback(void)
     assert(stats.active_sessions >= 1);
     assert(stats.active_subscribers >= 2);
     assert(stats.packets_relayed >= 10);
-    printf("    [+] Server stats: %u sessions, %u subscribers, %llu relayed pkts\n",
-           stats.active_sessions, stats.active_subscribers, (unsigned long long)stats.packets_relayed);
+    printf("    [+] Server stats: %u sessions, %u subscribers, %llu relayed pkts\n", stats.active_sessions,
+           stats.active_subscribers, (unsigned long long)stats.packets_relayed);
 
     /* 2.3 Reverse path feedback: Subscriber 1 sends NACK/Feedback packet to publisher */
     printf("[*] Test 3: Reverse Path Control Feedback (Subscriber -> Relay -> Publisher)...\n");
     const char feedback_msg[] = "FEEDBACK_NACK_REQUEST_FOR_FRAME_42";
-    int fbsent = avx_relay_send_packet(sub1_sock, (struct sockaddr*)&relay_sa, sizeof(relay_sa),
-                                       session_id, AVX_RELAY_CHANNEL_CONTROL, feedback_msg, sizeof(feedback_msg));
+    int fbsent = avx_relay_send_packet(sub1_sock, (struct sockaddr *)&relay_sa, sizeof(relay_sa), session_id,
+                                       AVX_RELAY_CHANNEL_CONTROL, feedback_msg, sizeof(feedback_msg));
     assert(fbsent > 0);
 
     char pub_buf[256] = {0};
     struct sockaddr_storage pub_from;
     avx_socklen_t pub_flen = sizeof(pub_from);
-    ssize_t pn = recvfrom(pub_sock, pub_buf, sizeof(pub_buf), 0, (struct sockaddr*)&pub_from, &pub_flen);
+    ssize_t pn = recvfrom(pub_sock, pub_buf, sizeof(pub_buf), 0, (struct sockaddr *)&pub_from, &pub_flen);
     assert(pn > 0);
     assert(strcmp(pub_buf, feedback_msg) == 0);
     printf("    [+] Reverse path feedback delivered bit-exact to publisher: \"%s\"\n", pub_buf);
@@ -165,17 +159,14 @@ static void test_relay_fanout_and_feedback(void)
     printf("    [PASS] Test 2 & 3: Relay fanout and feedback passed.\n");
 }
 
-static void test_transparent_relay(void)
-{
+static void test_transparent_relay(void) {
     printf("[*] Test 4: Transparent Raw Datagram Forwarding (Zero-Header Routing)...\n");
 
-    avx_discovery_server_config_t cfg = {
-        .bind_ip = "127.0.0.1",
-        .tcp_port = TEST_TCP_PORT,
-        .relay_udp_port = TEST_RELAY_PORT,
-        .enable_relay = true,
-        .public_ip = "127.0.0.1"
-    };
+    avx_discovery_server_config_t cfg = {.bind_ip = "127.0.0.1",
+                                         .tcp_port = TEST_TCP_PORT,
+                                         .relay_udp_port = TEST_RELAY_PORT,
+                                         .enable_relay = true,
+                                         .public_ip = "127.0.0.1"};
 
     avx_discovery_server_t *srv = avx_discovery_server_create_ex(&cfg);
     assert(srv != NULL);
@@ -201,23 +192,23 @@ static void test_transparent_relay(void)
 
     /* Send raw packet from publisher directly to relay port without relay header */
     const char raw_pub_msg[] = "RAW_OPENAVX_MEDIA_PACKET_DIRECT";
-    sendto(pub_sock, raw_pub_msg, sizeof(raw_pub_msg), 0, (struct sockaddr*)&relay_sa, sizeof(relay_sa));
+    sendto(pub_sock, raw_pub_msg, sizeof(raw_pub_msg), 0, (struct sockaddr *)&relay_sa, sizeof(relay_sa));
 
     char rx_buf[128] = {0};
     struct sockaddr_storage from;
     avx_socklen_t flen = sizeof(from);
-    ssize_t n = recvfrom(sub_sock, rx_buf, sizeof(rx_buf), 0, (struct sockaddr*)&from, &flen);
+    ssize_t n = recvfrom(sub_sock, rx_buf, sizeof(rx_buf), 0, (struct sockaddr *)&from, &flen);
     assert(n > 0);
     assert(strcmp(rx_buf, raw_pub_msg) == 0);
     printf("    [+] Raw forward path received bit-exact: \"%s\"\n", rx_buf);
 
     /* Send raw response from subscriber directly to relay port without relay header */
     const char raw_sub_msg[] = "RAW_OPENAVX_FEEDBACK_DIRECT";
-    sendto(sub_sock, raw_sub_msg, sizeof(raw_sub_msg), 0, (struct sockaddr*)&relay_sa, sizeof(relay_sa));
+    sendto(sub_sock, raw_sub_msg, sizeof(raw_sub_msg), 0, (struct sockaddr *)&relay_sa, sizeof(relay_sa));
 
     char pub_buf[128] = {0};
     flen = sizeof(from);
-    ssize_t pn = recvfrom(pub_sock, pub_buf, sizeof(pub_buf), 0, (struct sockaddr*)&from, &flen);
+    ssize_t pn = recvfrom(pub_sock, pub_buf, sizeof(pub_buf), 0, (struct sockaddr *)&from, &flen);
     assert(pn > 0);
     assert(strcmp(pub_buf, raw_sub_msg) == 0);
     printf("    [+] Raw reverse path received bit-exact: \"%s\"\n", pub_buf);
@@ -228,17 +219,14 @@ static void test_transparent_relay(void)
     printf("    [PASS] Test 4: Transparent zero-header routing passed.\n");
 }
 
-static void test_rudp_fec_stream_over_relay(void)
-{
+static void test_rudp_fec_stream_over_relay(void) {
     printf("[*] Test 5: End-to-End RUDP + FEC Stream through UDP Relay Server...\n");
 
-    avx_discovery_server_config_t cfg = {
-        .bind_ip = "127.0.0.1",
-        .tcp_port = TEST_TCP_PORT,
-        .relay_udp_port = TEST_RELAY_PORT,
-        .enable_relay = true,
-        .public_ip = "127.0.0.1"
-    };
+    avx_discovery_server_config_t cfg = {.bind_ip = "127.0.0.1",
+                                         .tcp_port = TEST_TCP_PORT,
+                                         .relay_udp_port = TEST_RELAY_PORT,
+                                         .enable_relay = true,
+                                         .public_ip = "127.0.0.1"};
 
     avx_discovery_server_t *srv = avx_discovery_server_create_ex(&cfg);
     assert(srv != NULL);
@@ -269,12 +257,7 @@ static void test_rudp_fec_stream_over_relay(void)
     assert(receiver != NULL);
 
     /* Configure 2D FEC on sender and receiver */
-    avx_fec_config_t fec_cfg = {
-        .enabled = true,
-        .matrix_d = 4,
-        .matrix_l = 4,
-        .enable_row_fec = true
-    };
+    avx_fec_config_t fec_cfg = {.enabled = true, .matrix_d = 4, .matrix_l = 4, .enable_row_fec = true};
     avx_udp_rudp_sender_set_fec(sender, &fec_cfg);
     avx_udp_rudp_receiver_set_fec(receiver, &fec_cfg);
 
@@ -289,9 +272,8 @@ static void test_rudp_fec_stream_over_relay(void)
             tx_frame[b] = (uint8_t)((f * 37 + b) & 0xFF);
         }
 
-        int send_ret = avx_udp_rudp_send_frame(sender, (struct sockaddr*)&relay_sa,
-                                               (uint32_t)f, 0x32315659, 1000LL * f,
-                                               tx_frame, frame_bytes);
+        int send_ret = avx_udp_rudp_send_frame(sender, (struct sockaddr *)&relay_sa, (uint32_t)f, 0x32315659,
+                                               1000LL * f, tx_frame, frame_bytes);
         assert(send_ret == 0);
 
         uint32_t rx_fourcc = 0;
@@ -300,9 +282,8 @@ static void test_rudp_fec_stream_over_relay(void)
         int recv_ret = -1;
 
         for (int poll = 0; poll < 100 && recv_ret < 0; ++poll) {
-            recv_ret = avx_udp_rudp_recv_frame(receiver, (struct sockaddr*)&relay_sa,
-                                               rx_frame, frame_bytes,
-                                               &rx_size, &rx_fourcc, &rx_timecode, 15);
+            recv_ret = avx_udp_rudp_recv_frame(receiver, (struct sockaddr *)&relay_sa, rx_frame, frame_bytes, &rx_size,
+                                               &rx_fourcc, &rx_timecode, 15);
         }
 
         assert(recv_ret == 0);
@@ -323,36 +304,29 @@ static void test_rudp_fec_stream_over_relay(void)
     printf("    [PASS] Test 5: End-to-End RUDP + FEC over Relay passed.\n");
 }
 
-static void test_tcp_wan_signaling(void)
-{
+static void test_tcp_wan_signaling(void) {
     printf("[*] Test 6: TCP WAN Signaling (RESOLVE and PUNCH_REQ)...\n");
 
-    avx_discovery_server_config_t cfg = {
-        .bind_ip = "127.0.0.1",
-        .tcp_port = TEST_TCP_PORT,
-        .relay_udp_port = TEST_RELAY_PORT,
-        .enable_relay = true,
-        .public_ip = "127.0.0.1"
-    };
+    avx_discovery_server_config_t cfg = {.bind_ip = "127.0.0.1",
+                                         .tcp_port = TEST_TCP_PORT,
+                                         .relay_udp_port = TEST_RELAY_PORT,
+                                         .enable_relay = true,
+                                         .public_ip = "127.0.0.1"};
 
     avx_discovery_server_t *srv = avx_discovery_server_create_ex(&cfg);
     assert(srv != NULL);
 
     /* 6.1 Register a publisher stream with explicit WAN endpoint */
-    int pub_sock = avx_discovery_client_register("127.0.0.1", TEST_TCP_PORT,
-                                                 "STUDIO_CAMERA_WAN",
-                                                 "avx://192.168.1.150:7960",
-                                                 "production");
+    int pub_sock = avx_discovery_client_register("127.0.0.1", TEST_TCP_PORT, "STUDIO_CAMERA_WAN",
+                                                 "avx://192.168.1.150:7960", "production");
     assert(pub_sock >= 0);
     avx_socket_set_recv_timeout(pub_sock, 3000);
 
     /* 6.2 Client calls RESOLVE */
     char url[256] = {0};
     char wan_addr[64] = {0};
-    int res = avx_discovery_client_resolve("127.0.0.1", TEST_TCP_PORT,
-                                          "STUDIO_CAMERA_WAN",
-                                          url, sizeof(url),
-                                          wan_addr, sizeof(wan_addr));
+    int res = avx_discovery_client_resolve("127.0.0.1", TEST_TCP_PORT, "STUDIO_CAMERA_WAN", url, sizeof(url), wan_addr,
+                                           sizeof(wan_addr));
     assert(res == 0);
     assert(strcmp(url, "avx://192.168.1.150:7960") == 0);
     assert(wan_addr[0] != '\0');
@@ -360,10 +334,8 @@ static void test_tcp_wan_signaling(void)
 
     /* 6.3 Client calls PUNCH_REQ */
     char peer_candidate[128] = {0};
-    int punch_res = avx_discovery_client_request_punch("127.0.0.1", TEST_TCP_PORT,
-                                                       "STUDIO_CAMERA_WAN",
-                                                       "198.51.100.22:45678",
-                                                       peer_candidate, sizeof(peer_candidate));
+    int punch_res = avx_discovery_client_request_punch("127.0.0.1", TEST_TCP_PORT, "STUDIO_CAMERA_WAN",
+                                                       "198.51.100.22:45678", peer_candidate, sizeof(peer_candidate));
     assert(punch_res == 0);
     assert(peer_candidate[0] != '\0');
     printf("    [+] Punch candidate returned: \"%s\"\n", peer_candidate);
@@ -377,9 +349,7 @@ static void test_tcp_wan_signaling(void)
     printf("    [+] Publisher received punch notification: \"%s\"\n", strtok(pub_buf, "\r\n"));
 
     /* 6.4 Resolve non-existent stream */
-    int not_found = avx_discovery_client_resolve("127.0.0.1", TEST_TCP_PORT,
-                                                 "NON_EXISTENT_STREAM",
-                                                 url, sizeof(url),
+    int not_found = avx_discovery_client_resolve("127.0.0.1", TEST_TCP_PORT, "NON_EXISTENT_STREAM", url, sizeof(url),
                                                  wan_addr, sizeof(wan_addr));
     assert(not_found == -1);
 
@@ -388,8 +358,7 @@ static void test_tcp_wan_signaling(void)
     printf("    [PASS] Test 6: TCP WAN signaling passed.\n");
 }
 
-static void test_relay_bind_unacked_fails(void)
-{
+static void test_relay_bind_unacked_fails(void) {
     printf("[*] Test 7: Relay client bind fails when all 3 BIND ACKs are dropped...\n");
 
     avx_socket_t blackhole_sock = avx_udp_create_socket(0, false);
@@ -424,8 +393,7 @@ static void test_relay_bind_unacked_fails(void)
     printf("    [PASS] Test 7: Unacknowledged relay bind returned -1 after 3 attempts.\n");
 }
 
-int main(void)
-{
+int main(void) {
     avx_platform_sockets_init();
     printf("\n=======================================================\n");
     printf(" OpenAVX Phase 3: WAN Discovery, STUN & UDP Relay Test\n");

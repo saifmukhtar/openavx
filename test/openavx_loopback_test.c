@@ -15,45 +15,41 @@
 #include "avx_platform.h"
 
 typedef struct {
-    oavx_stream_t* p_send;
+    oavx_stream_t *p_send;
     volatile bool running;
     size_t frame_bytes;
-    uint8_t* p_vframe;
+    uint8_t *p_vframe;
     size_t audio_bytes;
-    float* p_aframe;
+    float *p_aframe;
 } sender_thread_arg_t;
 
-static void* sender_worker(void* arg) {
-    sender_thread_arg_t* sa = (sender_thread_arg_t*)arg;
+static void *sender_worker(void *arg) {
+    sender_thread_arg_t *sa = (sender_thread_arg_t *)arg;
 
-    oavx_video_frame_t video_out = {
-        .width = 1920,
-        .height = 1080,
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
-        .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .planes = { sa->p_vframe, NULL, NULL, NULL },
-        .strides = { 1920 * 2, 0, 0, 0 },
-        .framerate = { 60000, 1000 },
-        .aspect_ratio = { 16, 9 },
-        .pts_ns = 12345678,
-        .dts_ns = 0,
-        .metadata = NULL,
-        .metadata_len = 0,
-        .user_ctx = NULL
-    };
+    oavx_video_frame_t video_out = {.width = 1920,
+                                    .height = 1080,
+                                    .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
+                                    .scan_type = OAVX_SCAN_PROGRESSIVE,
+                                    .planes = {sa->p_vframe, NULL, NULL, NULL},
+                                    .strides = {1920 * 2, 0, 0, 0},
+                                    .framerate = {60000, 1000},
+                                    .aspect_ratio = {16, 9},
+                                    .pts_ns = 12345678,
+                                    .dts_ns = 0,
+                                    .metadata = NULL,
+                                    .metadata_len = 0,
+                                    .user_ctx = NULL};
 
-    oavx_audio_frame_t audio_out = {
-        .sample_rate = 48000,
-        .channels = 2,
-        .frames = 1024,
-        .format = OAVX_AUDIO_FMT_FLT_PLANAR,
-        .planes = { sa->p_aframe, sa->p_aframe + 1024, NULL, NULL, NULL, NULL, NULL, NULL },
-        .stride_bytes = 1024 * sizeof(float),
-        .pts_ns = 87654321,
-        .metadata = NULL,
-        .metadata_len = 0,
-        .user_ctx = NULL
-    };
+    oavx_audio_frame_t audio_out = {.sample_rate = 48000,
+                                    .channels = 2,
+                                    .frames = 1024,
+                                    .format = OAVX_AUDIO_FMT_FLT_PLANAR,
+                                    .planes = {sa->p_aframe, sa->p_aframe + 1024, NULL, NULL, NULL, NULL, NULL, NULL},
+                                    .stride_bytes = 1024 * sizeof(float),
+                                    .pts_ns = 87654321,
+                                    .metadata = NULL,
+                                    .metadata_len = 0,
+                                    .user_ctx = NULL};
 
     while (sa->running) {
         /* Only transmit if receiver is connected */
@@ -61,7 +57,7 @@ static void* sender_worker(void* arg) {
             oavx_stream_send_video(sa->p_send, &video_out);
             oavx_stream_send_audio(sa->p_send, &audio_out);
         }
-        struct timespec ts = { .tv_sec = 0, .tv_nsec = 16666666L }; /* ~60 FPS */
+        struct timespec ts = {.tv_sec = 0, .tv_nsec = 16666666L}; /* ~60 FPS */
         nanosleep(&ts, NULL);
     }
     return NULL;
@@ -78,36 +74,30 @@ int main(void) {
 
     printf("[*] 2. Creating Sender on port 7960...\n");
     oavx_stream_config_t send_settings = {
-        .name = "OpenAVX (Loopback Stream)",
-        .groups = NULL,
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = true
-    };
+        .name = "OpenAVX (Loopback Stream)", .groups = NULL, .direction = OAVX_DIR_TRANSMIT, .clock_sync = true};
     oavx_stream_t *p_send = oavx_stream_open(ctx, &send_settings);
     assert(p_send != NULL);
     printf("[+] Sender stream created!\n");
 
     /* Allocate payload buffers */
     size_t frame_bytes = (size_t)1920 * 1080 * 2;
-    uint8_t* p_vframe = (uint8_t*)malloc(frame_bytes);
+    uint8_t *p_vframe = (uint8_t *)malloc(frame_bytes);
     assert(p_vframe != NULL);
     memset(p_vframe, 0xAA, frame_bytes); /* Fill with known signature 0xAA */
 
     size_t audio_bytes = (size_t)2 * 1024 * sizeof(float);
-    float* p_aframe = (float*)malloc(audio_bytes);
+    float *p_aframe = (float *)malloc(audio_bytes);
     assert(p_aframe != NULL);
     for (int i = 0; i < 2 * 1024; ++i) {
         p_aframe[i] = 0.5f;
     }
 
-    sender_thread_arg_t sarg = {
-        .p_send = p_send,
-        .running = true,
-        .frame_bytes = frame_bytes,
-        .p_vframe = p_vframe,
-        .audio_bytes = audio_bytes,
-        .p_aframe = p_aframe
-    };
+    sender_thread_arg_t sarg = {.p_send = p_send,
+                                .running = true,
+                                .frame_bytes = frame_bytes,
+                                .p_vframe = p_vframe,
+                                .audio_bytes = audio_bytes,
+                                .p_aframe = p_aframe};
 
     avx_thread_t sthread;
     int thread_res = avx_thread_create(&sthread, sender_worker, &sarg);
@@ -116,18 +106,16 @@ int main(void) {
     /* Give sender server time to spin up */
     avx_sleep_ms(100);
 
-    const oavx_endpoint_t* p_src_info = oavx_stream_get_endpoint(p_send);
+    const oavx_endpoint_t *p_src_info = oavx_stream_get_endpoint(p_send);
     const char *addr = (p_src_info && p_src_info->address) ? p_src_info->address : "127.0.0.1:7960";
 
     printf("[*] 3. Creating Receiver and connecting to %s...\n", addr);
-    oavx_stream_config_t recv_settings = {
-        .name = "OpenAVX (Loopback Receiver)",
-        .endpoint = addr,
-        .direction = OAVX_DIR_RECEIVE,
-        .color_format = OAVX_COLOR_FORMAT_UYVY_BGRA,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .clock_sync = false
-    };
+    oavx_stream_config_t recv_settings = {.name = "OpenAVX (Loopback Receiver)",
+                                          .endpoint = addr,
+                                          .direction = OAVX_DIR_RECEIVE,
+                                          .color_format = OAVX_COLOR_FORMAT_UYVY_BGRA,
+                                          .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                          .clock_sync = false};
     oavx_stream_t *p_recv = oavx_stream_open(ctx, &recv_settings);
     assert(p_recv != NULL);
     printf("[+] Receiver stream created and connected!\n");
@@ -162,7 +150,7 @@ int main(void) {
             oavx_stream_release_video(p_recv, &video_in);
             got_video = true;
         } else if (ftype == OAVX_FRAME_TYPE_AUDIO && !got_audio) {
-            float* samples = (float*)audio_in.planes[0];
+            float *samples = (float *)audio_in.planes[0];
             printf("[+] Captured AUDIO frame:\n");
             printf("    - Sample Rate: %u Hz\n", audio_in.sample_rate);
             printf("    - Channels:    %u\n", audio_in.channels);
@@ -184,8 +172,8 @@ int main(void) {
     printf("[*] 5. Performance Statistics...\n");
     oavx_performance_t perf, dropped;
     oavx_stream_get_performance(p_recv, &perf, &dropped);
-    printf("[+] Receiver performance: %ld video frames, %ld audio frames\n",
-           (long)perf.video_frames, (long)perf.audio_frames);
+    printf("[+] Receiver performance: %ld video frames, %ld audio frames\n", (long)perf.video_frames,
+           (long)perf.audio_frames);
     assert(perf.video_frames >= 1);
     assert(perf.audio_frames >= 1);
 

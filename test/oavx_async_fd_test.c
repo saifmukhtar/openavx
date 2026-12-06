@@ -15,11 +15,11 @@
 #include <assert.h>
 
 #if defined(_WIN32)
-    #include <winsock2.h>
-    #include <unistd.h>
+#include <winsock2.h>
+#include <unistd.h>
 #else
-    #include <poll.h>
-    #include <unistd.h>
+#include <poll.h>
+#include <unistd.h>
 #endif
 
 int main(void) {
@@ -53,11 +53,7 @@ int main(void) {
     oavx_context_t *ctx = oavx_context_create();
     assert(ctx != NULL);
 
-    oavx_stream_config_t tx_cfg = {
-        .name = "ASYNC_TX_PROD",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = false
-    };
+    oavx_stream_config_t tx_cfg = {.name = "ASYNC_TX_PROD", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false};
     oavx_stream_t *tx_stream = oavx_stream_open(ctx, &tx_cfg);
     assert(tx_stream != NULL);
 
@@ -72,13 +68,11 @@ int main(void) {
     /* 4. Receiver Socket Hook & Async poll() Event Loop Wakeup              */
     /* --------------------------------------------------------------------- */
     printf("[*] 4. Opening receiver stream connecting to %s...\n", tx_ep->address);
-    oavx_stream_config_t rx_cfg = {
-        .name = "ASYNC_RX_PROD",
-        .endpoint = tx_ep->address,
-        .direction = OAVX_DIR_RECEIVE,
-        .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST
-    };
+    oavx_stream_config_t rx_cfg = {.name = "ASYNC_RX_PROD",
+                                   .endpoint = tx_ep->address,
+                                   .direction = OAVX_DIR_RECEIVE,
+                                   .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
+                                   .bandwidth = OAVX_BANDWIDTH_HIGHEST};
     oavx_stream_t *rx_stream = oavx_stream_open(ctx, &rx_cfg);
     assert(rx_stream != NULL);
 
@@ -91,11 +85,7 @@ int main(void) {
 
 #if !defined(_WIN32)
     /* Test non-blocking event-loop poll */
-    struct pollfd pfd = {
-        .fd = rx_fd,
-        .events = POLLIN,
-        .revents = 0
-    };
+    struct pollfd pfd = {.fd = rx_fd, .events = POLLIN, .revents = 0};
 
     /* Initial poll: buffer is empty, should timeout immediately */
     int poll_init = poll(&pfd, 1, 0);
@@ -105,17 +95,15 @@ int main(void) {
     /* Transmit a video frame */
     uint8_t dummy_video[640 * 360 * 2];
     memset(dummy_video, 0x55, sizeof(dummy_video));
-    oavx_video_frame_t tx_frame = {
-        .width = 640,
-        .height = 360,
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
-        .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .planes = { dummy_video, NULL, NULL, NULL },
-        .strides = { 640 * 2, 0, 0, 0 },
-        .framerate = { 60, 1 },
-        .aspect_ratio = { 16, 9 },
-        .pts_ns = 5000000000LL
-    };
+    oavx_video_frame_t tx_frame = {.width = 640,
+                                   .height = 360,
+                                   .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
+                                   .scan_type = OAVX_SCAN_PROGRESSIVE,
+                                   .planes = {dummy_video, NULL, NULL, NULL},
+                                   .strides = {640 * 2, 0, 0, 0},
+                                   .framerate = {60, 1},
+                                   .aspect_ratio = {16, 9},
+                                   .pts_ns = 5000000000LL};
 
     oavx_status_t send_st = oavx_stream_send_video(tx_stream, &tx_frame);
     assert(send_st == OAVX_SUCCESS);

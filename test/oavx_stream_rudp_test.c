@@ -22,17 +22,15 @@ int main(void) {
     printf("[*] 1. Creating oavx_context_t runtime engine...\n");
     oavx_context_t *ctx = oavx_context_create();
     assert(ctx != NULL);
-    printf("  [+] Context created: %p\n", (void*)ctx);
+    printf("  [+] Context created: %p\n", (void *)ctx);
 
     /* 2. Open Transmit Stream in RUDP Mode */
     printf("[*] 2. Spawning RUDP Transmit Stream 'RUDP_BROADCAST_FEED'...\n");
-    oavx_stream_config_t tx_cfg = {
-        .name = "RUDP_BROADCAST_FEED",
-        .direction = OAVX_DIR_TRANSMIT,
-        .transport = OAVX_TRANSPORT_RUDP,
-        .clock_sync = false,
-        .groups = "Public"
-    };
+    oavx_stream_config_t tx_cfg = {.name = "RUDP_BROADCAST_FEED",
+                                   .direction = OAVX_DIR_TRANSMIT,
+                                   .transport = OAVX_TRANSPORT_RUDP,
+                                   .clock_sync = false,
+                                   .groups = "Public"};
     oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
     assert(tx != NULL);
 
@@ -42,15 +40,13 @@ int main(void) {
 
     /* 3. Open Receive Stream in RUDP Mode */
     printf("[*] 3. Spawning RUDP Receive Stream connecting to %s...\n", ep->address);
-    oavx_stream_config_t rx_cfg = {
-        .name = "RUDP_RECEIVER_CLIENT",
-        .endpoint = ep->address,
-        .direction = OAVX_DIR_RECEIVE,
-        .transport = OAVX_TRANSPORT_RUDP,
-        .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .groups = "Public"
-    };
+    oavx_stream_config_t rx_cfg = {.name = "RUDP_RECEIVER_CLIENT",
+                                   .endpoint = ep->address,
+                                   .direction = OAVX_DIR_RECEIVE,
+                                   .transport = OAVX_TRANSPORT_RUDP,
+                                   .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
+                                   .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                   .groups = "Public"};
     oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
     assert(rx != NULL);
     printf("  [+] Receive stream active (RUDP session negotiated)\n");
@@ -64,24 +60,22 @@ int main(void) {
     const uint32_t height = 360;
     size_t line_stride = (size_t)width * 2;
     size_t frame_bytes = line_stride * height;
-    uint8_t *video_buf = (uint8_t*)malloc(frame_bytes);
+    uint8_t *video_buf = (uint8_t *)malloc(frame_bytes);
     assert(video_buf != NULL);
 
     int received_video_count = 0;
     for (int i = 0; i < 20; ++i) {
         memset(video_buf, (uint8_t)(0x30 + i), frame_bytes);
 
-        oavx_video_frame_t tx_v = {
-            .width = width,
-            .height = height,
-            .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
-            .scan_type = OAVX_SCAN_PROGRESSIVE,
-            .planes = { video_buf, NULL, NULL, NULL },
-            .strides = { line_stride, 0, 0, 0 },
-            .framerate = { .num = 60000, .den = 1000 },
-            .aspect_ratio = { .num = 16, .den = 9 },
-            .pts_ns = 1000000000LL + (int64_t)i * 16666666LL
-        };
+        oavx_video_frame_t tx_v = {.width = width,
+                                   .height = height,
+                                   .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
+                                   .scan_type = OAVX_SCAN_PROGRESSIVE,
+                                   .planes = {video_buf, NULL, NULL, NULL},
+                                   .strides = {line_stride, 0, 0, 0},
+                                   .framerate = {.num = 60000, .den = 1000},
+                                   .aspect_ratio = {.num = 16, .den = 9},
+                                   .pts_ns = 1000000000LL + (int64_t)i * 16666666LL};
 
         oavx_status_t s_stat = oavx_stream_send_video(tx, &tx_v);
         assert(s_stat == OAVX_SUCCESS);
@@ -93,7 +87,7 @@ int main(void) {
             assert(rx_v.height == height);
             assert(rx_v.fourcc == OAVX_FOURCC_VIDEO_TYPE_UYVY);
             assert(rx_v.planes[0] != NULL);
-            assert(((uint8_t*)rx_v.planes[0])[0] == (uint8_t)(0x30 + i));
+            assert(((uint8_t *)rx_v.planes[0])[0] == (uint8_t)(0x30 + i));
             received_video_count++;
             oavx_stream_release_video(rx, &rx_v);
         }
@@ -107,8 +101,8 @@ int main(void) {
     const uint16_t channels = 2;
     const uint32_t num_samples = 480; /* 10 ms at 48kHz */
     size_t audio_ch_bytes = (size_t)num_samples * sizeof(float);
-    float *left_ch = (float*)malloc(audio_ch_bytes);
-    float *right_ch = (float*)malloc(audio_ch_bytes);
+    float *left_ch = (float *)malloc(audio_ch_bytes);
+    float *right_ch = (float *)malloc(audio_ch_bytes);
     assert(left_ch && right_ch);
 
     int received_audio_count = 0;
@@ -118,15 +112,13 @@ int main(void) {
             right_ch[s] = -0.5f - (float)i * 0.01f;
         }
 
-        oavx_audio_frame_t tx_a = {
-            .sample_rate = sample_rate,
-            .channels = channels,
-            .frames = num_samples,
-            .format = OAVX_AUDIO_FMT_FLT_PLANAR,
-            .planes = { (void*)left_ch, (void*)right_ch, NULL, NULL },
-            .stride_bytes = audio_ch_bytes,
-            .pts_ns = 1000000000LL + (int64_t)i * 10000000LL
-        };
+        oavx_audio_frame_t tx_a = {.sample_rate = sample_rate,
+                                   .channels = channels,
+                                   .frames = num_samples,
+                                   .format = OAVX_AUDIO_FMT_FLT_PLANAR,
+                                   .planes = {(void *)left_ch, (void *)right_ch, NULL, NULL},
+                                   .stride_bytes = audio_ch_bytes,
+                                   .pts_ns = 1000000000LL + (int64_t)i * 10000000LL};
 
         oavx_status_t a_stat = oavx_stream_send_audio(tx, &tx_a);
         assert(a_stat == OAVX_SUCCESS);
@@ -147,7 +139,7 @@ int main(void) {
 
     /* 6. Verify Tally Control across Session */
     printf("[*] 6. Verifying Bidirectional Tally Control across session...\n");
-    oavx_tally_t tally_set = { .flags = OAVX_TALLY_PROGRAM | OAVX_TALLY_PREVIEW };
+    oavx_tally_t tally_set = {.flags = OAVX_TALLY_PROGRAM | OAVX_TALLY_PREVIEW};
     bool tally_ok = oavx_stream_set_tally(rx, &tally_set);
     assert(tally_ok);
 

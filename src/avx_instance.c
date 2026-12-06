@@ -11,10 +11,7 @@
 #include <string.h>
 #include <stdio.h>
 
-avx_global_state_t g_avx_state = {
-    .global_lock = AVX_MUTEX_INITIALIZER,
-    .initialized = false
-};
+avx_global_state_t g_avx_state = {.global_lock = AVX_MUTEX_INITIALIZER, .initialized = false};
 
 /* Initializes platform socket subsystems and global session slot tables. */
 OPENAVX_API bool avx_engine_initialize(void) {
@@ -43,7 +40,7 @@ OPENAVX_API void avx_engine_destroy(void) {
 
     /* Snapshot active slots under global_lock, then destroy them outside global_lock
      * to eliminate recursive mutex self-deadlocks and lock hierarchy inversions */
-    avx_find_ctx_t* find_to_destroy[AVX_MAX_SESSIONS];
+    avx_find_ctx_t *find_to_destroy[AVX_MAX_SESSIONS];
     int n_find = 0;
     for (int i = 0; i < AVX_MAX_SESSIONS; ++i) {
         if (g_avx_state.find_slots[i].in_use) {
@@ -51,7 +48,7 @@ OPENAVX_API void avx_engine_destroy(void) {
         }
     }
 
-    avx_send_ctx_t* send_to_destroy[AVX_MAX_SESSIONS];
+    avx_send_ctx_t *send_to_destroy[AVX_MAX_SESSIONS];
     int n_send = 0;
     for (int i = 0; i < AVX_MAX_SESSIONS; ++i) {
         if (g_avx_state.send_slots[i].in_use) {
@@ -59,7 +56,7 @@ OPENAVX_API void avx_engine_destroy(void) {
         }
     }
 
-    avx_recv_ctx_t* recv_to_destroy[AVX_MAX_SESSIONS];
+    avx_recv_ctx_t *recv_to_destroy[AVX_MAX_SESSIONS];
     int n_recv = 0;
     for (int i = 0; i < AVX_MAX_SESSIONS; ++i) {
         if (g_avx_state.recv_slots[i].in_use) {
@@ -67,7 +64,7 @@ OPENAVX_API void avx_engine_destroy(void) {
         }
     }
 
-    avx_routing_ctx_t* routing_to_destroy[AVX_MAX_SESSIONS];
+    avx_routing_ctx_t *routing_to_destroy[AVX_MAX_SESSIONS];
     int n_routing = 0;
     for (int i = 0; i < AVX_MAX_SESSIONS; ++i) {
         if (g_avx_state.routing_slots[i].in_use) {
@@ -96,7 +93,7 @@ OPENAVX_API void avx_engine_destroy(void) {
     avx_platform_sockets_cleanup();
 }
 
-const char* avx_engine_version(void) {
+const char *avx_engine_version(void) {
     return OPENAVX_VERSION;
 }
 

@@ -21,8 +21,7 @@
 #include "avx_dshow_sink.h"
 #include "avx_dal_sink.h"
 
-static void test_virtcam_ipc_roundtrip(void)
-{
+static void test_virtcam_ipc_roundtrip(void) {
     printf("[test] Testing cross-platform virtual camera shared memory IPC...\n");
 
     avx_virtcam_producer_t *prod = avx_virtcam_producer_create();
@@ -38,28 +37,19 @@ static void test_virtcam_ipc_roundtrip(void)
     uint32_t height = 360;
     uint32_t stride = width * 2;
     size_t frame_bytes = stride * height;
-    uint8_t *src_pixels = (uint8_t*)malloc(frame_bytes);
+    uint8_t *src_pixels = (uint8_t *)malloc(frame_bytes);
     assert(src_pixels != NULL);
     memset(src_pixels, 0x42, frame_bytes);
 
     /* Write frame from producer */
-    bool wrote = avx_virtcam_producer_write_frame(
-        prod,
-        src_pixels,
-        frame_bytes,
-        width,
-        height,
-        stride,
-        OAVX_FOURCC_VIDEO_TYPE_UYVY,
-        30,
-        1
-    );
+    bool wrote = avx_virtcam_producer_write_frame(prod, src_pixels, frame_bytes, width, height, stride,
+                                                  OAVX_FOURCC_VIDEO_TYPE_UYVY, 30, 1);
     assert(wrote);
 
     /* Read frame from consumer */
     avx_virtcam_shm_header_t hdr;
     memset(&hdr, 0, sizeof(hdr));
-    uint8_t *dst_pixels = (uint8_t*)malloc(frame_bytes);
+    uint8_t *dst_pixels = (uint8_t *)malloc(frame_bytes);
     assert(dst_pixels != NULL);
     uint64_t last_seq = 0;
 
@@ -78,7 +68,8 @@ static void test_virtcam_ipc_roundtrip(void)
 
     /* Write second frame */
     memset(src_pixels, 0x88, frame_bytes);
-    assert(avx_virtcam_producer_write_frame(prod, src_pixels, frame_bytes, width, height, stride, OAVX_FOURCC_VIDEO_TYPE_UYVY, 60, 1));
+    assert(avx_virtcam_producer_write_frame(prod, src_pixels, frame_bytes, width, height, stride,
+                                            OAVX_FOURCC_VIDEO_TYPE_UYVY, 60, 1));
     assert(avx_virtcam_consumer_read_frame(cons, &hdr, dst_pixels, frame_bytes, &last_seq));
     assert(hdr.sequence == 2);
     assert(last_seq == 2);
@@ -96,8 +87,7 @@ static void test_virtcam_ipc_roundtrip(void)
     printf("  -> Virtual camera IPC roundtrip passed cleanly.\n");
 }
 
-static void test_virtcam_plugins_defensive(void)
-{
+static void test_virtcam_plugins_defensive(void) {
     printf("[test] Testing platform virtual camera registration defensive checks...\n");
     avx_virtcam_producer_destroy(NULL);
     avx_virtcam_consumer_destroy(NULL);
@@ -117,8 +107,7 @@ static void test_virtcam_plugins_defensive(void)
     printf("  -> Defensive checks passed.\n");
 }
 
-int main(void)
-{
+int main(void) {
     printf("===================================================\n");
     printf("OpenAVX Virtual Camera IPC & Plugins Test Suite\n");
     printf("===================================================\n");

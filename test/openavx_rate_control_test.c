@@ -25,17 +25,15 @@
 static void test_clean_link_additive_probing(void) {
     printf("[*] 1. Testing Clean Link Probing & Additive Bitrate Scaling...\n");
 
-    avx_rate_controller_config_t cfg = {
-        .min_bitrate_bps = 5000000,    /* 5 Mbps */
-        .max_bitrate_bps = 100000000,  /* 100 Mbps */
-        .start_bitrate_bps = 30000000, /* 30 Mbps */
-        .target_fps = 60.0f,
-        .min_quality = 30,
-        .max_quality = 96,
-        .fec_auto_tune = true
-    };
+    avx_rate_controller_config_t cfg = {.min_bitrate_bps = 5000000,    /* 5 Mbps */
+                                        .max_bitrate_bps = 100000000,  /* 100 Mbps */
+                                        .start_bitrate_bps = 30000000, /* 30 Mbps */
+                                        .target_fps = 60.0f,
+                                        .min_quality = 30,
+                                        .max_quality = 96,
+                                        .fec_auto_tune = true};
 
-    avx_rate_controller_t* c = avx_rate_controller_create(&cfg);
+    avx_rate_controller_t *c = avx_rate_controller_create(&cfg);
     assert(c != NULL);
 
     assert(avx_rate_controller_get_target_bitrate(c) == 30000000);
@@ -58,7 +56,7 @@ static void test_clean_link_additive_probing(void) {
     }
 
     uint32_t final_br = avx_rate_controller_get_target_bitrate(c);
-    uint8_t  final_q  = avx_rate_controller_get_quality(c);
+    uint8_t final_q = avx_rate_controller_get_quality(c);
     avx_wan_congestion_state_t st = avx_rate_controller_get_congestion_state(c);
 
     printf("    -> Final Bitrate: %u bps (%.2f Mbps)\n", final_br, (double)final_br / 1000000.0);
@@ -88,17 +86,15 @@ static void test_clean_link_additive_probing(void) {
 static void test_delay_based_queuing_detection(void) {
     printf("[*] 2. Testing GCC Delay-Based Queuing Detection...\n");
 
-    avx_rate_controller_config_t cfg = {
-        .min_bitrate_bps = 5000000,
-        .max_bitrate_bps = 100000000,
-        .start_bitrate_bps = 80000000, /* 80 Mbps */
-        .target_fps = 60.0f,
-        .min_quality = 30,
-        .max_quality = 96,
-        .fec_auto_tune = true
-    };
+    avx_rate_controller_config_t cfg = {.min_bitrate_bps = 5000000,
+                                        .max_bitrate_bps = 100000000,
+                                        .start_bitrate_bps = 80000000, /* 80 Mbps */
+                                        .target_fps = 60.0f,
+                                        .min_quality = 30,
+                                        .max_quality = 96,
+                                        .fec_auto_tune = true};
 
-    avx_rate_controller_t* c = avx_rate_controller_create(&cfg);
+    avx_rate_controller_t *c = avx_rate_controller_create(&cfg);
     assert(c != NULL);
 
     int64_t now_ms = 1000;
@@ -122,7 +118,7 @@ static void test_delay_based_queuing_detection(void) {
 
     avx_wan_congestion_state_t st = avx_rate_controller_get_congestion_state(c);
     uint32_t choked_br = avx_rate_controller_get_target_bitrate(c);
-    uint8_t  choked_q  = avx_rate_controller_get_quality(c);
+    uint8_t choked_q = avx_rate_controller_get_quality(c);
 
     printf("    -> Congestion State under bufferbloat: %d (Expected OVERUSE=2)\n", st);
     printf("    -> Choked Bitrate: %u bps (%.2f Mbps)\n", choked_br, (double)choked_br / 1000000.0);
@@ -142,17 +138,15 @@ static void test_delay_based_queuing_detection(void) {
 static void test_loss_backoff_and_cadence(void) {
     printf("[*] 3. Testing Loss-Based Multiplicative Backoff & Cadence...\n");
 
-    avx_rate_controller_config_t cfg = {
-        .min_bitrate_bps = 2000000,    /* 2 Mbps */
-        .max_bitrate_bps = 50000000,   /* 50 Mbps */
-        .start_bitrate_bps = 20000000, /* 20 Mbps */
-        .target_fps = 60.0f,
-        .min_quality = 25,
-        .max_quality = 96,
-        .fec_auto_tune = true
-    };
+    avx_rate_controller_config_t cfg = {.min_bitrate_bps = 2000000,    /* 2 Mbps */
+                                        .max_bitrate_bps = 50000000,   /* 50 Mbps */
+                                        .start_bitrate_bps = 20000000, /* 20 Mbps */
+                                        .target_fps = 60.0f,
+                                        .min_quality = 25,
+                                        .max_quality = 96,
+                                        .fec_auto_tune = true};
 
-    avx_rate_controller_t* c = avx_rate_controller_create(&cfg);
+    avx_rate_controller_t *c = avx_rate_controller_create(&cfg);
     assert(c != NULL);
 
     int64_t now_ms = 2000;
@@ -173,8 +167,8 @@ static void test_loss_backoff_and_cadence(void) {
     }
 
     uint32_t choked_br = avx_rate_controller_get_target_bitrate(c);
-    uint32_t cadence   = avx_rate_controller_get_cadence(c);
-    uint8_t  q         = avx_rate_controller_get_quality(c);
+    uint32_t cadence = avx_rate_controller_get_cadence(c);
+    uint8_t q = avx_rate_controller_get_quality(c);
 
     printf("    -> Choked Bitrate: %u bps (%.2f Mbps)\n", choked_br, (double)choked_br / 1000000.0);
     printf("    -> Cadence: %u (Expected: 2 for < 8 Mbps)\n", cadence);
@@ -194,7 +188,7 @@ static void test_loss_backoff_and_cadence(void) {
 static void test_fec_density_auto_tuning(void) {
     printf("[*] 4. Testing FEC Matrix Density Auto-Tuning Across Loss Tiers...\n");
 
-    avx_rate_controller_t* c = avx_rate_controller_create(NULL);
+    avx_rate_controller_t *c = avx_rate_controller_create(NULL);
     assert(c != NULL);
 
     int64_t now_ms = 3000;
@@ -260,10 +254,10 @@ static void test_rudp_sender_adaptation_integration(void) {
     avx_socket_t tx_sock = avx_udp_create_socket(0, true);
     assert(tx_sock != AVX_INVALID_SOCKET);
 
-    avx_udp_rudp_sender_t* s = avx_udp_rudp_sender_create(tx_sock, 8);
+    avx_udp_rudp_sender_t *s = avx_udp_rudp_sender_create(tx_sock, 8);
     assert(s != NULL);
 
-    avx_rate_controller_t* c = avx_rate_controller_create(NULL);
+    avx_rate_controller_t *c = avx_rate_controller_create(NULL);
     assert(c != NULL);
 
     /* Initial state */

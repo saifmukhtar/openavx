@@ -26,30 +26,28 @@
 typedef struct {
     oavx_stream_t *p_send;
     volatile bool running;
-    uint8_t* frame_buf;
+    uint8_t *frame_buf;
 } sender_bg_arg_t;
 
-static void* sender_bg_worker(void* arg) {
-    sender_bg_arg_t* s_arg = (sender_bg_arg_t*)arg;
+static void *sender_bg_worker(void *arg) {
+    sender_bg_arg_t *s_arg = (sender_bg_arg_t *)arg;
 
-    oavx_video_frame_t video_frame = {
-        .width = DISCOVERY_WIDTH,
-        .height = DISCOVERY_HEIGHT,
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_SHQ2,
-        .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .planes = { s_arg->frame_buf, NULL, NULL, NULL },
-        .strides = { (size_t)DISCOVERY_WIDTH * 2, 0, 0, 0 },
-        .framerate = { 60000, 1000 },
-        .aspect_ratio = { 16, 9 },
-        .pts_ns = 11223344,
-        .dts_ns = 0,
-        .metadata = NULL,
-        .metadata_len = 0,
-        .user_ctx = NULL
-    };
+    oavx_video_frame_t video_frame = {.width = DISCOVERY_WIDTH,
+                                      .height = DISCOVERY_HEIGHT,
+                                      .fourcc = OAVX_FOURCC_VIDEO_TYPE_SHQ2,
+                                      .scan_type = OAVX_SCAN_PROGRESSIVE,
+                                      .planes = {s_arg->frame_buf, NULL, NULL, NULL},
+                                      .strides = {(size_t)DISCOVERY_WIDTH * 2, 0, 0, 0},
+                                      .framerate = {60000, 1000},
+                                      .aspect_ratio = {16, 9},
+                                      .pts_ns = 11223344,
+                                      .dts_ns = 0,
+                                      .metadata = NULL,
+                                      .metadata_len = 0,
+                                      .user_ctx = NULL};
 
     while (s_arg->running) {
-        struct timespec ts = { .tv_sec = 0, .tv_nsec = 15000000L };
+        struct timespec ts = {.tv_sec = 0, .tv_nsec = 15000000L};
         nanosleep(&ts, NULL);
         oavx_stream_send_video(s_arg->p_send, &video_frame);
     }
@@ -69,24 +67,16 @@ int main(void) {
     /* 2. Create Sender */
     printf("[*] 2. Spawning Sender \"STUDIO_CAMERA_1\"...\n");
     oavx_stream_config_t send_create = {
-        .name = "STUDIO_CAMERA_1",
-        .groups = "public",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = true
-    };
+        .name = "STUDIO_CAMERA_1", .groups = "public", .direction = OAVX_DIR_TRANSMIT, .clock_sync = true};
     oavx_stream_t *p_send = oavx_stream_open(ctx, &send_create);
     assert(p_send != NULL);
 
     size_t raw_size = (size_t)DISCOVERY_WIDTH * DISCOVERY_HEIGHT * 2;
-    uint8_t* raw_uyvy = malloc(raw_size);
+    uint8_t *raw_uyvy = malloc(raw_size);
     assert(raw_uyvy != NULL);
     memset(raw_uyvy, 0x55, raw_size);
 
-    sender_bg_arg_t s_arg = {
-        .p_send = p_send,
-        .running = true,
-        .frame_buf = raw_uyvy
-    };
+    sender_bg_arg_t s_arg = {.p_send = p_send, .running = true, .frame_buf = raw_uyvy};
     pthread_t s_thread;
     pthread_create(&s_thread, NULL, sender_bg_worker, &s_arg);
 
@@ -105,8 +95,7 @@ int main(void) {
     printf("    [+] Discovered %zu Active OpenAVX Source(s):\n", num_sources);
     int match_idx = -1;
     for (size_t i = 0; i < num_sources; ++i) {
-        printf("        [%zu] Name: \"%s\" | URL: \"%s\"\n",
-               i, sources[i].name, sources[i].address);
+        printf("        [%zu] Name: \"%s\" | URL: \"%s\"\n", i, sources[i].name, sources[i].address);
         if (strcmp(sources[i].name, "STUDIO_CAMERA_1") == 0) {
             match_idx = (int)i;
         }
@@ -114,16 +103,13 @@ int main(void) {
     assert(match_idx >= 0);
 
     /* 4. Connect Receiver directly to discovered URL */
-    printf("[*] 4. Connecting Receiver to Discovered Source (\"%s\")...\n",
-           sources[match_idx].address);
-    oavx_stream_config_t recv_create = {
-        .name = "Auto_Discovered_Client",
-        .endpoint = sources[match_idx].address,
-        .direction = OAVX_DIR_RECEIVE,
-        .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .clock_sync = false
-    };
+    printf("[*] 4. Connecting Receiver to Discovered Source (\"%s\")...\n", sources[match_idx].address);
+    oavx_stream_config_t recv_create = {.name = "Auto_Discovered_Client",
+                                        .endpoint = sources[match_idx].address,
+                                        .direction = OAVX_DIR_RECEIVE,
+                                        .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
+                                        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                        .clock_sync = false};
     oavx_stream_t *p_recv = oavx_stream_open(ctx, &recv_create);
     assert(p_recv != NULL);
 
@@ -137,8 +123,7 @@ int main(void) {
         if (ftype == OAVX_FRAME_TYPE_VIDEO) {
             video_captured = true;
             printf("    [+] Live Stream successfully captured via Auto-Discovery!\n");
-            printf("        - Resolution: %u x %u | FourCC: 0x%08X\n",
-                   v_frame.width, v_frame.height, v_frame.fourcc);
+            printf("        - Resolution: %u x %u | FourCC: 0x%08X\n", v_frame.width, v_frame.height, v_frame.fourcc);
             assert(v_frame.width == DISCOVERY_WIDTH);
             assert(v_frame.height == DISCOVERY_HEIGHT);
             oavx_stream_release_video(p_recv, &v_frame);
@@ -170,8 +155,8 @@ int main(void) {
 
     /* Generate a 250 KB packet stream (fragmented into ~180 datagrams) */
     const size_t test_udp_payload_len = 256 * 1024;
-    uint8_t* tx_payload = malloc(test_udp_payload_len);
-    uint8_t* rx_payload = malloc(test_udp_payload_len + 4096);
+    uint8_t *tx_payload = malloc(test_udp_payload_len);
+    uint8_t *rx_payload = malloc(test_udp_payload_len + 4096);
     assert(tx_payload && rx_payload);
 
     for (size_t i = 0; i < test_udp_payload_len; ++i) {
@@ -182,8 +167,8 @@ int main(void) {
     uint32_t test_fourcc = 0x32514853; /* 'SHQ2' */
     int64_t test_timecode = 9988776655LL;
 
-    int send_ret = avx_udp_send_frame(tx_sock, &dest_addr, test_seq, test_fourcc, test_timecode,
-                                      tx_payload, test_udp_payload_len);
+    int send_ret =
+        avx_udp_send_frame(tx_sock, &dest_addr, test_seq, test_fourcc, test_timecode, tx_payload, test_udp_payload_len);
     assert(send_ret == 0);
     printf("    [+] Fragmented and sent %zu bytes over UDP datagram bursts...\n", test_udp_payload_len);
 
@@ -191,8 +176,8 @@ int main(void) {
     uint32_t rx_fourcc = 0;
     int64_t rx_timecode = 0;
 
-    int recv_ret = avx_udp_recv_frame(rx_sock, rx_payload, test_udp_payload_len + 4096,
-                                      &rx_assembled_size, &rx_fourcc, &rx_timecode, 1000);
+    int recv_ret = avx_udp_recv_frame(rx_sock, rx_payload, test_udp_payload_len + 4096, &rx_assembled_size, &rx_fourcc,
+                                      &rx_timecode, 1000);
     assert(recv_ret == 0);
     assert(rx_assembled_size == test_udp_payload_len);
     assert(rx_fourcc == test_fourcc);
@@ -208,7 +193,7 @@ int main(void) {
     avx_wire_set_active_profile(&custom_prof);
 
     uint8_t custom_pkt[sizeof(avx_udp_header_t) + 64];
-    avx_udp_header_t *c_hdr = (avx_udp_header_t*)custom_pkt;
+    avx_udp_header_t *c_hdr = (avx_udp_header_t *)custom_pkt;
     c_hdr->magic = 0x54534554;
     c_hdr->frame_seq = 43;
     c_hdr->frag_idx = 0;
@@ -218,10 +203,12 @@ int main(void) {
     c_hdr->payload_len = 64;
     c_hdr->reserved = 0;
     memset(custom_pkt + sizeof(avx_udp_header_t), 0xAA, 64);
-    sendto(tx_sock, (const char*)custom_pkt, sizeof(custom_pkt), 0, (const struct sockaddr*)&dest_addr, sizeof(dest_addr));
+    sendto(tx_sock, (const char *)custom_pkt, sizeof(custom_pkt), 0, (const struct sockaddr *)&dest_addr,
+           sizeof(dest_addr));
 
     uint8_t custom_rx[512];
-    recv_ret = avx_udp_recv_frame(rx_sock, custom_rx, sizeof(custom_rx), &rx_assembled_size, &rx_fourcc, &rx_timecode, 1000);
+    recv_ret =
+        avx_udp_recv_frame(rx_sock, custom_rx, sizeof(custom_rx), &rx_assembled_size, &rx_fourcc, &rx_timecode, 1000);
     assert(recv_ret == 0);
     assert(rx_assembled_size == 64);
     assert(custom_rx[0] == 0xAA);

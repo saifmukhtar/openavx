@@ -144,11 +144,9 @@ OPENAVX_API void avx_udp_rudp_receiver_set_fec(avx_udp_rudp_receiver_t *r, const
  * Configures native end-to-end encryption v2 (XChaCha20-Poly1305) on RUDP sender/receiver.
  * Pass NULL key/salt to disable.
  */
-OPENAVX_API int avx_udp_rudp_sender_set_key(avx_udp_rudp_sender_t *s,
-                                            const uint8_t key[AVX_CRYPTO_KEY_SIZE],
+OPENAVX_API int avx_udp_rudp_sender_set_key(avx_udp_rudp_sender_t *s, const uint8_t key[AVX_CRYPTO_KEY_SIZE],
                                             const uint8_t salt[AVX_CRYPTO_SALT_SIZE]);
-OPENAVX_API int avx_udp_rudp_receiver_set_key(avx_udp_rudp_receiver_t *r,
-                                              const uint8_t key[AVX_CRYPTO_KEY_SIZE],
+OPENAVX_API int avx_udp_rudp_receiver_set_key(avx_udp_rudp_receiver_t *r, const uint8_t key[AVX_CRYPTO_KEY_SIZE],
                                               const uint8_t salt[AVX_CRYPTO_SALT_SIZE]);
 
 /**

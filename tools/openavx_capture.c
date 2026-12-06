@@ -443,8 +443,7 @@ static bool portal_wait_response(const oavx_dbus_api_t *d, void *conn, const cha
                 const char *p = d->message_get_path(msg);
                 if (p && strcmp(p, req_path) == 0) {
                     oavx_dbus_iter_t it;
-                    if (d->message_iter_init(msg, &it) &&
-                        d->message_iter_get_arg_type(&it) == OAVX_DBUS_TYPE_UINT32) {
+                    if (d->message_iter_init(msg, &it) && d->message_iter_get_arg_type(&it) == OAVX_DBUS_TYPE_UINT32) {
                         uint32_t code = 1;
                         d->message_iter_get_basic(&it, &code);
                         if (out_code) *out_code = code;
@@ -877,11 +876,8 @@ static int run_linux_wayland_capture(const openavx_capture_cfg_t *cfg) {
         return 1;
     }
 
-    struct pw_properties *props = pw.pw_properties_new(
-        PW_KEY_MEDIA_TYPE, "Video",
-        PW_KEY_MEDIA_CATEGORY, "Capture",
-        PW_KEY_MEDIA_ROLE, "Screen",
-        NULL);
+    struct pw_properties *props = pw.pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture",
+                                                       PW_KEY_MEDIA_ROLE, "Screen", NULL);
     struct pw_stream *pw_st = pw.pw_stream_new(pw_core, "openavx-capture", props);
     if (!pw_st) {
         pw.pw_core_disconnect(pw_core);
@@ -914,21 +910,15 @@ static int run_linux_wayland_capture(const openavx_capture_cfg_t *cfg) {
     struct spa_pod_builder b = SPA_POD_BUILDER_INIT(pod_buf, sizeof(pod_buf));
     const struct spa_pod *params[1];
     params[0] = spa_pod_builder_add_object(
-        &b, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat,
-        SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
-        SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw),
-        SPA_FORMAT_VIDEO_format, SPA_POD_CHOICE_ENUM_Id(7,
-            SPA_VIDEO_FORMAT_BGRx,
-            SPA_VIDEO_FORMAT_BGRx,
-            SPA_VIDEO_FORMAT_BGRA,
-            SPA_VIDEO_FORMAT_RGBx,
-            SPA_VIDEO_FORMAT_RGBA,
-            SPA_VIDEO_FORMAT_NV12,
-            SPA_VIDEO_FORMAT_P010_10LE),
-        SPA_FORMAT_VIDEO_size, SPA_POD_CHOICE_RANGE_Rectangle(
-            &SPA_RECTANGLE(1920, 1080), &SPA_RECTANGLE(1, 1), &SPA_RECTANGLE(8192, 8192)),
-        SPA_FORMAT_VIDEO_framerate, SPA_POD_CHOICE_RANGE_Fraction(
-            &SPA_FRACTION(cfg->fps, 1), &SPA_FRACTION(0, 1), &SPA_FRACTION(240, 1)));
+        &b, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat, SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
+        SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw), SPA_FORMAT_VIDEO_format,
+        SPA_POD_CHOICE_ENUM_Id(7, SPA_VIDEO_FORMAT_BGRx, SPA_VIDEO_FORMAT_BGRx, SPA_VIDEO_FORMAT_BGRA,
+                               SPA_VIDEO_FORMAT_RGBx, SPA_VIDEO_FORMAT_RGBA, SPA_VIDEO_FORMAT_NV12,
+                               SPA_VIDEO_FORMAT_P010_10LE),
+        SPA_FORMAT_VIDEO_size,
+        SPA_POD_CHOICE_RANGE_Rectangle(&SPA_RECTANGLE(1920, 1080), &SPA_RECTANGLE(1, 1), &SPA_RECTANGLE(8192, 8192)),
+        SPA_FORMAT_VIDEO_framerate,
+        SPA_POD_CHOICE_RANGE_Fraction(&SPA_FRACTION(cfg->fps, 1), &SPA_FRACTION(0, 1), &SPA_FRACTION(240, 1)));
 
     if (pw.pw_stream_connect(pw_st, PW_DIRECTION_INPUT, node_id,
                              PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS, params, 1) < 0) {
@@ -1441,11 +1431,11 @@ static DWORD WINAPI win32_wasapi_audio_thread(LPVOID arg) {
 
         if (!win32_wasapi_open(enumerator, &device, &dev_id, &client, &cap, &pwfx)) {
             if (!open_warned) {
-                oavx_log_write(OAVX_LOG_WARN, "capture",
-                               "WASAPI loopback unavailable, waiting for audio device...");
+                oavx_log_write(OAVX_LOG_WARN, "capture", "WASAPI loopback unavailable, waiting for audio device...");
                 open_warned = true;
             }
-            for (int w = 0; w < 5 && g_cap_running; ++w) Sleep(100);
+            for (int w = 0; w < 5 && g_cap_running; ++w)
+                Sleep(100);
             continue;
         }
 
@@ -1468,8 +1458,7 @@ static DWORD WINAPI win32_wasapi_audio_thread(LPVOID arg) {
             HRESULT hr = IAudioCaptureClient_GetNextPacketSize(cap, &pkt_frames);
             if (FAILED(hr)) {
                 oavx_log_write(OAVX_LOG_WARN, "capture",
-                               "WASAPI loopback stream interrupted (hr=0x%08lx), recovering...",
-                               (unsigned long)hr);
+                               "WASAPI loopback stream interrupted (hr=0x%08lx), recovering...", (unsigned long)hr);
                 break;
             }
             if (pkt_frames == 0) {
@@ -1491,8 +1480,7 @@ static DWORD WINAPI win32_wasapi_audio_thread(LPVOID arg) {
             DWORD flags = 0;
             hr = IAudioCaptureClient_GetBuffer(cap, &data, &num_frames, &flags, NULL, NULL);
             if (FAILED(hr)) {
-                oavx_log_write(OAVX_LOG_WARN, "capture",
-                               "WASAPI GetBuffer failed (hr=0x%08lx), recovering...",
+                oavx_log_write(OAVX_LOG_WARN, "capture", "WASAPI GetBuffer failed (hr=0x%08lx), recovering...",
                                (unsigned long)hr);
                 break;
             }
@@ -1535,8 +1523,7 @@ static DWORD WINAPI win32_wasapi_audio_thread(LPVOID arg) {
             }
             hr = IAudioCaptureClient_ReleaseBuffer(cap, num_frames);
             if (FAILED(hr)) {
-                oavx_log_write(OAVX_LOG_WARN, "capture",
-                               "WASAPI ReleaseBuffer failed (hr=0x%08lx), recovering...",
+                oavx_log_write(OAVX_LOG_WARN, "capture", "WASAPI ReleaseBuffer failed (hr=0x%08lx), recovering...",
                                (unsigned long)hr);
                 break;
             }
@@ -1550,7 +1537,8 @@ static DWORD WINAPI win32_wasapi_audio_thread(LPVOID arg) {
         IMMDevice_Release(device);
 
         if (g_cap_running) {
-            for (int w = 0; w < 3 && g_cap_running; ++w) Sleep(100);
+            for (int w = 0; w < 3 && g_cap_running; ++w)
+                Sleep(100);
         }
     }
 
@@ -1607,8 +1595,8 @@ static int run_win32_capture(const openavx_capture_cfg_t *cfg) {
         return 1;
     }
     win32_query_dxgi_colorimetry(output, &win_color_transfer, &win_color_matrix, &win_color_primaries);
-    bool win_hdr = (win_color_transfer == OAVX_COLOR_TRANSFER_BT2100_PQ ||
-                    win_color_transfer == OAVX_COLOR_TRANSFER_BT2100_HLG);
+    bool win_hdr =
+        (win_color_transfer == OAVX_COLOR_TRANSFER_BT2100_PQ || win_color_transfer == OAVX_COLOR_TRANSFER_BT2100_HLG);
     IDXGIOutput_QueryInterface(output, &OAVX_IID_IDXGIOutput5, (void **)&output5);
     if (FAILED(win32_duplicate_output(output1, output5, dev, win_hdr, &dupl))) {
         oavx_log_write(OAVX_LOG_ERROR, "capture", "DXGI DuplicateOutput failed for display %d", cfg->display_index);

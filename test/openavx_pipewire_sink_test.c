@@ -20,15 +20,13 @@
 #include "openavx.h"
 #include "avx_pipewire_sink.h"
 
-static void test_pipewire_availability(void)
-{
+static void test_pipewire_availability(void) {
     printf("[test] Testing PipeWire availability check...\n");
     bool avail = avx_pipewire_is_available();
     printf("  -> PipeWire available: %s\n", avail ? "YES" : "NO (graceful fallback)");
 }
 
-static void test_pipewire_sink_null_defensive(void)
-{
+static void test_pipewire_sink_null_defensive(void) {
     printf("[test] Testing PipeWire sink defensive null checks...\n");
     avx_pipewire_sink_destroy(NULL);
     assert(!avx_pipewire_sink_push_frame(NULL, NULL, 0, 0, 0, 0));
@@ -36,8 +34,7 @@ static void test_pipewire_sink_null_defensive(void)
     printf("  -> Defensive checks passed.\n");
 }
 
-static void test_pipewire_sink_lifecycle(void)
-{
+static void test_pipewire_sink_lifecycle(void) {
     printf("[test] Testing PipeWire virtual camera sink lifecycle...\n");
     if (!avx_pipewire_is_available()) {
         printf("  -> Skipping lifecycle test (PipeWire library not available).\n");
@@ -56,7 +53,8 @@ static void test_pipewire_sink_lifecycle(void)
 
     avx_pipewire_sink_t *sink = avx_pipewire_sink_create(&config);
     if (!sink) {
-        printf("  -> Warning: Could not connect to PipeWire daemon (headless/container environment). Skipping live graph test.\n");
+        printf("  -> Warning: Could not connect to PipeWire daemon (headless/container environment). Skipping live "
+               "graph test.\n");
         return;
     }
 
@@ -64,7 +62,7 @@ static void test_pipewire_sink_lifecycle(void)
 
     /* Allocate dummy 640x360 UYVY test frame */
     size_t frame_bytes = 640 * 360 * 2;
-    uint8_t *dummy_uyvy = (uint8_t*)malloc(frame_bytes);
+    uint8_t *dummy_uyvy = (uint8_t *)malloc(frame_bytes);
     assert(dummy_uyvy != NULL);
     memset(dummy_uyvy, 0x80, frame_bytes); // neutral gray UYVY (Y=128, U=128, V=128)
 
@@ -82,8 +80,7 @@ static void test_pipewire_sink_lifecycle(void)
     printf("  -> Lifecycle test passed cleanly.\n");
 }
 
-int main(void)
-{
+int main(void) {
     printf("===================================================\n");
     printf("OpenAVX PipeWire Virtual Camera Sink Test Suite\n");
     printf("===================================================\n");

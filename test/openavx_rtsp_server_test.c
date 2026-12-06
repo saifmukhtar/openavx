@@ -21,20 +21,22 @@
 #include "avx_rtsp.h"
 #include "avx_platform.h"
 
-#define ASSERT_TRUE(cond) do { \
-    if (!(cond)) { \
-        fprintf(stderr, "[FAIL] %s:%d: Assertion '%s' failed\n", __FILE__, __LINE__, #cond); \
-        exit(1); \
-    } \
-} while(0)
+#define ASSERT_TRUE(cond)                                                                                              \
+    do {                                                                                                               \
+        if (!(cond)) {                                                                                                 \
+            fprintf(stderr, "[FAIL] %s:%d: Assertion '%s' failed\n", __FILE__, __LINE__, #cond);                       \
+            exit(1);                                                                                                   \
+        }                                                                                                              \
+    } while (0)
 
-#define ASSERT_EQ(a, b) do { \
-    if ((a) != (b)) { \
-        fprintf(stderr, "[FAIL] %s:%d: Assertion '%s == %s' failed (%ld != %ld)\n", \
-                __FILE__, __LINE__, #a, #b, (long)(a), (long)(b)); \
-        exit(1); \
-    } \
-} while(0)
+#define ASSERT_EQ(a, b)                                                                                                \
+    do {                                                                                                               \
+        if ((a) != (b)) {                                                                                              \
+            fprintf(stderr, "[FAIL] %s:%d: Assertion '%s == %s' failed (%ld != %ld)\n", __FILE__, __LINE__, #a, #b,    \
+                    (long)(a), (long)(b));                                                                             \
+            exit(1);                                                                                                   \
+        }                                                                                                              \
+    } while (0)
 
 /* ========================================================================= */
 /* TEST 1: BASE64 ENCODING VERIFICATION (RFC 4648)                          */
@@ -47,24 +49,24 @@ static void test_base64_encoding(void) {
         const char *input;
         const char *expected;
     } vectors[] = {
-        { "", "" },
-        { "f", "Zg==" },
-        { "fo", "Zm8=" },
-        { "foo", "Zm9v" },
-        { "foob", "Zm9vYg==" },
-        { "fooba", "Zm9vYmE=" },
-        { "foobar", "Zm9vYmFy" },
+        {"", ""},
+        {"f", "Zg=="},
+        {"fo", "Zm8="},
+        {"foo", "Zm9v"},
+        {"foob", "Zm9vYg=="},
+        {"fooba", "Zm9vYmE="},
+        {"foobar", "Zm9vYmFy"},
     };
 
-    for (size_t i = 0; i < sizeof(vectors)/sizeof(vectors[0]); ++i) {
+    for (size_t i = 0; i < sizeof(vectors) / sizeof(vectors[0]); ++i) {
         char out[64] = {0};
-        size_t len = avx_base64_encode((const uint8_t*)vectors[i].input, strlen(vectors[i].input), out, sizeof(out));
+        size_t len = avx_base64_encode((const uint8_t *)vectors[i].input, strlen(vectors[i].input), out, sizeof(out));
         ASSERT_EQ(len, strlen(vectors[i].expected));
         ASSERT_TRUE(strcmp(out, vectors[i].expected) == 0);
     }
 
     /* SPS Binary Vector Base64 verification */
-    const uint8_t sps_sample[] = { 0x67, 0x64, 0x00, 0x29, 0xac, 0x2c, 0xa5 };
+    const uint8_t sps_sample[] = {0x67, 0x64, 0x00, 0x29, 0xac, 0x2c, 0xa5};
     char b64_sps[64] = {0};
     size_t s_len = avx_base64_encode(sps_sample, sizeof(sps_sample), b64_sps, sizeof(b64_sps));
     ASSERT_TRUE(s_len > 0);
@@ -79,12 +81,12 @@ static void test_base64_encoding(void) {
 
 typedef struct {
     uint8_t pkts[16][1600];
-    size_t  pkt_lens[16];
-    size_t  count;
+    size_t pkt_lens[16];
+    size_t count;
 } pkt_collector_t;
 
 static void rtp_test_collector_cb(const uint8_t *rtp_pkt, size_t rtp_len, void *user_data) {
-    pkt_collector_t *c = (pkt_collector_t*)user_data;
+    pkt_collector_t *c = (pkt_collector_t *)user_data;
     if (c->count < 16 && rtp_len <= 1600) {
         memcpy(c->pkts[c->count], rtp_pkt, rtp_len);
         c->pkt_lens[c->count] = rtp_len;
@@ -107,12 +109,8 @@ static void test_h264_rtp_packetizer(void) {
     uint32_t ts = 90000;
     uint32_t ssrc = 0xDEADBEEF;
 
-    size_t n_pkts = avx_rtsp_rtp_packetize_nalu(
-        AVX_RTSP_CODEC_H264,
-        nalu_single, sizeof(nalu_single),
-        ts, &seq, ssrc, true,
-        rtp_test_collector_cb, &col1
-    );
+    size_t n_pkts = avx_rtsp_rtp_packetize_nalu(AVX_RTSP_CODEC_H264, nalu_single, sizeof(nalu_single), ts, &seq, ssrc,
+                                                true, rtp_test_collector_cb, &col1);
 
     ASSERT_EQ(n_pkts, 1);
     ASSERT_EQ(col1.count, 1);
@@ -121,9 +119,10 @@ static void test_h264_rtp_packetizer(void) {
 
     /* Verify RTP Header */
     const uint8_t *p0 = col1.pkts[0];
-    ASSERT_EQ(p0[0], 0x80); /* V=2, P=0, X=0, CC=0 */
+    ASSERT_EQ(p0[0], 0x80);      /* V=2, P=0, X=0, CC=0 */
     ASSERT_EQ(p0[1], 0x80 | 96); /* Marker bit = 1, PT = 96 */
-    ASSERT_EQ(p0[2], 0x00); ASSERT_EQ(p0[3], 100); /* Seq = 100 */
+    ASSERT_EQ(p0[2], 0x00);
+    ASSERT_EQ(p0[3], 100); /* Seq = 100 */
     ASSERT_EQ(memcmp(p0 + 12, nalu_single, sizeof(nalu_single)), 0);
 
     /* 2. Fragmented NAL Unit (size = 4000 bytes > 1400 MTU -> FU-A) */
@@ -135,12 +134,8 @@ static void test_h264_rtp_packetizer(void) {
 
     pkt_collector_t col2 = {0};
     seq = 200;
-    n_pkts = avx_rtsp_rtp_packetize_nalu(
-        AVX_RTSP_CODEC_H264,
-        nalu_large, sizeof(nalu_large),
-        ts + 3000, &seq, ssrc, true,
-        rtp_test_collector_cb, &col2
-    );
+    n_pkts = avx_rtsp_rtp_packetize_nalu(AVX_RTSP_CODEC_H264, nalu_large, sizeof(nalu_large), ts + 3000, &seq, ssrc,
+                                         true, rtp_test_collector_cb, &col2);
 
     /* (4000 - 1) payload bytes / 1398 max chunk = 3 packets (1398 + 1398 + 1203) */
     ASSERT_EQ(n_pkts, 3);
@@ -149,7 +144,7 @@ static void test_h264_rtp_packetizer(void) {
 
     /* Verify First Fragment (FU-A Start) */
     const uint8_t *f0 = col2.pkts[0];
-    ASSERT_EQ(f0[1] & 0x80, 0); /* Marker bit = 0 on intermediate fragment */
+    ASSERT_EQ(f0[1] & 0x80, 0);     /* Marker bit = 0 on intermediate fragment */
     ASSERT_EQ(f0[12], (0x60 | 28)); /* FU Indicator: ref=3, type=28 (FU-A) */
     ASSERT_EQ(f0[13], (0x80 | 5));  /* FU Header: Start=1, End=0, type=5 */
 
@@ -157,13 +152,13 @@ static void test_h264_rtp_packetizer(void) {
     const uint8_t *f1 = col2.pkts[1];
     ASSERT_EQ(f1[1] & 0x80, 0); /* Marker bit = 0 */
     ASSERT_EQ(f1[12], (0x60 | 28));
-    ASSERT_EQ(f1[13], (0x00 | 5));  /* Start=0, End=0 */
+    ASSERT_EQ(f1[13], (0x00 | 5)); /* Start=0, End=0 */
 
     /* Verify Last Fragment (FU-A End) */
     const uint8_t *f2 = col2.pkts[2];
     ASSERT_EQ(f2[1] & 0x80, 0x80); /* Marker bit = 1 on frame end */
     ASSERT_EQ(f2[12], (0x60 | 28));
-    ASSERT_EQ(f2[13], (0x40 | 5));  /* Start=0, End=1 */
+    ASSERT_EQ(f2[13], (0x40 | 5)); /* Start=0, End=1 */
 
     /* Reconstruct reassembled NALU from the 3 FU-A packets */
     uint8_t reconstructed[4000];
@@ -203,12 +198,8 @@ static void test_hevc_rtp_packetizer(void) {
     uint32_t ts = 180000;
     uint32_t ssrc = 0xCAFEBABE;
 
-    size_t n_pkts = avx_rtsp_rtp_packetize_nalu(
-        AVX_RTSP_CODEC_HEVC,
-        hevc_single, sizeof(hevc_single),
-        ts, &seq, ssrc, true,
-        rtp_test_collector_cb, &col1
-    );
+    size_t n_pkts = avx_rtsp_rtp_packetize_nalu(AVX_RTSP_CODEC_HEVC, hevc_single, sizeof(hevc_single), ts, &seq, ssrc,
+                                                true, rtp_test_collector_cb, &col1);
 
     ASSERT_EQ(n_pkts, 1);
     ASSERT_EQ(col1.count, 1);
@@ -224,12 +215,8 @@ static void test_hevc_rtp_packetizer(void) {
 
     pkt_collector_t col2 = {0};
     seq = 600;
-    n_pkts = avx_rtsp_rtp_packetize_nalu(
-        AVX_RTSP_CODEC_HEVC,
-        hevc_large, sizeof(hevc_large),
-        ts + 3000, &seq, ssrc, true,
-        rtp_test_collector_cb, &col2
-    );
+    n_pkts = avx_rtsp_rtp_packetize_nalu(AVX_RTSP_CODEC_HEVC, hevc_large, sizeof(hevc_large), ts + 3000, &seq, ssrc,
+                                         true, rtp_test_collector_cb, &col2);
 
     /* (3500 - 2) payload bytes / 1397 max chunk = 3 packets (1397 + 1397 + 704) */
     ASSERT_EQ(n_pkts, 3);
@@ -238,12 +225,12 @@ static void test_hevc_rtp_packetizer(void) {
     /* Verify HEVC FU Header on First Chunk */
     const uint8_t *f0 = col2.pkts[0];
     ASSERT_EQ((f0[12] >> 1) & 0x3F, 49); /* Payload header: NAL unit type = 49 (FU) */
-    ASSERT_EQ(f0[14], (0x80 | 19));       /* FU Header: Start=1, End=0, type=19 */
+    ASSERT_EQ(f0[14], (0x80 | 19));      /* FU Header: Start=1, End=0, type=19 */
 
     /* Verify Last Chunk */
     const uint8_t *f2 = col2.pkts[2];
-    ASSERT_EQ(f2[1] & 0x80, 0x80);        /* Marker bit = 1 */
-    ASSERT_EQ(f2[14], (0x40 | 19));       /* Start=0, End=1, type=19 */
+    ASSERT_EQ(f2[1] & 0x80, 0x80);  /* Marker bit = 1 */
+    ASSERT_EQ(f2[14], (0x40 | 19)); /* Start=0, End=1, type=19 */
 
     /* Reconstruct reassembled HEVC NALU */
     uint8_t reconstructed[3500];
@@ -272,21 +259,19 @@ typedef struct {
 } server_test_ctx_t;
 
 static void on_keyframe_req_cb(void *user_ctx) {
-    server_test_ctx_t *ctx = (server_test_ctx_t*)user_ctx;
+    server_test_ctx_t *ctx = (server_test_ctx_t *)user_ctx;
     if (ctx) ctx->keyframe_requested = true;
 }
 
 static void test_rtsp_server_lifecycle(void) {
     printf("[*] Testing RTSP 1.0 Server Lifecycle, Handshake & RTCP PLI...\n");
 
-    server_test_ctx_t ctx = { false };
-    avx_rtsp_server_config_t cfg = {
-        .port = 0, /* Ephemeral port for test isolation */
-        .path = "/live",
-        .codec = AVX_RTSP_CODEC_H264,
-        .on_keyframe_request = on_keyframe_req_cb,
-        .user_ctx = &ctx
-    };
+    server_test_ctx_t ctx = {false};
+    avx_rtsp_server_config_t cfg = {.port = 0, /* Ephemeral port for test isolation */
+                                    .path = "/live",
+                                    .codec = AVX_RTSP_CODEC_H264,
+                                    .on_keyframe_request = on_keyframe_req_cb,
+                                    .user_ctx = &ctx};
 
     avx_rtsp_server_t *srv = avx_rtsp_server_create(&cfg);
     ASSERT_TRUE(srv != NULL);
@@ -330,14 +315,12 @@ static void test_rtsp_server_lifecycle(void) {
 static void test_rtsp_streaming_loopback(void) {
     printf("[*] Testing End-to-End Interleaved RTP Streaming Loopback...\n");
 
-    server_test_ctx_t ctx = { false };
-    avx_rtsp_server_config_t cfg = {
-        .port = 0,
-        .path = "/live",
-        .codec = AVX_RTSP_CODEC_H264,
-        .on_keyframe_request = on_keyframe_req_cb,
-        .user_ctx = &ctx
-    };
+    server_test_ctx_t ctx = {false};
+    avx_rtsp_server_config_t cfg = {.port = 0,
+                                    .path = "/live",
+                                    .codec = AVX_RTSP_CODEC_H264,
+                                    .on_keyframe_request = on_keyframe_req_cb,
+                                    .user_ctx = &ctx};
 
     avx_rtsp_server_t *srv = avx_rtsp_server_create(&cfg);
     ASSERT_TRUE(srv != NULL);
@@ -353,16 +336,10 @@ static void test_rtsp_streaming_loopback(void) {
     ASSERT_TRUE(demux != NULL);
 
     /* 1. Feed Annex-B H.264 Frame (SPS + PPS + IDR Slice) */
-    const uint8_t h264_frame[] = {
-        0x00, 0x00, 0x00, 0x01,
-        0x67, 0x64, 0x00, 0x29, 0xac, 0x2c, 0xa5, 0x01, 0xe0, 0x08,
-        0x9f, 0x97, 0x01, 0x10, 0x00, 0x00, 0x03, 0x00, 0x10, 0x00,
-        0x00, 0x03, 0x03, 0x20, 0xf1, 0x83, 0x19, 0x60,
-        0x00, 0x00, 0x00, 0x01,
-        0x68, 0xeb, 0xe3, 0xcb, 0x22, 0xc0,
-        0x00, 0x00, 0x00, 0x01,
-        0x65, 0x88, 0x84, 0x00, 0x10, 0xff, 0xaa, 0x55
-    };
+    const uint8_t h264_frame[] = {0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x29, 0xac, 0x2c, 0xa5, 0x01, 0xe0, 0x08,
+                                  0x9f, 0x97, 0x01, 0x10, 0x00, 0x00, 0x03, 0x00, 0x10, 0x00, 0x00, 0x03, 0x03, 0x20,
+                                  0xf1, 0x83, 0x19, 0x60, 0x00, 0x00, 0x00, 0x01, 0x68, 0xeb, 0xe3, 0xcb, 0x22, 0xc0,
+                                  0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x00, 0x10, 0xff, 0xaa, 0x55};
 
     bool feed_ok = avx_rtsp_server_feed_frame(srv, h264_frame, sizeof(h264_frame), 1000000000LL, true);
     ASSERT_TRUE(feed_ok);
@@ -409,11 +386,7 @@ static void test_pipeline_integration(void) {
     oavx_context_t *ctx = oavx_context_create();
     ASSERT_TRUE(ctx != NULL);
 
-    oavx_stream_config_t cfg = {
-        .name = "RTSP_NATIVE_TX",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = false
-    };
+    oavx_stream_config_t cfg = {.name = "RTSP_NATIVE_TX", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false};
 
     oavx_stream_t *stream = oavx_stream_open(ctx, &cfg);
     ASSERT_TRUE(stream != NULL);
@@ -433,32 +406,24 @@ static void test_pipeline_integration(void) {
 
     /* Transmit H.264 video frame through standard stream pipeline */
     const uint8_t h264_bitstream[] = {
-        0x00, 0x00, 0x00, 0x01,
-        0x67, 0x64, 0x00, 0x29, 0xac, 0x2c, 0xa5, 0x01, 0xe0, 0x08,
-        0x9f, 0x97, 0x01, 0x10, 0x00, 0x00, 0x03, 0x00, 0x10, 0x00,
-        0x00, 0x03, 0x03, 0x20, 0xf1, 0x83, 0x19, 0x60,
-        0x00, 0x00, 0x00, 0x01,
-        0x68, 0xeb, 0xe3, 0xcb, 0x22, 0xc0,
-        0x00, 0x00, 0x00, 0x01,
-        0x65, 0x88, 0x84, 0x00, 0x10, 0xff, 0xaa, 0x55
-    };
+        0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x29, 0xac, 0x2c, 0xa5, 0x01, 0xe0, 0x08, 0x9f, 0x97, 0x01, 0x10,
+        0x00, 0x00, 0x03, 0x00, 0x10, 0x00, 0x00, 0x03, 0x03, 0x20, 0xf1, 0x83, 0x19, 0x60, 0x00, 0x00, 0x00, 0x01,
+        0x68, 0xeb, 0xe3, 0xcb, 0x22, 0xc0, 0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x00, 0x10, 0xff, 0xaa, 0x55};
     size_t sz = sizeof(h264_bitstream);
 
-    oavx_video_frame_t vframe = {
-        .width = 1920,
-        .height = 1080,
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_H264,
-        .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .planes = { (uint8_t*)h264_bitstream, NULL, NULL, NULL },
-        .strides = { sz, 0, 0, 0 },
-        .framerate = { 60000, 1000 },
-        .aspect_ratio = { 16, 9 },
-        .pts_ns = 50000000,
-        .dts_ns = 50000000,
-        .metadata = "pipeline-rtsp-test",
-        .metadata_len = 18,
-        .user_ctx = NULL
-    };
+    oavx_video_frame_t vframe = {.width = 1920,
+                                 .height = 1080,
+                                 .fourcc = OAVX_FOURCC_VIDEO_TYPE_H264,
+                                 .scan_type = OAVX_SCAN_PROGRESSIVE,
+                                 .planes = {(uint8_t *)h264_bitstream, NULL, NULL, NULL},
+                                 .strides = {sz, 0, 0, 0},
+                                 .framerate = {60000, 1000},
+                                 .aspect_ratio = {16, 9},
+                                 .pts_ns = 50000000,
+                                 .dts_ns = 50000000,
+                                 .metadata = "pipeline-rtsp-test",
+                                 .metadata_len = 18,
+                                 .user_ctx = NULL};
 
     status = oavx_stream_send_video(stream, &vframe);
     ASSERT_EQ(status, OAVX_SUCCESS);

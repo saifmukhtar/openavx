@@ -22,12 +22,12 @@ extern "C" {
 typedef struct avx_v4l2_sink_t avx_v4l2_sink_t;
 
 typedef struct {
-    const char *device_path;    /* Target device, e.g. "/dev/video10", or NULL for auto-probe */
-    uint32_t    width;          /* Frame width (e.g. 1920) */
-    uint32_t    height;         /* Frame height (e.g. 1080) */
-    uint32_t    pixelformat;    /* V4L2 FourCC (e.g. 'YUYV', 'UYVY', 'BGR3') - 0 for default YUYV */
-    uint32_t    fps_num;        /* Target FPS numerator (e.g. 30, 60, 0 = default 30) */
-    uint32_t    fps_den;        /* Target FPS denominator (e.g. 1, 0 = default 1) */
+    const char *device_path; /* Target device, e.g. "/dev/video10", or NULL for auto-probe */
+    uint32_t width;          /* Frame width (e.g. 1920) */
+    uint32_t height;         /* Frame height (e.g. 1080) */
+    uint32_t pixelformat;    /* V4L2 FourCC (e.g. 'YUYV', 'UYVY', 'BGR3') - 0 for default YUYV */
+    uint32_t fps_num;        /* Target FPS numerator (e.g. 30, 60, 0 = default 30) */
+    uint32_t fps_den;        /* Target FPS denominator (e.g. 1, 0 = default 1) */
 } avx_v4l2_sink_config_t;
 
 /**
@@ -41,7 +41,7 @@ OPENAVX_API bool avx_v4l2_sink_probe_loopback(char *out_path, size_t out_path_le
  * If cfg->device_path is NULL or empty, automatically probes for an available loopback device.
  * Returns NULL on failure (e.g. device does not exist or permission denied).
  */
-OPENAVX_API avx_v4l2_sink_t* avx_v4l2_sink_create(const avx_v4l2_sink_config_t *cfg);
+OPENAVX_API avx_v4l2_sink_t *avx_v4l2_sink_create(const avx_v4l2_sink_config_t *cfg);
 
 /**
  * Dynamically reconfigures the output resolution or pixel format.
@@ -62,7 +62,7 @@ OPENAVX_API int avx_v4l2_sink_write_frame(avx_v4l2_sink_t *sink, const oavx_vide
 /**
  * Returns the currently active V4L2 device path (e.g. "/dev/video10").
  */
-OPENAVX_API const char* avx_v4l2_sink_get_device_path(const avx_v4l2_sink_t *sink);
+OPENAVX_API const char *avx_v4l2_sink_get_device_path(const avx_v4l2_sink_t *sink);
 
 /**
  * Closes the V4L2 device and frees all allocated buffers.

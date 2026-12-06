@@ -22,7 +22,7 @@ int main(void) {
     printf("[*] 1. Creating oavx_context_t runtime engine...\n");
     oavx_context_t *ctx = oavx_context_create();
     assert(ctx != NULL);
-    printf("  [+] Context created: %p\n", (void*)ctx);
+    printf("  [+] Context created: %p\n", (void *)ctx);
     printf("  [+] Engine Version: %s\n", oavx_version());
     printf("  [+] CPU Supported:  %s\n", oavx_is_supported_cpu() ? "YES" : "NO");
     assert(oavx_is_supported_cpu());
@@ -30,28 +30,22 @@ int main(void) {
     /* 2. Open Transmit Stream */
     printf("[*] 2. Opening Transmit Stream: 'OAVX_PROD_FEED' on port 7960...\n");
     oavx_stream_config_t tx_cfg = {
-        .name = "OAVX_PROD_FEED",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = false,
-        .groups = "Public"
-    };
+        .name = "OAVX_PROD_FEED", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false, .groups = "Public"};
     oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
     assert(tx != NULL);
-    printf("  [+] Transmit stream handle initialized: %p\n", (void*)tx);
+    printf("  [+] Transmit stream handle initialized: %p\n", (void *)tx);
 
     /* 3. Open Receive Stream & Connect */
     printf("[*] 3. Opening Receive Stream connecting to 127.0.0.1:7960...\n");
-    oavx_stream_config_t rx_cfg = {
-        .name = "OAVX_PROD_FEED",
-        .endpoint = "127.0.0.1:7960",
-        .direction = OAVX_DIR_RECEIVE,
-        .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .groups = "Public"
-    };
+    oavx_stream_config_t rx_cfg = {.name = "OAVX_PROD_FEED",
+                                   .endpoint = "127.0.0.1:7960",
+                                   .direction = OAVX_DIR_RECEIVE,
+                                   .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
+                                   .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                   .groups = "Public"};
     oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
     assert(rx != NULL);
-    printf("  [+] Receive stream handle initialized: %p\n", (void*)rx);
+    printf("  [+] Receive stream handle initialized: %p\n", (void *)rx);
 
     /* Wait briefly for TCP handshake */
     usleep(50000);
@@ -62,7 +56,7 @@ int main(void) {
     const uint32_t height = 360;
     size_t line_stride = (size_t)width * 2;
     size_t frame_bytes = line_stride * height;
-    uint8_t *video_buf = (uint8_t*)malloc(frame_bytes);
+    uint8_t *video_buf = (uint8_t *)malloc(frame_bytes);
     assert(video_buf != NULL);
     memset(video_buf, 0x5A, frame_bytes);
 
@@ -71,10 +65,10 @@ int main(void) {
         .height = height,
         .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
         .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .planes = { video_buf, NULL, NULL, NULL },
-        .strides = { line_stride, 0, 0, 0 },
-        .framerate = { .num = 60000, .den = 1000 },
-        .aspect_ratio = { .num = 16, .den = 9 },
+        .planes = {video_buf, NULL, NULL, NULL},
+        .strides = {line_stride, 0, 0, 0},
+        .framerate = {.num = 60000, .den = 1000},
+        .aspect_ratio = {.num = 16, .den = 9},
         .pts_ns = 1000000000LL /* 1.0 second */
     };
 
@@ -89,7 +83,7 @@ int main(void) {
     assert(rx_v.height == height);
     assert(rx_v.fourcc == OAVX_FOURCC_VIDEO_TYPE_UYVY);
     assert(rx_v.planes[0] != NULL);
-    assert(((uint8_t*)rx_v.planes[0])[0] == 0x5A);
+    assert(((uint8_t *)rx_v.planes[0])[0] == 0x5A);
     printf("  [+] Successfully received video frame over oavx_stream_receive!\n");
     printf("      - Resolution: %ux%u | Stride: %zu bytes\n", rx_v.width, rx_v.height, rx_v.strides[0]);
     printf("      - PTS: %ld ns | Signature match: 100%%\n", (long)rx_v.pts_ns);
@@ -100,21 +94,19 @@ int main(void) {
     const uint32_t sample_rate = 48000;
     const uint16_t channels = 2;
     const uint32_t frames = 1024;
-    float *audio_buf = (float*)malloc(frames * channels * sizeof(float));
+    float *audio_buf = (float *)malloc(frames * channels * sizeof(float));
     assert(audio_buf != NULL);
     for (size_t i = 0; i < frames * channels; ++i) {
         audio_buf[i] = 0.75f;
     }
 
-    oavx_audio_frame_t tx_a = {
-        .sample_rate = sample_rate,
-        .channels = channels,
-        .frames = frames,
-        .format = OAVX_AUDIO_FMT_FLT_PLANAR,
-        .planes = { audio_buf, NULL, NULL, NULL, NULL, NULL, NULL, NULL },
-        .stride_bytes = frames * sizeof(float),
-        .pts_ns = 1000000000LL
-    };
+    oavx_audio_frame_t tx_a = {.sample_rate = sample_rate,
+                               .channels = channels,
+                               .frames = frames,
+                               .format = OAVX_AUDIO_FMT_FLT_PLANAR,
+                               .planes = {audio_buf, NULL, NULL, NULL, NULL, NULL, NULL, NULL},
+                               .stride_bytes = frames * sizeof(float),
+                               .pts_ns = 1000000000LL};
 
     int a_res = oavx_stream_send_audio(tx, &tx_a);
     assert(a_res == 0);
@@ -127,14 +119,14 @@ int main(void) {
     assert(rx_a.channels == channels);
     assert(rx_a.frames == frames);
     assert(rx_a.planes[0] != NULL);
-    assert(((float*)rx_a.planes[0])[0] == 0.75f);
+    assert(((float *)rx_a.planes[0])[0] == 0.75f);
     printf("  [+] Successfully received audio frame over oavx_stream_receive!\n");
     printf("      - Sample Rate: %u Hz | Channels: %u | Samples: %u\n", rx_a.sample_rate, rx_a.channels, rx_a.frames);
     oavx_stream_release_audio(rx, &rx_a);
 
     /* 6. Test Stream Device & Camera Controls (Tally & PTZ) */
     printf("[*] 6. Testing Device & Camera Controls (Tally, PTZ)...\n");
-    oavx_tally_t tally = { .flags = OAVX_TALLY_PROGRAM | OAVX_TALLY_PREVIEW };
+    oavx_tally_t tally = {.flags = OAVX_TALLY_PROGRAM | OAVX_TALLY_PREVIEW};
     bool tally_set = oavx_stream_set_tally(rx, &tally);
     assert(tally_set);
     printf("  [+] Set Program + Preview tally state via oavx_stream_set_tally\n");
@@ -146,12 +138,7 @@ int main(void) {
     assert((query_tally.flags & OAVX_TALLY_PREVIEW) != 0);
     printf("  [+] Queried tally on sender: flags=0x%x (Program=YES, Preview=YES)\n", query_tally.flags);
 
-    oavx_ptz_state_t ptz = {
-        .pan = 0.25f,
-        .tilt = -0.5f,
-        .zoom = 0.75f,
-        .focus = 0.5f
-    };
+    oavx_ptz_state_t ptz = {.pan = 0.25f, .tilt = -0.5f, .zoom = 0.75f, .focus = 0.5f};
     bool ptz_ok = oavx_stream_set_ptz(rx, &ptz);
     assert(ptz_ok);
     printf("  [+] Transmitted PTZ positioning command via oavx_stream_set_ptz\n");

@@ -18,19 +18,17 @@
 #include "avx_discovery_server.h"
 
 #if defined(AVX_OS_POSIX)
-    #include <unistd.h>
+#include <unistd.h>
 #endif
 
 static volatile bool s_keep_running = true;
 
-static void sig_handler(int sig)
-{
+static void sig_handler(int sig) {
     (void)sig;
     s_keep_running = false;
 }
 
-static void server_log(const char *level, const char *ansi_color, const char *fmt, ...)
-{
+static void server_log(const char *level, const char *ansi_color, const char *fmt, ...) {
     bool use_color = false;
 #if defined(AVX_OS_POSIX)
     use_color = (isatty(fileno(stderr)) != 0);
@@ -49,8 +47,7 @@ static void server_log(const char *level, const char *ansi_color, const char *fm
 }
 
 /* CLI entry point for the standalone OpenAVX discovery registry daemon. */
-int main(int argc, char *argv[])
-{
+int main(int argc, char *argv[]) {
     uint16_t port = AVX_DISCOVERY_SERVER_DEFAULT_PORT;
     const char *bind_ip = "0.0.0.0";
     bool quiet = false;

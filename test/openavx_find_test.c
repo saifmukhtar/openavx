@@ -19,7 +19,7 @@
 static volatile bool s_beacon_running = true;
 static uint16_t s_send_port = 7960;
 
-static void* beacon_thread(void* arg) {
+static void *beacon_thread(void *arg) {
     (void)arg;
     while (s_beacon_running) {
         avx_mdns_broadcast_source("TEST_SCAN_SOURCE_42", s_send_port);
@@ -28,7 +28,7 @@ static void* beacon_thread(void* arg) {
     return NULL;
 }
 
-static const char* get_find_cmd_prefix(void) {
+static const char *get_find_cmd_prefix(void) {
     if (access("./bin/openavx-find", X_OK) == 0) return "./bin/openavx-find";
     if (access("./openavx-find", X_OK) == 0) return "./openavx-find";
     if (access("./bin/openavx.exe", X_OK) == 0) return "./bin/openavx.exe find";
@@ -43,7 +43,7 @@ int main(void) {
     printf(" OpenAVX (openavx) Standalone Source Finder CLI Test\n");
     printf("=======================================================\n\n");
 
-    const char* find_prefix = get_find_cmd_prefix();
+    const char *find_prefix = get_find_cmd_prefix();
 
     /* 1. Test CLI Help Banner */
     printf("[*] 1. Testing CLI Help Banner (--help)...\n");
@@ -63,11 +63,7 @@ int main(void) {
     assert(ctx != NULL);
 
     oavx_stream_config_t send_cfg = {
-        .name = "TEST_SCAN_SOURCE_42",
-        .groups = "public",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = false
-    };
+        .name = "TEST_SCAN_SOURCE_42", .groups = "public", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false};
     oavx_stream_t *p_send = oavx_stream_open(ctx, &send_cfg);
     assert(p_send != NULL);
 

@@ -23,49 +23,49 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define AVX_V4L2_MAX_DEVICES   64
-#define AVX_V4L2_OUT_BUFS      4
-#define AVX_V4L2_CAP_BUFS      6
-#define AVX_V4L2_OUT_BUF_MIN   (2U * 1024U * 1024U)
+#define AVX_V4L2_MAX_DEVICES 64
+#define AVX_V4L2_OUT_BUFS 4
+#define AVX_V4L2_CAP_BUFS 6
+#define AVX_V4L2_OUT_BUF_MIN (2U * 1024U * 1024U)
 
 typedef struct {
-    void   *ptr;
-    size_t  len;
-    bool    in_use;
+    void *ptr;
+    size_t len;
+    bool in_use;
 } avx_v4l2_buf_t;
 
 typedef struct {
-    int       fd;
-    uint32_t  src_fourcc;
-    uint32_t  v4l2_in_fmt;
-    uint32_t  v4l2_cap_fmt;
-    uint32_t  width;
-    uint32_t  height;
-    uint32_t  bytesperline[2];
-    uint32_t  plane_sizes[2];
-    uint32_t  cap_num_planes;
+    int fd;
+    uint32_t src_fourcc;
+    uint32_t v4l2_in_fmt;
+    uint32_t v4l2_cap_fmt;
+    uint32_t width;
+    uint32_t height;
+    uint32_t bytesperline[2];
+    uint32_t plane_sizes[2];
+    uint32_t cap_num_planes;
 
     avx_v4l2_buf_t out_bufs[AVX_V4L2_OUT_BUFS];
-    uint32_t       out_count;
+    uint32_t out_count;
 
     struct {
-        void   *planes[2];
-        size_t  lens[2];
+        void *planes[2];
+        size_t lens[2];
     } cap_bufs[AVX_V4L2_CAP_BUFS];
     uint32_t cap_count;
 
-    bool     streaming_out;
-    bool     streaming_cap;
+    bool streaming_out;
+    bool streaming_cap;
 
     uint8_t *frame_buf;
-    size_t   frame_buf_size;
+    size_t frame_buf_size;
 } avx_v4l2_dec_ctx_t;
 
 static avx_mutex_t s_v4l2_probe_lock = AVX_MUTEX_INITIALIZER;
-static bool        s_v4l2_probed = false;
-static char        s_v4l2_dev_h264[64];
-static char        s_v4l2_dev_hevc[64];
-static char        s_v4l2_dev_av1[64];
+static bool s_v4l2_probed = false;
+static char s_v4l2_dev_h264[64];
+static char s_v4l2_dev_hevc[64];
+static char s_v4l2_dev_av1[64];
 
 static int xioctl(int fd, unsigned long req, void *arg) {
     int rc;
@@ -79,7 +79,7 @@ static bool v4l2_enum_has_fmt(int fd, uint32_t buf_type, uint32_t target_pixfmt,
     struct v4l2_fmtdesc fmtdesc;
     memset(&fmtdesc, 0, sizeof(fmtdesc));
     fmtdesc.type = buf_type;
-    for (fmtdesc.index = 0; ; fmtdesc.index++) {
+    for (fmtdesc.index = 0;; fmtdesc.index++) {
         if (xioctl(fd, VIDIOC_ENUM_FMT, &fmtdesc) != 0) break;
         if (fmtdesc.pixelformat == target_pixfmt) {
             if (require_compressed && !(fmtdesc.flags & V4L2_FMT_FLAG_COMPRESSED)) {
@@ -101,7 +101,7 @@ static void v4l2_probe_devices_once(void) {
 
     s_v4l2_dev_h264[0] = '\0';
     s_v4l2_dev_hevc[0] = '\0';
-    s_v4l2_dev_av1[0]  = '\0';
+    s_v4l2_dev_av1[0] = '\0';
 
     for (int i = 0; i < AVX_V4L2_MAX_DEVICES; ++i) {
         char path[64];
@@ -129,7 +129,7 @@ static void v4l2_probe_devices_once(void) {
 #ifdef V4L2_PIX_FMT_P010
                            || v4l2_enum_has_fmt(fd, V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE, V4L2_PIX_FMT_P010, false)
 #endif
-                           ;
+            ;
         if (!cap_has_yuv) {
             close(fd);
             continue;
@@ -212,15 +212,11 @@ static int v4l2_setup_capture_queue(avx_v4l2_dec_ctx_t *ctx) {
         cap_fmt.fmt.pix_mp.height = ctx->height;
     }
 
-    uint32_t candidates[5] = {
-        V4L2_PIX_FMT_NV12,
-        V4L2_PIX_FMT_NV12M,
-        V4L2_PIX_FMT_YUV420,
-        V4L2_PIX_FMT_YUV420M,
+    uint32_t candidates[5] = {V4L2_PIX_FMT_NV12, V4L2_PIX_FMT_NV12M, V4L2_PIX_FMT_YUV420, V4L2_PIX_FMT_YUV420M,
 #ifdef V4L2_PIX_FMT_P010
-        V4L2_PIX_FMT_P010
+                              V4L2_PIX_FMT_P010
 #else
-        0
+                              0
 #endif
     };
     bool fmt_ok = false;
@@ -228,8 +224,7 @@ static int v4l2_setup_capture_queue(avx_v4l2_dec_ctx_t *ctx) {
     if (cap_fmt.fmt.pix_mp.pixelformat == V4L2_PIX_FMT_P010) {
         struct v4l2_format try_fmt = cap_fmt;
         try_fmt.fmt.pix_mp.field = V4L2_FIELD_NONE;
-        if (xioctl(ctx->fd, VIDIOC_S_FMT, &try_fmt) == 0 &&
-            try_fmt.fmt.pix_mp.pixelformat == V4L2_PIX_FMT_P010) {
+        if (xioctl(ctx->fd, VIDIOC_S_FMT, &try_fmt) == 0 && try_fmt.fmt.pix_mp.pixelformat == V4L2_PIX_FMT_P010) {
             cap_fmt = try_fmt;
             fmt_ok = true;
         }
@@ -240,8 +235,7 @@ static int v4l2_setup_capture_queue(avx_v4l2_dec_ctx_t *ctx) {
         struct v4l2_format try_fmt = cap_fmt;
         try_fmt.fmt.pix_mp.pixelformat = candidates[i];
         try_fmt.fmt.pix_mp.field = V4L2_FIELD_NONE;
-        if (xioctl(ctx->fd, VIDIOC_S_FMT, &try_fmt) == 0 &&
-            try_fmt.fmt.pix_mp.pixelformat == candidates[i]) {
+        if (xioctl(ctx->fd, VIDIOC_S_FMT, &try_fmt) == 0 && try_fmt.fmt.pix_mp.pixelformat == candidates[i]) {
             cap_fmt = try_fmt;
             fmt_ok = true;
             break;
@@ -252,13 +246,13 @@ static int v4l2_setup_capture_queue(avx_v4l2_dec_ctx_t *ctx) {
     }
 
     ctx->v4l2_cap_fmt = cap_fmt.fmt.pix_mp.pixelformat;
-    if (cap_fmt.fmt.pix_mp.width > 0)  ctx->width = cap_fmt.fmt.pix_mp.width;
+    if (cap_fmt.fmt.pix_mp.width > 0) ctx->width = cap_fmt.fmt.pix_mp.width;
     if (cap_fmt.fmt.pix_mp.height > 0) ctx->height = cap_fmt.fmt.pix_mp.height;
     ctx->cap_num_planes = cap_fmt.fmt.pix_mp.num_planes ? cap_fmt.fmt.pix_mp.num_planes : 1;
     if (ctx->cap_num_planes > 2) ctx->cap_num_planes = 2;
     for (uint32_t p = 0; p < ctx->cap_num_planes; ++p) {
         ctx->bytesperline[p] = cap_fmt.fmt.pix_mp.plane_fmt[p].bytesperline;
-        ctx->plane_sizes[p]  = cap_fmt.fmt.pix_mp.plane_fmt[p].sizeimage;
+        ctx->plane_sizes[p] = cap_fmt.fmt.pix_mp.plane_fmt[p].sizeimage;
     }
 
     struct v4l2_requestbuffers req;
@@ -286,8 +280,8 @@ static int v4l2_setup_capture_queue(avx_v4l2_dec_ctx_t *ctx) {
         if (xioctl(ctx->fd, VIDIOC_QUERYBUF, &buf) != 0) return -1;
 
         for (uint32_t p = 0; p < ctx->cap_num_planes; ++p) {
-            void *addr = mmap(NULL, planes[p].length, PROT_READ | PROT_WRITE, MAP_SHARED,
-                              ctx->fd, planes[p].m.mem_offset);
+            void *addr =
+                mmap(NULL, planes[p].length, PROT_READ | PROT_WRITE, MAP_SHARED, ctx->fd, planes[p].m.mem_offset);
             if (addr == MAP_FAILED) return -1;
             ctx->cap_bufs[i].planes[p] = addr;
             ctx->cap_bufs[i].lens[p] = planes[p].length;
@@ -412,8 +406,7 @@ static int v4l2_dec_create(const avx_video_dec_cfg_t *cfg, void **backend_ctx) {
             v4l2_dec_destroy(ctx);
             return -1;
         }
-        void *addr = mmap(NULL, planes[0].length, PROT_READ | PROT_WRITE, MAP_SHARED,
-                          ctx->fd, planes[0].m.mem_offset);
+        void *addr = mmap(NULL, planes[0].length, PROT_READ | PROT_WRITE, MAP_SHARED, ctx->fd, planes[0].m.mem_offset);
         if (addr == MAP_FAILED) {
             v4l2_dec_destroy(ctx);
             return -1;
@@ -461,8 +454,7 @@ static int v4l2_handle_source_change(avx_v4l2_dec_ctx_t *ctx) {
     struct v4l2_event ev;
     memset(&ev, 0, sizeof(ev));
     while (xioctl(ctx->fd, VIDIOC_DQEVENT, &ev) == 0) {
-        if (ev.type == V4L2_EVENT_SOURCE_CHANGE &&
-            (ev.u.src_change.changes & V4L2_EVENT_SRC_CH_RESOLUTION)) {
+        if (ev.type == V4L2_EVENT_SOURCE_CHANGE && (ev.u.src_change.changes & V4L2_EVENT_SRC_CH_RESOLUTION)) {
             if (ctx->streaming_cap) {
                 uint32_t t = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
                 xioctl(ctx->fd, VIDIOC_STREAMOFF, &t);
@@ -484,10 +476,7 @@ static int v4l2_handle_source_change(avx_v4l2_dec_ctx_t *ctx) {
 }
 
 /* Queues compressed NAL packets to V4L2 output queue and drains decoded pictures from capture queue. */
-static int v4l2_dec_decode(void *backend_ctx,
-                           const uint8_t *pkt_data, size_t pkt_size,
-                           oavx_video_frame_t *out_frame)
-{
+static int v4l2_dec_decode(void *backend_ctx, const uint8_t *pkt_data, size_t pkt_size, oavx_video_frame_t *out_frame) {
     avx_v4l2_dec_ctx_t *ctx = (avx_v4l2_dec_ctx_t *)backend_ctx;
     if (!ctx || ctx->fd < 0 || !pkt_data || pkt_size == 0 || !out_frame) {
         return AVX_VIDEO_CODEC_ERROR;
@@ -507,7 +496,7 @@ static int v4l2_dec_decode(void *backend_ctx,
         }
     }
     if (free_idx < 0) {
-        struct pollfd pfd = { .fd = ctx->fd, .events = POLLOUT, .revents = 0 };
+        struct pollfd pfd = {.fd = ctx->fd, .events = POLLOUT, .revents = 0};
         poll(&pfd, 1, 5);
         v4l2_reclaim_output_bufs(ctx);
         for (uint32_t i = 0; i < ctx->out_count; ++i) {
@@ -539,7 +528,7 @@ static int v4l2_dec_decode(void *backend_ctx,
     }
     ctx->out_bufs[free_idx].in_use = true;
 
-    struct pollfd cap_pfd = { .fd = ctx->fd, .events = POLLIN | POLLPRI, .revents = 0 };
+    struct pollfd cap_pfd = {.fd = ctx->fd, .events = POLLIN | POLLPRI, .revents = 0};
     poll(&cap_pfd, 1, 2);
 
     if (cap_pfd.revents & POLLPRI) {
@@ -596,11 +585,9 @@ static int v4l2_dec_decode(void *backend_ctx,
     uint32_t ch = (h + 1U) / 2U;
     bool is_nv12 = (ctx->v4l2_cap_fmt == V4L2_PIX_FMT_NV12 || ctx->v4l2_cap_fmt == V4L2_PIX_FMT_NV12M);
     size_t y_stride = ctx->bytesperline[0] ? ctx->bytesperline[0] : (is_p010 ? (size_t)w * 2U : (size_t)w);
-    size_t need = is_p010
-        ? ((size_t)w * (size_t)h * 4U)
-        : (is_nv12
-            ? ((size_t)w * (size_t)h + (size_t)w * (size_t)ch)
-            : ((size_t)w * (size_t)h + 2ULL * (size_t)cw * (size_t)ch));
+    size_t need = is_p010 ? ((size_t)w * (size_t)h * 4U)
+                          : (is_nv12 ? ((size_t)w * (size_t)h + (size_t)w * (size_t)ch)
+                                     : ((size_t)w * (size_t)h + 2ULL * (size_t)cw * (size_t)ch));
     if (ctx->frame_buf_size < need) {
         uint8_t *nb = (uint8_t *)realloc(ctx->frame_buf, need);
         if (!nb) {
@@ -616,14 +603,13 @@ static int v4l2_dec_decode(void *backend_ctx,
 
     if (is_p010) {
         const uint8_t *src_uv = (ctx->cap_num_planes > 1 && ctx->cap_bufs[idx].planes[1])
-                                ? (const uint8_t *)ctx->cap_bufs[idx].planes[1]
-                                : (src_p0 + (size_t)h * y_stride);
+                                    ? (const uint8_t *)ctx->cap_bufs[idx].planes[1]
+                                    : (src_p0 + (size_t)h * y_stride);
         size_t uv_stride = (ctx->cap_num_planes > 1 && ctx->bytesperline[1]) ? ctx->bytesperline[1] : y_stride;
         size_t uv_max_len = (ctx->cap_num_planes > 1) ? ctx->cap_bufs[idx].lens[1] : src_p0_len;
         size_t uv_off = (ctx->cap_num_planes > 1) ? 0 : (size_t)h * y_stride;
         size_t min_row = (size_t)w * 2U;
-        if (y_stride >= min_row && uv_stride >= min_row &&
-            (size_t)h * y_stride <= src_p0_len &&
+        if (y_stride >= min_row && uv_stride >= min_row && (size_t)h * y_stride <= src_p0_len &&
             uv_off + (size_t)ch * uv_stride <= uv_max_len) {
             avx_color_p010_to_p216(src_p0, y_stride, src_uv, uv_stride, ctx->frame_buf, w, h);
         }
@@ -645,8 +631,8 @@ static int v4l2_dec_decode(void *backend_ctx,
             }
         }
         const uint8_t *src_uv = (ctx->cap_num_planes > 1 && ctx->cap_bufs[idx].planes[1])
-                                ? (const uint8_t *)ctx->cap_bufs[idx].planes[1]
-                                : (src_p0 + (size_t)h * y_stride);
+                                    ? (const uint8_t *)ctx->cap_bufs[idx].planes[1]
+                                    : (src_p0 + (size_t)h * y_stride);
         size_t uv_stride = (ctx->cap_num_planes > 1 && ctx->bytesperline[1]) ? ctx->bytesperline[1] : y_stride;
         size_t uv_max_len = (ctx->cap_num_planes > 1) ? ctx->cap_bufs[idx].lens[1] : src_p0_len;
         size_t uv_off = (ctx->cap_num_planes > 1) ? 0 : (size_t)h * y_stride;
@@ -743,16 +729,14 @@ static void v4l2_dec_reset(void *backend_ctx) {
     }
 }
 
-static const avx_video_decoder_ops_t s_v4l2_decoder_ops = {
-    .name = "v4l2-stateful",
-    .priority = 75,
-    .is_hardware = true,
-    .supports_fourcc = v4l2_dec_supports_fourcc,
-    .create = v4l2_dec_create,
-    .decode = v4l2_dec_decode,
-    .reset = v4l2_dec_reset,
-    .destroy = v4l2_dec_destroy
-};
+static const avx_video_decoder_ops_t s_v4l2_decoder_ops = {.name = "v4l2-stateful",
+                                                           .priority = 75,
+                                                           .is_hardware = true,
+                                                           .supports_fourcc = v4l2_dec_supports_fourcc,
+                                                           .create = v4l2_dec_create,
+                                                           .decode = v4l2_dec_decode,
+                                                           .reset = v4l2_dec_reset,
+                                                           .destroy = v4l2_dec_destroy};
 
 const avx_video_decoder_ops_t *avx_video_v4l2_get_ops(void) {
     return &s_v4l2_decoder_ops;

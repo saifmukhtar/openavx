@@ -41,11 +41,7 @@ int main(void) {
     /* 3. Create Sender */
     printf("[*] 3. Creating Sender \"ENTERPRISE_STUDIO_TX\"...\n");
     oavx_stream_config_t send_create = {
-        .name = "ENTERPRISE_STUDIO_TX",
-        .groups = "corporate",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = true
-    };
+        .name = "ENTERPRISE_STUDIO_TX", .groups = "corporate", .direction = OAVX_DIR_TRANSMIT, .clock_sync = true};
     oavx_stream_t *p_send = oavx_stream_open(ctx, &send_create);
     assert(p_send != NULL);
     printf("    [+] Sender registered automatically with Discovery Server!\n");
@@ -77,14 +73,12 @@ int main(void) {
 
     /* 5. Connect Receiver via discovered URL */
     printf("[*] 5. Connecting Receiver via Centralized Discovery catalog...\n");
-    oavx_stream_config_t recv_create = {
-        .name = "Enterprise_Client",
-        .endpoint = sources[match_idx].address,
-        .direction = OAVX_DIR_RECEIVE,
-        .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .clock_sync = false
-    };
+    oavx_stream_config_t recv_create = {.name = "Enterprise_Client",
+                                        .endpoint = sources[match_idx].address,
+                                        .direction = OAVX_DIR_RECEIVE,
+                                        .color_format = OAVX_COLOR_FORMAT_UYVY_RGBA,
+                                        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                        .clock_sync = false};
     oavx_stream_t *p_recv = oavx_stream_open(ctx, &recv_create);
     assert(p_recv != NULL);
     printf("    [+] Receiver connected successfully!\n");

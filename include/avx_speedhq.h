@@ -29,17 +29,17 @@ extern "C" {
  */
 static inline bool avx_is_speedhq_fourcc(uint32_t fourcc) {
     switch (fourcc) {
-        case OAVX_FOURCC_VIDEO_TYPE_SHQ0:
-        case OAVX_FOURCC_VIDEO_TYPE_SHQ1:
-        case OAVX_FOURCC_VIDEO_TYPE_SHQ2:
-        case OAVX_FOURCC_VIDEO_TYPE_SHQ3:
-        case OAVX_FOURCC_VIDEO_TYPE_SHQ4:
-        case OAVX_FOURCC_VIDEO_TYPE_SHQ5:
-        case OAVX_FOURCC_VIDEO_TYPE_SHQ7:
-        case OAVX_FOURCC_VIDEO_TYPE_SHQ9:
-            return true;
-        default:
-            return false;
+    case OAVX_FOURCC_VIDEO_TYPE_SHQ0:
+    case OAVX_FOURCC_VIDEO_TYPE_SHQ1:
+    case OAVX_FOURCC_VIDEO_TYPE_SHQ2:
+    case OAVX_FOURCC_VIDEO_TYPE_SHQ3:
+    case OAVX_FOURCC_VIDEO_TYPE_SHQ4:
+    case OAVX_FOURCC_VIDEO_TYPE_SHQ5:
+    case OAVX_FOURCC_VIDEO_TYPE_SHQ7:
+    case OAVX_FOURCC_VIDEO_TYPE_SHQ9:
+        return true;
+    default:
+        return false;
     }
 }
 
@@ -67,80 +67,63 @@ OPENAVX_API bool avx_speedhq_has_acceleration(void);
  * Compresses packed UYVY 4:2:2 frame to SpeedHQ-2 (SHQ2) bitstream.
  * Uses native SIMD (AVX2/NEON) vectorization.
  */
-OPENAVX_API int avx_speedhq_encode(int width, int height,
-                                  const uint8_t *uyvy_data,
-                                  uint8_t *out_buf, size_t out_max,
-                                  size_t *out_size);
+OPENAVX_API int avx_speedhq_encode(int width, int height, const uint8_t *uyvy_data, uint8_t *out_buf, size_t out_max,
+                                   size_t *out_size);
 
 /**
  * High-performance standalone decoder:
  * Decompresses SpeedHQ-2 (SHQ2) bitstream to packed UYVY 4:2:2.
  * Uses native SIMD (AVX2/NEON) vectorization.
  */
-OPENAVX_API int avx_speedhq_decode(int width, int height,
-                                  const uint8_t *shq_data, size_t shq_size,
-                                  uint8_t *uyvy_out);
+OPENAVX_API int avx_speedhq_decode(int width, int height, const uint8_t *shq_data, size_t shq_size, uint8_t *uyvy_out);
 
 /**
  * Pure C99 standalone fallback encoder (zero dependencies).
  */
-OPENAVX_API int avx_speedhq_encode_c99(int width, int height,
-                                      const uint8_t *uyvy_data,
-                                      uint8_t *out_buf, size_t out_max,
-                                      size_t *out_size);
+OPENAVX_API int avx_speedhq_encode_c99(int width, int height, const uint8_t *uyvy_data, uint8_t *out_buf,
+                                       size_t out_max, size_t *out_size);
 
 /**
  * Pure C99 standalone fallback decoder (zero dependencies).
  */
-OPENAVX_API int avx_speedhq_decode_c99(int width, int height,
-                                      const uint8_t *shq_data, size_t shq_size,
-                                      uint8_t *uyvy_out);
+OPENAVX_API int avx_speedhq_decode_c99(int width, int height, const uint8_t *shq_data, size_t shq_size,
+                                       uint8_t *uyvy_out);
 
 /**
  * Extended high-performance standalone encoder:
  * Compresses packed UYVY 4:2:2 frame and optional alpha plane to SpeedHQ (SHQ0-SHQ9) bitstream.
  */
-OPENAVX_API int avx_speedhq_encode_ex(uint32_t fourcc, int width, int height,
-                                     const uint8_t *uyvy_data, const uint8_t *alpha_data,
-                                     uint8_t *out_buf, size_t out_max,
-                                     size_t *out_size);
+OPENAVX_API int avx_speedhq_encode_ex(uint32_t fourcc, int width, int height, const uint8_t *uyvy_data,
+                                      const uint8_t *alpha_data, uint8_t *out_buf, size_t out_max, size_t *out_size);
 
 /**
  * Strided and per-instance quality SpeedHQ encoder:
  * `uyvy_stride == 0` defaults to width * 2; `alpha_stride == 0` defaults to width;
  * `quality == 0` inherits the global default from avx_speedhq_get_quality().
  */
-OPENAVX_API int avx_speedhq_encode_strided_ex(uint32_t fourcc, int width, int height,
-                                             const uint8_t *uyvy_data, size_t uyvy_stride,
-                                             const uint8_t *alpha_data, size_t alpha_stride,
-                                             uint8_t quality,
-                                             uint8_t *out_buf, size_t out_max,
-                                             size_t *out_size);
+OPENAVX_API int avx_speedhq_encode_strided_ex(uint32_t fourcc, int width, int height, const uint8_t *uyvy_data,
+                                              size_t uyvy_stride, const uint8_t *alpha_data, size_t alpha_stride,
+                                              uint8_t quality, uint8_t *out_buf, size_t out_max, size_t *out_size);
 
 /**
  * Extended high-performance standalone decoder:
  * Decompresses SpeedHQ bitstream to packed UYVY 4:2:2 and optional alpha plane.
  */
-OPENAVX_API int avx_speedhq_decode_ex(uint32_t fourcc, int width, int height,
-                                     const uint8_t *shq_data, size_t shq_size,
-                                     uint8_t *uyvy_out, uint8_t *alpha_out,
-                                     bool *p_has_alpha);
+OPENAVX_API int avx_speedhq_decode_ex(uint32_t fourcc, int width, int height, const uint8_t *shq_data, size_t shq_size,
+                                      uint8_t *uyvy_out, uint8_t *alpha_out, bool *p_has_alpha);
 
 /**
  * Extended pure C99 standalone fallback encoder.
  */
-OPENAVX_API int avx_speedhq_encode_c99_ex(uint32_t fourcc, int width, int height,
-                                         const uint8_t *uyvy_data, const uint8_t *alpha_data,
-                                         uint8_t *out_buf, size_t out_max,
-                                         size_t *out_size);
+OPENAVX_API int avx_speedhq_encode_c99_ex(uint32_t fourcc, int width, int height, const uint8_t *uyvy_data,
+                                          const uint8_t *alpha_data, uint8_t *out_buf, size_t out_max,
+                                          size_t *out_size);
 
 /**
  * Extended pure C99 standalone fallback decoder.
  */
-OPENAVX_API int avx_speedhq_decode_c99_ex(uint32_t fourcc, int width, int height,
-                                         const uint8_t *shq_data, size_t shq_size,
-                                         uint8_t *uyvy_out, uint8_t *alpha_out,
-                                         bool *p_has_alpha);
+OPENAVX_API int avx_speedhq_decode_c99_ex(uint32_t fourcc, int width, int height, const uint8_t *shq_data,
+                                          size_t shq_size, uint8_t *uyvy_out, uint8_t *alpha_out, bool *p_has_alpha);
 
 /**
  * Free any global codec resources.

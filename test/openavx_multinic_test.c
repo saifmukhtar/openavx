@@ -62,13 +62,12 @@ int main(void) {
     /* 2. JSON Configuration File Network Binding Parsing                    */
     /* --------------------------------------------------------------------- */
     printf("\n[*] 2. Testing openavx.json Network Block Parsing...\n");
-    const char *test_json =
-        "{\n"
-        "    \"network\": {\n"
-        "        \"bind_ip\": \"192.168.10.55\",\n"
-        "        \"interface\": \"eth1\"\n"
-        "    }\n"
-        "}";
+    const char *test_json = "{\n"
+                            "    \"network\": {\n"
+                            "        \"bind_ip\": \"192.168.10.55\",\n"
+                            "        \"interface\": \"eth1\"\n"
+                            "    }\n"
+                            "}";
     avx_config_t cfg;
     memset(&cfg, 0, sizeof(cfg));
     bool parse_ok = avx_config_parse_json(test_json, &cfg);
@@ -86,11 +85,7 @@ int main(void) {
     assert(ctx != NULL);
 
     oavx_stream_config_t send_cfg = {
-        .name = "MULTINIC_API_TX",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = false,
-        .bind_ip = "127.0.0.1"
-    };
+        .name = "MULTINIC_API_TX", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false, .bind_ip = "127.0.0.1"};
     oavx_stream_t *p_send_api = oavx_stream_open(ctx, &send_cfg);
     assert(p_send_api != NULL);
 
@@ -101,11 +96,7 @@ int main(void) {
 
     /* Connect receiver */
     oavx_stream_config_t recv_cfg = {
-        .name = "MULTINIC_API_RX",
-        .direction = OAVX_DIR_RECEIVE,
-        .endpoint = ep_api->address,
-        .clock_sync = false
-    };
+        .name = "MULTINIC_API_RX", .direction = OAVX_DIR_RECEIVE, .endpoint = ep_api->address, .clock_sync = false};
     oavx_stream_t *p_recv_api = oavx_stream_open(ctx, &recv_cfg);
     assert(p_recv_api != NULL);
 
@@ -121,11 +112,7 @@ int main(void) {
     /* --------------------------------------------------------------------- */
     printf("\n[*] 4. Testing Interface Name Binding via API (.bind_ip = \"lo\")...\n");
     oavx_stream_config_t send_cfg_iface = {
-        .name = "MULTINIC_IFACE_TX",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = false,
-        .bind_ip = "lo"
-    };
+        .name = "MULTINIC_IFACE_TX", .direction = OAVX_DIR_TRANSMIT, .clock_sync = false, .bind_ip = "lo"};
     oavx_stream_t *p_send_iface = oavx_stream_open(ctx, &send_cfg_iface);
     assert(p_send_iface != NULL);
 
@@ -177,13 +164,11 @@ int main(void) {
     setenv("OPENAVX_DISCOVERY_SERVER", ds_url, 1);
     setenv("OPENAVX_BIND_IP", "127.0.0.1", 1);
 
-    oavx_stream_config_t ds_send_cfg = {
-        .name = "ENTERPRISE_10G_CAM",
-        .groups = "studio_lan",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = false,
-        .bind_ip = "127.0.0.1"
-    };
+    oavx_stream_config_t ds_send_cfg = {.name = "ENTERPRISE_10G_CAM",
+                                        .groups = "studio_lan",
+                                        .direction = OAVX_DIR_TRANSMIT,
+                                        .clock_sync = false,
+                                        .bind_ip = "127.0.0.1"};
     oavx_stream_t *p_send_ds = oavx_stream_open(ctx, &ds_send_cfg);
     assert(p_send_ds != NULL);
 

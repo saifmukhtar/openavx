@@ -43,50 +43,55 @@ typedef struct OpenAVXDALPlugin {
 static OSStatus DAL_Initialize(CMIOHardwarePlugInRef self);
 static OSStatus DAL_InitializeWithObjectID(CMIOHardwarePlugInRef self, CMIOObjectID objectID);
 static OSStatus DAL_Teardown(CMIOHardwarePlugInRef self);
-static void     DAL_ObjectShow(CMIOHardwarePlugInRef self, CMIOObjectID objectID);
-static Boolean  DAL_ObjectHasProperty(CMIOHardwarePlugInRef self, CMIOObjectID objectID, const CMIOObjectPropertyAddress *address);
-static OSStatus DAL_ObjectIsPropertySettable(CMIOHardwarePlugInRef self, CMIOObjectID objectID, const CMIOObjectPropertyAddress *address, Boolean *isSettable);
-static OSStatus DAL_ObjectGetPropertyDataSize(CMIOHardwarePlugInRef self, CMIOObjectID objectID, const CMIOObjectPropertyAddress *address, UInt32 qualifierDataSize, const void *qualifierData, UInt32 *dataSize);
-static OSStatus DAL_ObjectGetPropertyData(CMIOHardwarePlugInRef self, CMIOObjectID objectID, const CMIOObjectPropertyAddress *address, UInt32 qualifierDataSize, const void *qualifierData, UInt32 dataSize, UInt32 *dataUsed, void *data);
-static OSStatus DAL_ObjectSetPropertyData(CMIOHardwarePlugInRef self, CMIOObjectID objectID, const CMIOObjectPropertyAddress *address, UInt32 qualifierDataSize, const void *qualifierData, UInt32 dataSize, const void *data);
+static void DAL_ObjectShow(CMIOHardwarePlugInRef self, CMIOObjectID objectID);
+static Boolean DAL_ObjectHasProperty(CMIOHardwarePlugInRef self, CMIOObjectID objectID,
+                                     const CMIOObjectPropertyAddress *address);
+static OSStatus DAL_ObjectIsPropertySettable(CMIOHardwarePlugInRef self, CMIOObjectID objectID,
+                                             const CMIOObjectPropertyAddress *address, Boolean *isSettable);
+static OSStatus DAL_ObjectGetPropertyDataSize(CMIOHardwarePlugInRef self, CMIOObjectID objectID,
+                                              const CMIOObjectPropertyAddress *address, UInt32 qualifierDataSize,
+                                              const void *qualifierData, UInt32 *dataSize);
+static OSStatus DAL_ObjectGetPropertyData(CMIOHardwarePlugInRef self, CMIOObjectID objectID,
+                                          const CMIOObjectPropertyAddress *address, UInt32 qualifierDataSize,
+                                          const void *qualifierData, UInt32 dataSize, UInt32 *dataUsed, void *data);
+static OSStatus DAL_ObjectSetPropertyData(CMIOHardwarePlugInRef self, CMIOObjectID objectID,
+                                          const CMIOObjectPropertyAddress *address, UInt32 qualifierDataSize,
+                                          const void *qualifierData, UInt32 dataSize, const void *data);
 static OSStatus DAL_DeviceSuspend(CMIOHardwarePlugInRef self, CMIODeviceID deviceID);
 static OSStatus DAL_DeviceResume(CMIOHardwarePlugInRef self, CMIODeviceID deviceID);
 static OSStatus DAL_DeviceStartStream(CMIOHardwarePlugInRef self, CMIODeviceID deviceID, CMIOStreamID streamID);
 static OSStatus DAL_DeviceStopStream(CMIOHardwarePlugInRef self, CMIODeviceID deviceID, CMIOStreamID streamID);
 
 static HRESULT DAL_QueryInterface(void *thisPointer, CFUUIDBytes iid, LPVOID *ppv);
-static ULONG   DAL_AddRef(void *thisPointer);
-static ULONG   DAL_Release(void *thisPointer);
+static ULONG DAL_AddRef(void *thisPointer);
+static ULONG DAL_Release(void *thisPointer);
 
-static CMIOHardwarePlugInInterface g_DALInterface = {
-    ._reserved = NULL,
-    .QueryInterface = DAL_QueryInterface,
-    .AddRef = DAL_AddRef,
-    .Release = DAL_Release,
-    .Initialize = DAL_Initialize,
-    .InitializeWithObjectID = DAL_InitializeWithObjectID,
-    .Teardown = DAL_Teardown,
-    .ObjectShow = DAL_ObjectShow,
-    .ObjectHasProperty = DAL_ObjectHasProperty,
-    .ObjectIsPropertySettable = DAL_ObjectIsPropertySettable,
-    .ObjectGetPropertyDataSize = DAL_ObjectGetPropertyDataSize,
-    .ObjectGetPropertyData = DAL_ObjectGetPropertyData,
-    .ObjectSetPropertyData = DAL_ObjectSetPropertyData,
-    .DeviceSuspend = DAL_DeviceSuspend,
-    .DeviceResume = DAL_DeviceResume,
-    .DeviceStartStream = DAL_DeviceStartStream,
-    .DeviceStopStream = DAL_DeviceStopStream
-};
+static CMIOHardwarePlugInInterface g_DALInterface = {._reserved = NULL,
+                                                     .QueryInterface = DAL_QueryInterface,
+                                                     .AddRef = DAL_AddRef,
+                                                     .Release = DAL_Release,
+                                                     .Initialize = DAL_Initialize,
+                                                     .InitializeWithObjectID = DAL_InitializeWithObjectID,
+                                                     .Teardown = DAL_Teardown,
+                                                     .ObjectShow = DAL_ObjectShow,
+                                                     .ObjectHasProperty = DAL_ObjectHasProperty,
+                                                     .ObjectIsPropertySettable = DAL_ObjectIsPropertySettable,
+                                                     .ObjectGetPropertyDataSize = DAL_ObjectGetPropertyDataSize,
+                                                     .ObjectGetPropertyData = DAL_ObjectGetPropertyData,
+                                                     .ObjectSetPropertyData = DAL_ObjectSetPropertyData,
+                                                     .DeviceSuspend = DAL_DeviceSuspend,
+                                                     .DeviceResume = DAL_DeviceResume,
+                                                     .DeviceStartStream = DAL_DeviceStartStream,
+                                                     .DeviceStopStream = DAL_DeviceStopStream};
 
 /* ========================================================================= */
 /* WORKER THREAD (Frame reader from shared memory IPC)                      */
 /* ========================================================================= */
 
 /* Pumps video frames from shared memory IPC into the CoreMediaIO DAL stream pipeline. */
-static void *DAL_WorkerThread(void *arg)
-{
-    OpenAVXDALPlugin *plug = (OpenAVXDALPlugin*)arg;
-    uint8_t *frame_buf = (uint8_t*)malloc(1920 * 1080 * 2);
+static void *DAL_WorkerThread(void *arg) {
+    OpenAVXDALPlugin *plug = (OpenAVXDALPlugin *)arg;
+    uint8_t *frame_buf = (uint8_t *)malloc(1920 * 1080 * 2);
     if (!frame_buf) return NULL;
 
     /* Fill default placeholder pattern */
@@ -117,13 +122,10 @@ static void *DAL_WorkerThread(void *arg)
 /* ========================================================================= */
 
 /* CMIO Hardware Plugin Interface UUID: 6D343053-93BF-11D8-8534-000A95881667 */
-static const CFUUIDBytes s_CMIOHardwarePlugInInterfaceUUID = {
-    0x6d, 0x34, 0x30, 0x53, 0x93, 0xbf, 0x11, 0xd8,
-    0x85, 0x34, 0x00, 0x0a, 0x95, 0x88, 0x16, 0x67
-};
+static const CFUUIDBytes s_CMIOHardwarePlugInInterfaceUUID = {0x6d, 0x34, 0x30, 0x53, 0x93, 0xbf, 0x11, 0xd8,
+                                                              0x85, 0x34, 0x00, 0x0a, 0x95, 0x88, 0x16, 0x67};
 
-static HRESULT DAL_QueryInterface(void *thisPointer, CFUUIDBytes iid, LPVOID *ppv)
-{
+static HRESULT DAL_QueryInterface(void *thisPointer, CFUUIDBytes iid, LPVOID *ppv) {
     if (!ppv) return E_POINTER;
     *ppv = NULL;
 
@@ -135,15 +137,13 @@ static HRESULT DAL_QueryInterface(void *thisPointer, CFUUIDBytes iid, LPVOID *pp
     return E_NOINTERFACE;
 }
 
-static ULONG DAL_AddRef(void *thisPointer)
-{
-    OpenAVXDALPlugin *p = (OpenAVXDALPlugin*)thisPointer;
+static ULONG DAL_AddRef(void *thisPointer) {
+    OpenAVXDALPlugin *p = (OpenAVXDALPlugin *)thisPointer;
     return __sync_add_and_fetch(&p->refCount, 1);
 }
 
-static ULONG DAL_Release(void *thisPointer)
-{
-    OpenAVXDALPlugin *p = (OpenAVXDALPlugin*)thisPointer;
+static ULONG DAL_Release(void *thisPointer) {
+    OpenAVXDALPlugin *p = (OpenAVXDALPlugin *)thisPointer;
     ULONG c = __sync_sub_and_fetch(&p->refCount, 1);
     if (c == 0) {
         DAL_Teardown((CMIOHardwarePlugInRef)thisPointer);
@@ -157,22 +157,19 @@ static ULONG DAL_Release(void *thisPointer)
 /* CMIO HARDWARE PLUGIN METHODS                                              */
 /* ========================================================================= */
 
-static OSStatus DAL_Initialize(CMIOHardwarePlugInRef self)
-{
+static OSStatus DAL_Initialize(CMIOHardwarePlugInRef self) {
     (void)self;
     return kCMIOHardwareNoError;
 }
 
-static OSStatus DAL_InitializeWithObjectID(CMIOHardwarePlugInRef self, CMIOObjectID objectID)
-{
+static OSStatus DAL_InitializeWithObjectID(CMIOHardwarePlugInRef self, CMIOObjectID objectID) {
     (void)self;
     (void)objectID;
     return kCMIOHardwareNoError;
 }
 
-static OSStatus DAL_Teardown(CMIOHardwarePlugInRef self)
-{
-    OpenAVXDALPlugin *plug = (OpenAVXDALPlugin*)self;
+static OSStatus DAL_Teardown(CMIOHardwarePlugInRef self) {
+    OpenAVXDALPlugin *plug = (OpenAVXDALPlugin *)self;
     if (plug->threadRunning) {
         plug->threadRunning = false;
         pthread_join(plug->thread, NULL);
@@ -184,58 +181,57 @@ static OSStatus DAL_Teardown(CMIOHardwarePlugInRef self)
     return kCMIOHardwareNoError;
 }
 
-static void DAL_ObjectShow(CMIOHardwarePlugInRef self, CMIOObjectID objectID)
-{
+static void DAL_ObjectShow(CMIOHardwarePlugInRef self, CMIOObjectID objectID) {
     (void)self;
     (void)objectID;
 }
 
-static Boolean DAL_ObjectHasProperty(CMIOHardwarePlugInRef self, CMIOObjectID objectID, const CMIOObjectPropertyAddress *address)
-{
+static Boolean DAL_ObjectHasProperty(CMIOHardwarePlugInRef self, CMIOObjectID objectID,
+                                     const CMIOObjectPropertyAddress *address) {
     (void)self;
     if (!address) return false;
 
     if (objectID == kCMIOObjectSystemObject) {
         switch (address->mSelector) {
-            case kCMIOObjectPropertyName:
-            case kCMIOObjectPropertyManufacturer:
-            case kCMIODevicePropertyStreams:
-                return true;
-            default:
-                return false;
+        case kCMIOObjectPropertyName:
+        case kCMIOObjectPropertyManufacturer:
+        case kCMIODevicePropertyStreams:
+            return true;
+        default:
+            return false;
         }
     } else if (objectID == kOpenAVXDeviceID) {
         switch (address->mSelector) {
-            case kCMIOObjectPropertyName:
-            case kCMIOObjectPropertyManufacturer:
-            case kCMIODevicePropertyDeviceUID:
-            case kCMIODevicePropertyModelUID:
-            case kCMIODevicePropertyTransportType:
-            case kCMIODevicePropertyDeviceIsAlive:
-            case kCMIODevicePropertyDeviceIsRunning:
-            case kCMIODevicePropertyStreams:
-                return true;
-            default:
-                return false;
+        case kCMIOObjectPropertyName:
+        case kCMIOObjectPropertyManufacturer:
+        case kCMIODevicePropertyDeviceUID:
+        case kCMIODevicePropertyModelUID:
+        case kCMIODevicePropertyTransportType:
+        case kCMIODevicePropertyDeviceIsAlive:
+        case kCMIODevicePropertyDeviceIsRunning:
+        case kCMIODevicePropertyStreams:
+            return true;
+        default:
+            return false;
         }
     } else if (objectID == kOpenAVXStreamID) {
         switch (address->mSelector) {
-            case kCMIOStreamPropertyDirection:
-            case kCMIOStreamPropertyStartingChannel:
-            case kCMIOStreamPropertyFormatDescription:
-            case kCMIOStreamPropertyFormatDescriptions:
-            case kCMIOStreamPropertyFrameRate:
-            case kCMIOStreamPropertyFrameRates:
-                return true;
-            default:
-                return false;
+        case kCMIOStreamPropertyDirection:
+        case kCMIOStreamPropertyStartingChannel:
+        case kCMIOStreamPropertyFormatDescription:
+        case kCMIOStreamPropertyFormatDescriptions:
+        case kCMIOStreamPropertyFrameRate:
+        case kCMIOStreamPropertyFrameRates:
+            return true;
+        default:
+            return false;
         }
     }
     return false;
 }
 
-static OSStatus DAL_ObjectIsPropertySettable(CMIOHardwarePlugInRef self, CMIOObjectID objectID, const CMIOObjectPropertyAddress *address, Boolean *isSettable)
-{
+static OSStatus DAL_ObjectIsPropertySettable(CMIOHardwarePlugInRef self, CMIOObjectID objectID,
+                                             const CMIOObjectPropertyAddress *address, Boolean *isSettable) {
     (void)self;
     (void)objectID;
     (void)address;
@@ -243,8 +239,9 @@ static OSStatus DAL_ObjectIsPropertySettable(CMIOHardwarePlugInRef self, CMIOObj
     return kCMIOHardwareNoError;
 }
 
-static OSStatus DAL_ObjectGetPropertyDataSize(CMIOHardwarePlugInRef self, CMIOObjectID objectID, const CMIOObjectPropertyAddress *address, UInt32 qualifierDataSize, const void *qualifierData, UInt32 *dataSize)
-{
+static OSStatus DAL_ObjectGetPropertyDataSize(CMIOHardwarePlugInRef self, CMIOObjectID objectID,
+                                              const CMIOObjectPropertyAddress *address, UInt32 qualifierDataSize,
+                                              const void *qualifierData, UInt32 *dataSize) {
     (void)self;
     (void)qualifierDataSize;
     (void)qualifierData;
@@ -257,52 +254,53 @@ static OSStatus DAL_ObjectGetPropertyDataSize(CMIOHardwarePlugInRef self, CMIOOb
         }
     } else if (objectID == kOpenAVXDeviceID) {
         switch (address->mSelector) {
-            case kCMIOObjectPropertyName:
-            case kCMIOObjectPropertyManufacturer:
-            case kCMIODevicePropertyDeviceUID:
-            case kCMIODevicePropertyModelUID:
-                *dataSize = sizeof(CFStringRef);
-                return kCMIOHardwareNoError;
-            case kCMIODevicePropertyTransportType:
-                *dataSize = sizeof(UInt32);
-                return kCMIOHardwareNoError;
-            case kCMIODevicePropertyDeviceIsAlive:
-            case kCMIODevicePropertyDeviceIsRunning:
-                *dataSize = sizeof(UInt32);
-                return kCMIOHardwareNoError;
-            case kCMIODevicePropertyStreams:
-                *dataSize = sizeof(CMIOStreamID);
-                return kCMIOHardwareNoError;
-            default:
-                break;
+        case kCMIOObjectPropertyName:
+        case kCMIOObjectPropertyManufacturer:
+        case kCMIODevicePropertyDeviceUID:
+        case kCMIODevicePropertyModelUID:
+            *dataSize = sizeof(CFStringRef);
+            return kCMIOHardwareNoError;
+        case kCMIODevicePropertyTransportType:
+            *dataSize = sizeof(UInt32);
+            return kCMIOHardwareNoError;
+        case kCMIODevicePropertyDeviceIsAlive:
+        case kCMIODevicePropertyDeviceIsRunning:
+            *dataSize = sizeof(UInt32);
+            return kCMIOHardwareNoError;
+        case kCMIODevicePropertyStreams:
+            *dataSize = sizeof(CMIOStreamID);
+            return kCMIOHardwareNoError;
+        default:
+            break;
         }
     } else if (objectID == kOpenAVXStreamID) {
         switch (address->mSelector) {
-            case kCMIOStreamPropertyDirection:
-            case kCMIOStreamPropertyStartingChannel:
-                *dataSize = sizeof(UInt32);
-                return kCMIOHardwareNoError;
-            case kCMIOStreamPropertyFormatDescription:
-            case kCMIOStreamPropertyFormatDescriptions:
-                *dataSize = sizeof(void*);
-                return kCMIOHardwareNoError;
-            case kCMIOStreamPropertyFrameRate:
-                *dataSize = sizeof(double);
-                return kCMIOHardwareNoError;
-            case kCMIOStreamPropertyFrameRates:
-                *dataSize = sizeof(double) * 2;
-                return kCMIOHardwareNoError;
-            default:
-                break;
+        case kCMIOStreamPropertyDirection:
+        case kCMIOStreamPropertyStartingChannel:
+            *dataSize = sizeof(UInt32);
+            return kCMIOHardwareNoError;
+        case kCMIOStreamPropertyFormatDescription:
+        case kCMIOStreamPropertyFormatDescriptions:
+            *dataSize = sizeof(void *);
+            return kCMIOHardwareNoError;
+        case kCMIOStreamPropertyFrameRate:
+            *dataSize = sizeof(double);
+            return kCMIOHardwareNoError;
+        case kCMIOStreamPropertyFrameRates:
+            *dataSize = sizeof(double) * 2;
+            return kCMIOHardwareNoError;
+        default:
+            break;
         }
     }
 
     return kCMIOHardwareUnknownPropertyError;
 }
 
-static OSStatus DAL_ObjectGetPropertyData(CMIOHardwarePlugInRef self, CMIOObjectID objectID, const CMIOObjectPropertyAddress *address, UInt32 qualifierDataSize, const void *qualifierData, UInt32 dataSize, UInt32 *dataUsed, void *data)
-{
-    OpenAVXDALPlugin *plug = (OpenAVXDALPlugin*)self;
+static OSStatus DAL_ObjectGetPropertyData(CMIOHardwarePlugInRef self, CMIOObjectID objectID,
+                                          const CMIOObjectPropertyAddress *address, UInt32 qualifierDataSize,
+                                          const void *qualifierData, UInt32 dataSize, UInt32 *dataUsed, void *data) {
+    OpenAVXDALPlugin *plug = (OpenAVXDALPlugin *)self;
     (void)qualifierDataSize;
     (void)qualifierData;
     if (!address || !data || !dataUsed) return kCMIOHardwareBadObjectError;
@@ -310,78 +308,79 @@ static OSStatus DAL_ObjectGetPropertyData(CMIOHardwarePlugInRef self, CMIOObject
     if (objectID == kCMIOObjectSystemObject) {
         if (address->mSelector == kCMIODevicePropertyStreams) {
             if (dataSize < sizeof(CMIODeviceID)) return kCMIOHardwareBadObjectError;
-            CMIODeviceID *devs = (CMIODeviceID*)data;
+            CMIODeviceID *devs = (CMIODeviceID *)data;
             devs[0] = kOpenAVXDeviceID;
             *dataUsed = sizeof(CMIODeviceID);
             return kCMIOHardwareNoError;
         }
     } else if (objectID == kOpenAVXDeviceID) {
         switch (address->mSelector) {
-            case kCMIODevicePropertyDeviceIsAlive: {
-                if (dataSize < sizeof(UInt32)) return kCMIOHardwareBadObjectError;
-                *(UInt32*)data = 1;
-                *dataUsed = sizeof(UInt32);
-                return kCMIOHardwareNoError;
-            }
-            case kCMIODevicePropertyDeviceIsRunning: {
-                if (dataSize < sizeof(UInt32)) return kCMIOHardwareBadObjectError;
-                *(UInt32*)data = plug->isRunning ? 1 : 0;
-                *dataUsed = sizeof(UInt32);
-                return kCMIOHardwareNoError;
-            }
-            case kCMIODevicePropertyTransportType: {
-                if (dataSize < sizeof(UInt32)) return kCMIOHardwareBadObjectError;
-                *(UInt32*)data = 0x76697274; /* 'virt' */
-                *dataUsed = sizeof(UInt32);
-                return kCMIOHardwareNoError;
-            }
-            case kCMIODevicePropertyStreams: {
-                if (dataSize < sizeof(CMIOStreamID)) return kCMIOHardwareBadObjectError;
-                *(CMIOStreamID*)data = kOpenAVXStreamID;
-                *dataUsed = sizeof(CMIOStreamID);
-                return kCMIOHardwareNoError;
-            }
-            default:
-                break;
+        case kCMIODevicePropertyDeviceIsAlive: {
+            if (dataSize < sizeof(UInt32)) return kCMIOHardwareBadObjectError;
+            *(UInt32 *)data = 1;
+            *dataUsed = sizeof(UInt32);
+            return kCMIOHardwareNoError;
+        }
+        case kCMIODevicePropertyDeviceIsRunning: {
+            if (dataSize < sizeof(UInt32)) return kCMIOHardwareBadObjectError;
+            *(UInt32 *)data = plug->isRunning ? 1 : 0;
+            *dataUsed = sizeof(UInt32);
+            return kCMIOHardwareNoError;
+        }
+        case kCMIODevicePropertyTransportType: {
+            if (dataSize < sizeof(UInt32)) return kCMIOHardwareBadObjectError;
+            *(UInt32 *)data = 0x76697274; /* 'virt' */
+            *dataUsed = sizeof(UInt32);
+            return kCMIOHardwareNoError;
+        }
+        case kCMIODevicePropertyStreams: {
+            if (dataSize < sizeof(CMIOStreamID)) return kCMIOHardwareBadObjectError;
+            *(CMIOStreamID *)data = kOpenAVXStreamID;
+            *dataUsed = sizeof(CMIOStreamID);
+            return kCMIOHardwareNoError;
+        }
+        default:
+            break;
         }
     } else if (objectID == kOpenAVXStreamID) {
         switch (address->mSelector) {
-            case kCMIOStreamPropertyDirection: {
-                if (dataSize < sizeof(UInt32)) return kCMIOHardwareBadObjectError;
-                *(UInt32*)data = 1; /* Output to host application */
-                *dataUsed = sizeof(UInt32);
-                return kCMIOHardwareNoError;
-            }
-            case kCMIOStreamPropertyStartingChannel: {
-                if (dataSize < sizeof(UInt32)) return kCMIOHardwareBadObjectError;
-                *(UInt32*)data = 1;
-                *dataUsed = sizeof(UInt32);
-                return kCMIOHardwareNoError;
-            }
-            case kCMIOStreamPropertyFrameRate: {
-                if (dataSize < sizeof(double)) return kCMIOHardwareBadObjectError;
-                *(double*)data = 30.0;
-                *dataUsed = sizeof(double);
-                return kCMIOHardwareNoError;
-            }
-            case kCMIOStreamPropertyFrameRates: {
-                if (dataSize < sizeof(double) * 2) return kCMIOHardwareBadObjectError;
-                double *rates = (double*)data;
-                rates[0] = 30.0;
-                rates[1] = 60.0;
-                *dataUsed = sizeof(double) * 2;
-                return kCMIOHardwareNoError;
-            }
-            default:
-                break;
+        case kCMIOStreamPropertyDirection: {
+            if (dataSize < sizeof(UInt32)) return kCMIOHardwareBadObjectError;
+            *(UInt32 *)data = 1; /* Output to host application */
+            *dataUsed = sizeof(UInt32);
+            return kCMIOHardwareNoError;
+        }
+        case kCMIOStreamPropertyStartingChannel: {
+            if (dataSize < sizeof(UInt32)) return kCMIOHardwareBadObjectError;
+            *(UInt32 *)data = 1;
+            *dataUsed = sizeof(UInt32);
+            return kCMIOHardwareNoError;
+        }
+        case kCMIOStreamPropertyFrameRate: {
+            if (dataSize < sizeof(double)) return kCMIOHardwareBadObjectError;
+            *(double *)data = 30.0;
+            *dataUsed = sizeof(double);
+            return kCMIOHardwareNoError;
+        }
+        case kCMIOStreamPropertyFrameRates: {
+            if (dataSize < sizeof(double) * 2) return kCMIOHardwareBadObjectError;
+            double *rates = (double *)data;
+            rates[0] = 30.0;
+            rates[1] = 60.0;
+            *dataUsed = sizeof(double) * 2;
+            return kCMIOHardwareNoError;
+        }
+        default:
+            break;
         }
     }
 
     return kCMIOHardwareUnknownPropertyError;
 }
 
-static OSStatus DAL_ObjectSetPropertyData(CMIOHardwarePlugInRef self, CMIOObjectID objectID, const CMIOObjectPropertyAddress *address, UInt32 qualifierDataSize, const void *qualifierData, UInt32 dataSize, const void *data)
-{
+static OSStatus DAL_ObjectSetPropertyData(CMIOHardwarePlugInRef self, CMIOObjectID objectID,
+                                          const CMIOObjectPropertyAddress *address, UInt32 qualifierDataSize,
+                                          const void *qualifierData, UInt32 dataSize, const void *data) {
     (void)self;
     (void)objectID;
     (void)address;
@@ -392,26 +391,23 @@ static OSStatus DAL_ObjectSetPropertyData(CMIOHardwarePlugInRef self, CMIOObject
     return kCMIOHardwareUnknownPropertyError;
 }
 
-static OSStatus DAL_DeviceSuspend(CMIOHardwarePlugInRef self, CMIODeviceID deviceID)
-{
+static OSStatus DAL_DeviceSuspend(CMIOHardwarePlugInRef self, CMIODeviceID deviceID) {
     (void)self;
     (void)deviceID;
     return kCMIOHardwareNoError;
 }
 
-static OSStatus DAL_DeviceResume(CMIOHardwarePlugInRef self, CMIODeviceID deviceID)
-{
+static OSStatus DAL_DeviceResume(CMIOHardwarePlugInRef self, CMIODeviceID deviceID) {
     (void)self;
     (void)deviceID;
     return kCMIOHardwareNoError;
 }
 
 /* Attaches shared memory consumer and starts background frame pump for CoreMediaIO. */
-static OSStatus DAL_DeviceStartStream(CMIOHardwarePlugInRef self, CMIODeviceID deviceID, CMIOStreamID streamID)
-{
+static OSStatus DAL_DeviceStartStream(CMIOHardwarePlugInRef self, CMIODeviceID deviceID, CMIOStreamID streamID) {
     (void)deviceID;
     (void)streamID;
-    OpenAVXDALPlugin *plug = (OpenAVXDALPlugin*)self;
+    OpenAVXDALPlugin *plug = (OpenAVXDALPlugin *)self;
     pthread_mutex_lock(&plug->lock);
 
     if (!plug->consumer) {
@@ -429,11 +425,10 @@ static OSStatus DAL_DeviceStartStream(CMIOHardwarePlugInRef self, CMIODeviceID d
 }
 
 /* Halts worker thread and detaches virtual camera shared memory consumer. */
-static OSStatus DAL_DeviceStopStream(CMIOHardwarePlugInRef self, CMIODeviceID deviceID, CMIOStreamID streamID)
-{
+static OSStatus DAL_DeviceStopStream(CMIOHardwarePlugInRef self, CMIODeviceID deviceID, CMIOStreamID streamID) {
     (void)deviceID;
     (void)streamID;
-    OpenAVXDALPlugin *plug = (OpenAVXDALPlugin*)self;
+    OpenAVXDALPlugin *plug = (OpenAVXDALPlugin *)self;
     pthread_mutex_lock(&plug->lock);
 
     plug->isRunning = false;
@@ -451,23 +446,21 @@ static OSStatus DAL_DeviceStopStream(CMIOHardwarePlugInRef self, CMIODeviceID de
 }
 
 
-
 /* ========================================================================= */
 /* PLUGIN FACTORY ENTRY POINT                                                */
 /* ========================================================================= */
 
 /* Factory entry point creating CMIOHardwarePlugInInterface COM instance for macOS DAL. */
-OPENAVX_API void* OpenAVXDALPluginFactory(CFAllocatorRef allocator, CFUUIDRef requestedTypeUUID)
-{
+OPENAVX_API void *OpenAVXDALPluginFactory(CFAllocatorRef allocator, CFUUIDRef requestedTypeUUID) {
     (void)allocator;
     (void)requestedTypeUUID;
 
-    OpenAVXDALPlugin *plug = (OpenAVXDALPlugin*)calloc(1, sizeof(OpenAVXDALPlugin));
+    OpenAVXDALPlugin *plug = (OpenAVXDALPlugin *)calloc(1, sizeof(OpenAVXDALPlugin));
     if (!plug) return NULL;
 
     plug->vtbl = &g_DALInterface;
     plug->refCount = 1;
     pthread_mutex_init(&plug->lock, NULL);
 
-    return (void*)plug;
+    return (void *)plug;
 }

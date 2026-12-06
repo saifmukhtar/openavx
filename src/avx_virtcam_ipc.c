@@ -20,31 +20,31 @@
 #include "avx_platform.h"
 
 #if defined(AVX_OS_WINDOWS)
-    #include <windows.h>
+#include <windows.h>
 #elif defined(AVX_OS_POSIX)
-    #include <sys/mman.h>
-    #include <sys/stat.h>
-    #include <fcntl.h>
-    #include <unistd.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
 #endif
 
 struct avx_virtcam_producer_t {
     avx_virtcam_shm_layout_t *layout;
-    size_t                    map_size;
+    size_t map_size;
 #if defined(AVX_OS_WINDOWS)
-    HANDLE                    map_handle;
+    HANDLE map_handle;
 #elif defined(AVX_OS_POSIX)
-    int                       shm_fd;
+    int shm_fd;
 #endif
 };
 
 struct avx_virtcam_consumer_t {
     avx_virtcam_shm_layout_t *layout;
-    size_t                    map_size;
+    size_t map_size;
 #if defined(AVX_OS_WINDOWS)
-    HANDLE                    map_handle;
+    HANDLE map_handle;
 #elif defined(AVX_OS_POSIX)
-    int                       shm_fd;
+    int shm_fd;
 #endif
 };
 
@@ -53,32 +53,22 @@ struct avx_virtcam_consumer_t {
 /* ========================================================================= */
 
 /* Creates cross-platform shared memory mapping for virtual camera plugin IPC (POSIX shm / Win32 file mapping). */
-avx_virtcam_producer_t *avx_virtcam_producer_create(void)
-{
-    avx_virtcam_producer_t *prod = (avx_virtcam_producer_t*)calloc(1, sizeof(avx_virtcam_producer_t));
+avx_virtcam_producer_t *avx_virtcam_producer_create(void) {
+    avx_virtcam_producer_t *prod = (avx_virtcam_producer_t *)calloc(1, sizeof(avx_virtcam_producer_t));
     if (!prod) return NULL;
 
     prod->map_size = sizeof(avx_virtcam_shm_layout_t);
 
 #if defined(AVX_OS_WINDOWS)
-    prod->map_handle = CreateFileMappingA(
-        INVALID_HANDLE_VALUE,
-        NULL,
-        PAGE_READWRITE,
-        (DWORD)((prod->map_size >> 32) & 0xFFFFFFFFU),
-        (DWORD)(prod->map_size & 0xFFFFFFFFU),
-        AVX_VIRTCAM_WIN_SHM_NAME
-    );
+    prod->map_handle =
+        CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, (DWORD)((prod->map_size >> 32) & 0xFFFFFFFFU),
+                           (DWORD)(prod->map_size & 0xFFFFFFFFU), AVX_VIRTCAM_WIN_SHM_NAME);
     if (!prod->map_handle) {
         free(prod);
         return NULL;
     }
-    prod->layout = (avx_virtcam_shm_layout_t*)MapViewOfFile(
-        prod->map_handle,
-        FILE_MAP_ALL_ACCESS,
-        0, 0,
-        prod->map_size
-    );
+    prod->layout =
+        (avx_virtcam_shm_layout_t *)MapViewOfFile(prod->map_handle, FILE_MAP_ALL_ACCESS, 0, 0, prod->map_size);
     if (!prod->layout) {
         CloseHandle(prod->map_handle);
         free(prod);
@@ -96,14 +86,8 @@ avx_virtcam_producer_t *avx_virtcam_producer_create(void)
         free(prod);
         return NULL;
     }
-    prod->layout = (avx_virtcam_shm_layout_t*)mmap(
-        NULL,
-        prod->map_size,
-        PROT_READ | PROT_WRITE,
-        MAP_SHARED,
-        prod->shm_fd,
-        0
-    );
+    prod->layout =
+        (avx_virtcam_shm_layout_t *)mmap(NULL, prod->map_size, PROT_READ | PROT_WRITE, MAP_SHARED, prod->shm_fd, 0);
     if (prod->layout == MAP_FAILED) {
         close(prod->shm_fd);
         shm_unlink(AVX_VIRTCAM_POSIX_SHM_NAME);
@@ -118,8 +102,7 @@ avx_virtcam_producer_t *avx_virtcam_producer_create(void)
     return prod;
 }
 
-void avx_virtcam_producer_destroy(avx_virtcam_producer_t *prod)
-{
+void avx_virtcam_producer_destroy(avx_virtcam_producer_t *prod) {
     if (!prod) return;
 
 #if defined(AVX_OS_WINDOWS)
@@ -147,17 +130,9 @@ void avx_virtcam_producer_destroy(avx_virtcam_producer_t *prod)
 }
 
 /* Publishes video frame into shared memory layout with sequence counter and memory barrier. */
-bool avx_virtcam_producer_write_frame(
-    avx_virtcam_producer_t *prod,
-    const uint8_t *data,
-    size_t size,
-    uint32_t width,
-    uint32_t height,
-    uint32_t stride,
-    uint32_t fourcc,
-    uint32_t fps_num,
-    uint32_t fps_den
-) {
+bool avx_virtcam_producer_write_frame(avx_virtcam_producer_t *prod, const uint8_t *data, size_t size, uint32_t width,
+                                      uint32_t height, uint32_t stride, uint32_t fourcc, uint32_t fps_num,
+                                      uint32_t fps_den) {
     if (!prod || !prod->layout || !data || size == 0 || size > AVX_VIRTCAM_MAX_FRAME_SIZE) {
         return false;
     }
@@ -179,8 +154,7 @@ bool avx_virtcam_producer_write_frame(
     return true;
 }
 
-bool avx_virtcam_producer_has_clients(const avx_virtcam_producer_t *prod)
-{
+bool avx_virtcam_producer_has_clients(const avx_virtcam_producer_t *prod) {
     return (prod && prod->layout) ? (prod->layout->header.clients_active > 0) : false;
 }
 
@@ -188,29 +162,20 @@ bool avx_virtcam_producer_has_clients(const avx_virtcam_producer_t *prod)
 /* 2. IPC CONSUMER (DirectShow DLL / CoreMediaIO DAL Plugin)                 */
 /* ========================================================================= */
 
-avx_virtcam_consumer_t *avx_virtcam_consumer_create(void)
-{
-    avx_virtcam_consumer_t *cons = (avx_virtcam_consumer_t*)calloc(1, sizeof(avx_virtcam_consumer_t));
+avx_virtcam_consumer_t *avx_virtcam_consumer_create(void) {
+    avx_virtcam_consumer_t *cons = (avx_virtcam_consumer_t *)calloc(1, sizeof(avx_virtcam_consumer_t));
     if (!cons) return NULL;
 
     cons->map_size = sizeof(avx_virtcam_shm_layout_t);
 
 #if defined(AVX_OS_WINDOWS)
-    cons->map_handle = OpenFileMappingA(
-        FILE_MAP_READ | FILE_MAP_WRITE,
-        FALSE,
-        AVX_VIRTCAM_WIN_SHM_NAME
-    );
+    cons->map_handle = OpenFileMappingA(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, AVX_VIRTCAM_WIN_SHM_NAME);
     if (!cons->map_handle) {
         free(cons);
         return NULL;
     }
-    cons->layout = (avx_virtcam_shm_layout_t*)MapViewOfFile(
-        cons->map_handle,
-        FILE_MAP_READ | FILE_MAP_WRITE,
-        0, 0,
-        cons->map_size
-    );
+    cons->layout = (avx_virtcam_shm_layout_t *)MapViewOfFile(cons->map_handle, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0,
+                                                             cons->map_size);
     if (!cons->layout) {
         CloseHandle(cons->map_handle);
         free(cons);
@@ -222,14 +187,8 @@ avx_virtcam_consumer_t *avx_virtcam_consumer_create(void)
         free(cons);
         return NULL;
     }
-    cons->layout = (avx_virtcam_shm_layout_t*)mmap(
-        NULL,
-        cons->map_size,
-        PROT_READ | PROT_WRITE,
-        MAP_SHARED,
-        cons->shm_fd,
-        0
-    );
+    cons->layout =
+        (avx_virtcam_shm_layout_t *)mmap(NULL, cons->map_size, PROT_READ | PROT_WRITE, MAP_SHARED, cons->shm_fd, 0);
     if (cons->layout == MAP_FAILED) {
         close(cons->shm_fd);
         free(cons);
@@ -247,11 +206,10 @@ avx_virtcam_consumer_t *avx_virtcam_consumer_create(void)
     return cons;
 }
 
-void avx_virtcam_consumer_destroy(avx_virtcam_consumer_t *cons)
-{
+void avx_virtcam_consumer_destroy(avx_virtcam_consumer_t *cons) {
     if (!cons) return;
 
-    if (cons->layout && cons->layout != (void*)-1) {
+    if (cons->layout && cons->layout != (void *)-1) {
         if (cons->layout->header.clients_active > 0) {
             cons->layout->header.clients_active--;
         }
@@ -280,13 +238,8 @@ void avx_virtcam_consumer_destroy(avx_virtcam_consumer_t *cons)
 }
 
 /* Reads video frame from shared memory using sequence check for tear-free lockless consumption. */
-bool avx_virtcam_consumer_read_frame(
-    avx_virtcam_consumer_t *cons,
-    avx_virtcam_shm_header_t *out_header,
-    uint8_t *out_buffer,
-    size_t buffer_max,
-    uint64_t *inout_last_seq
-) {
+bool avx_virtcam_consumer_read_frame(avx_virtcam_consumer_t *cons, avx_virtcam_shm_header_t *out_header,
+                                     uint8_t *out_buffer, size_t buffer_max, uint64_t *inout_last_seq) {
     if (!cons || !cons->layout || !out_header || !out_buffer) return false;
 
     avx_virtcam_shm_layout_t *lay = cons->layout;

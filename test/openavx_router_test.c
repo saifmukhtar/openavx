@@ -18,10 +18,7 @@
 #include <time.h>
 
 static inline void sleep_ms(int ms) {
-    struct timespec ts = {
-        .tv_sec = ms / 1000,
-        .tv_nsec = (long)(ms % 1000) * 1000000L
-    };
+    struct timespec ts = {.tv_sec = ms / 1000, .tv_nsec = (long)(ms % 1000) * 1000000L};
     nanosleep(&ts, NULL);
 }
 
@@ -44,8 +41,10 @@ int main(void) {
 
     /* 3. Create Upstream Camera Senders */
     printf("[*] 3. Creating upstream feeds: 'CAM_ALPHA' and 'CAM_BETA'...\n");
-    oavx_stream_config_t cam1_set = { .name = "CAM_ALPHA", .groups = "public", .direction = OAVX_DIR_TRANSMIT, .clock_sync = true };
-    oavx_stream_config_t cam2_set = { .name = "CAM_BETA",  .groups = "public", .direction = OAVX_DIR_TRANSMIT, .clock_sync = true };
+    oavx_stream_config_t cam1_set = {
+        .name = "CAM_ALPHA", .groups = "public", .direction = OAVX_DIR_TRANSMIT, .clock_sync = true};
+    oavx_stream_config_t cam2_set = {
+        .name = "CAM_BETA", .groups = "public", .direction = OAVX_DIR_TRANSMIT, .clock_sync = true};
 
     oavx_stream_t *p_cam1 = oavx_stream_open(ctx, &cam1_set);
     oavx_stream_t *p_cam2 = oavx_stream_open(ctx, &cam2_set);
@@ -54,18 +53,16 @@ int main(void) {
     const oavx_endpoint_t *ep1 = oavx_stream_get_endpoint(p_cam1);
     const oavx_endpoint_t *ep2 = oavx_stream_get_endpoint(p_cam2);
 
-    oavx_endpoint_t src_cam1 = { .name = "CAM_ALPHA", .address = ep1 ? ep1->address : "127.0.0.1:7960" };
-    oavx_endpoint_t src_cam2 = { .name = "CAM_BETA",  .address = ep2 ? ep2->address : "127.0.0.1:7961" };
+    oavx_endpoint_t src_cam1 = {.name = "CAM_ALPHA", .address = ep1 ? ep1->address : "127.0.0.1:7960"};
+    oavx_endpoint_t src_cam2 = {.name = "CAM_BETA", .address = ep2 ? ep2->address : "127.0.0.1:7961"};
 
     /* 4. Connect Receiver to Router */
     printf("[*] 4. Connecting Receiver to Router 'MATRIX_PGM_ROUTER'...\n");
-    oavx_stream_config_t recv_settings = {
-        .name = "Matrix PGM Monitor",
-        .endpoint = router_adv.address,
-        .color_format = OAVX_COLOR_FORMAT_BEST,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .direction = OAVX_DIR_RECEIVE
-    };
+    oavx_stream_config_t recv_settings = {.name = "Matrix PGM Monitor",
+                                          .endpoint = router_adv.address,
+                                          .color_format = OAVX_COLOR_FORMAT_BEST,
+                                          .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                          .direction = OAVX_DIR_RECEIVE};
     oavx_stream_t *p_recv = oavx_stream_open(ctx, &recv_settings);
     assert(p_recv != NULL);
     sleep_ms(150);
@@ -73,23 +70,25 @@ int main(void) {
     /* Allocate test frames */
     const int w = 320, h = 180;
     const size_t sz = (size_t)w * h * 2;
-    uint8_t* f1 = (uint8_t*)malloc(sz);
-    uint8_t* f2 = (uint8_t*)malloc(sz);
+    uint8_t *f1 = (uint8_t *)malloc(sz);
+    uint8_t *f2 = (uint8_t *)malloc(sz);
     assert(f1 && f2);
     memset(f1, 0x33, sz); /* CAM_ALPHA signature */
     memset(f2, 0x77, sz); /* CAM_BETA signature */
 
-    oavx_video_frame_t vf1 = {
-        .width = w, .height = h, .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
-        .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .planes = { f1, NULL, NULL, NULL },
-        .strides = { (size_t)w * 2, 0, 0, 0 },
-        .framerate = { 30000, 1000 },
-        .aspect_ratio = { 16, 9 },
-        .pts_ns = 0, .dts_ns = 0,
-        .metadata = NULL, .metadata_len = 0,
-        .user_ctx = NULL
-    };
+    oavx_video_frame_t vf1 = {.width = w,
+                              .height = h,
+                              .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
+                              .scan_type = OAVX_SCAN_PROGRESSIVE,
+                              .planes = {f1, NULL, NULL, NULL},
+                              .strides = {(size_t)w * 2, 0, 0, 0},
+                              .framerate = {30000, 1000},
+                              .aspect_ratio = {16, 9},
+                              .pts_ns = 0,
+                              .dts_ns = 0,
+                              .metadata = NULL,
+                              .metadata_len = 0,
+                              .user_ctx = NULL};
     oavx_video_frame_t vf2 = vf1;
     vf2.planes[0] = f2;
 
@@ -97,7 +96,8 @@ int main(void) {
     printf("[*] 5. Switching matrix route to CAM_ALPHA (0x33 signature)...\n");
     bool route_ok = oavx_router_route(p_router, &src_cam1);
     assert(route_ok);
-    for (int wp = 0; wp < 50 && oavx_stream_get_connection_count(p_cam1, 10) == 0; ++wp) sleep_ms(20);
+    for (int wp = 0; wp < 50 && oavx_stream_get_connection_count(p_cam1, 10) == 0; ++wp)
+        sleep_ms(20);
 
     /* Pump frames into CAM_ALPHA */
     for (int i = 0; i < 10; ++i) {
@@ -124,7 +124,8 @@ int main(void) {
     printf("[*] 6. Dynamically switching route to CAM_BETA (0x77 signature)...\n");
     route_ok = oavx_router_route(p_router, &src_cam2);
     assert(route_ok);
-    for (int wp = 0; wp < 50 && oavx_stream_get_connection_count(p_cam2, 10) == 0; ++wp) sleep_ms(20);
+    for (int wp = 0; wp < 50 && oavx_stream_get_connection_count(p_cam2, 10) == 0; ++wp)
+        sleep_ms(20);
 
     /* Pump frames into CAM_BETA */
     for (int i = 0; i < 10; ++i) {

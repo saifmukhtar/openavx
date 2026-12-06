@@ -27,21 +27,21 @@ static void test_speedhq_dynamic_quantization(void) {
     int width = 1920;
     int height = 1080;
     size_t raw_bytes = (size_t)width * height * 2;
-    uint8_t *uyvy = (uint8_t*)malloc(raw_bytes);
+    uint8_t *uyvy = (uint8_t *)malloc(raw_bytes);
     assert(uyvy != NULL);
 
     /* Generate natural test gradient */
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
-            uyvy[(y * width + x) * 2 + 0] = (uint8_t)(x & 0xFF);        /* U/V */
-            uyvy[(y * width + x) * 2 + 1] = (uint8_t)((x + y) & 0xFF);  /* Y */
+            uyvy[(y * width + x) * 2 + 0] = (uint8_t)(x & 0xFF);       /* U/V */
+            uyvy[(y * width + x) * 2 + 1] = (uint8_t)((x + y) & 0xFF); /* Y */
         }
     }
 
     size_t max_comp = raw_bytes + 4096;
-    uint8_t *comp_high = (uint8_t*)malloc(max_comp);
-    uint8_t *comp_low  = (uint8_t*)malloc(max_comp);
-    uint8_t *decomp    = (uint8_t*)malloc(raw_bytes);
+    uint8_t *comp_high = (uint8_t *)malloc(max_comp);
+    uint8_t *comp_low = (uint8_t *)malloc(max_comp);
+    uint8_t *decomp = (uint8_t *)malloc(raw_bytes);
     assert(comp_high && comp_low && decomp);
 
     /* 1. High Quality (Default: 96) */
@@ -49,22 +49,20 @@ static void test_speedhq_dynamic_quantization(void) {
     avx_speedhq_set_quality(96);
     assert(oavx_speedhq_get_quality() == 96);
     size_t high_size = 0;
-    int ret = avx_speedhq_encode_c99_ex(OAVX_FOURCC_VIDEO_TYPE_SHQ2, width, height,
-                                       uyvy, NULL, comp_high, max_comp, &high_size);
+    int ret = avx_speedhq_encode_c99_ex(OAVX_FOURCC_VIDEO_TYPE_SHQ2, width, height, uyvy, NULL, comp_high, max_comp,
+                                        &high_size);
     assert(ret == 0 && high_size > 0);
-    printf("  [+] High Quality (q=96): %zu bytes (Ratio: %.1f:1)\n",
-           high_size, (double)raw_bytes / (double)high_size);
+    printf("  [+] High Quality (q=96): %zu bytes (Ratio: %.1f:1)\n", high_size, (double)raw_bytes / (double)high_size);
 
     /* 2. Low Bitrate / High Compression (Quality: 50, qscale=25) */
     oavx_speedhq_set_quality(50);
     avx_speedhq_set_quality(50);
     assert(oavx_speedhq_get_quality() == 50);
     size_t low_size = 0;
-    ret = avx_speedhq_encode_c99_ex(OAVX_FOURCC_VIDEO_TYPE_SHQ2, width, height,
-                                   uyvy, NULL, comp_low, max_comp, &low_size);
+    ret = avx_speedhq_encode_c99_ex(OAVX_FOURCC_VIDEO_TYPE_SHQ2, width, height, uyvy, NULL, comp_low, max_comp,
+                                    &low_size);
     assert(ret == 0 && low_size > 0);
-    printf("  [+] Low Bitrate (q=50):   %zu bytes (Ratio: %.1f:1)\n",
-           low_size, (double)raw_bytes / (double)low_size);
+    printf("  [+] Low Bitrate (q=50):   %zu bytes (Ratio: %.1f:1)\n", low_size, (double)raw_bytes / (double)low_size);
 
     /* Verify low bitrate achieves substantial bandwidth savings */
     assert(low_size < high_size);
@@ -74,8 +72,8 @@ static void test_speedhq_dynamic_quantization(void) {
 
     /* Verify Decompression of Low Bitrate Frame */
     bool has_alpha = false;
-    ret = avx_speedhq_decode_c99_ex(OAVX_FOURCC_VIDEO_TYPE_SHQ2, width, height,
-                                   comp_low, low_size, decomp, NULL, &has_alpha);
+    ret = avx_speedhq_decode_c99_ex(OAVX_FOURCC_VIDEO_TYPE_SHQ2, width, height, comp_low, low_size, decomp, NULL,
+                                    &has_alpha);
     assert(ret == 0);
     printf("  [+] Successfully decoded adaptive low-bitrate SpeedHQ bitstream!\n");
 
@@ -95,13 +93,11 @@ static void test_audio_priority_preemption(void) {
     oavx_context_t *ctx = oavx_context_create();
     assert(ctx != NULL);
 
-    oavx_stream_config_t tx_cfg = {
-        .name = "AUDIO_PRIORITY_TEST_STREAM",
-        .groups = "public",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = false,
-        .bind_ip = "127.0.0.1"
-    };
+    oavx_stream_config_t tx_cfg = {.name = "AUDIO_PRIORITY_TEST_STREAM",
+                                   .groups = "public",
+                                   .direction = OAVX_DIR_TRANSMIT,
+                                   .clock_sync = false,
+                                   .bind_ip = "127.0.0.1"};
 
     oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
     assert(tx != NULL);
@@ -109,14 +105,12 @@ static void test_audio_priority_preemption(void) {
     assert(tx_ep != NULL);
 
     /* Connect Receiver */
-    oavx_stream_config_t rx_cfg = {
-        .name = "AUDIO_PRIORITY_VIEWER",
-        .endpoint = tx_ep->address,
-        .direction = OAVX_DIR_RECEIVE,
-        .color_format = OAVX_COLOR_FORMAT_UYVY_BGRA,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .clock_sync = false
-    };
+    oavx_stream_config_t rx_cfg = {.name = "AUDIO_PRIORITY_VIEWER",
+                                   .endpoint = tx_ep->address,
+                                   .direction = OAVX_DIR_RECEIVE,
+                                   .color_format = OAVX_COLOR_FORMAT_UYVY_BGRA,
+                                   .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                   .clock_sync = false};
 
     oavx_stream_t *rx = oavx_stream_open(ctx, &rx_cfg);
     assert(rx != NULL);
@@ -131,25 +125,24 @@ static void test_audio_priority_preemption(void) {
 
     /* Send Video Frames rapidly to create backpressure */
     size_t v_bytes = 320 * 240 * 2;
-    uint8_t *v_buf = (uint8_t*)malloc(v_bytes);
+    uint8_t *v_buf = (uint8_t *)malloc(v_bytes);
     assert(v_buf != NULL);
     memset(v_buf, 0x77, v_bytes);
 
-    oavx_video_frame_t vf = {
-        .width = 320,
-        .height = 240,
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
-        .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .framerate = { 60, 1 },
-        .aspect_ratio = { 16, 9 },
-        .pts_ns = 1000000LL,
-        .planes = { v_buf, NULL, NULL, NULL },
-        .strides = { 320 * 2, 0, 0, 0 }
-    };
+    oavx_video_frame_t vf = {.width = 320,
+                             .height = 240,
+                             .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
+                             .scan_type = OAVX_SCAN_PROGRESSIVE,
+                             .framerate = {60, 1},
+                             .aspect_ratio = {16, 9},
+                             .pts_ns = 1000000LL,
+                             .planes = {v_buf, NULL, NULL, NULL},
+                             .strides = {320 * 2, 0, 0, 0}};
 
     /* Interleave 20 video frames and 10 audio frames */
     float a_samples[480 * 2];
-    for (int i = 0; i < 480 * 2; ++i) a_samples[i] = 0.5f;
+    for (int i = 0; i < 480 * 2; ++i)
+        a_samples[i] = 0.5f;
 
     oavx_audio_frame_t af = {
         .sample_rate = 48000,
@@ -158,8 +151,7 @@ static void test_audio_priority_preemption(void) {
         .format = OAVX_AUDIO_FMT_FLT_PLANAR,
         .stride_bytes = 480 * sizeof(float),
         .pts_ns = 1000000LL,
-        .planes = { (uint8_t*)a_samples, (uint8_t*)(a_samples + 480), NULL, NULL, NULL, NULL, NULL, NULL }
-    };
+        .planes = {(uint8_t *)a_samples, (uint8_t *)(a_samples + 480), NULL, NULL, NULL, NULL, NULL, NULL}};
 
     int total_audio_sent = 10;
     int total_video_sent = 30;
@@ -209,13 +201,11 @@ static void test_per_client_temporal_decimation(void) {
     oavx_context_t *ctx = oavx_context_create();
     assert(ctx != NULL);
 
-    oavx_stream_config_t tx_cfg = {
-        .name = "MULTI_CLIENT_DECIMATION_TEST",
-        .groups = "public",
-        .direction = OAVX_DIR_TRANSMIT,
-        .clock_sync = false,
-        .bind_ip = "127.0.0.1"
-    };
+    oavx_stream_config_t tx_cfg = {.name = "MULTI_CLIENT_DECIMATION_TEST",
+                                   .groups = "public",
+                                   .direction = OAVX_DIR_TRANSMIT,
+                                   .clock_sync = false,
+                                   .bind_ip = "127.0.0.1"};
 
     oavx_stream_t *tx = oavx_stream_open(ctx, &tx_cfg);
     assert(tx != NULL);
@@ -223,26 +213,22 @@ static void test_per_client_temporal_decimation(void) {
     assert(tx_ep != NULL);
 
     /* 1. Fast Viewer (Active Reader) */
-    oavx_stream_config_t rx_fast_cfg = {
-        .name = "FAST_VIEWER",
-        .endpoint = tx_ep->address,
-        .direction = OAVX_DIR_RECEIVE,
-        .color_format = OAVX_COLOR_FORMAT_UYVY_BGRA,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .clock_sync = false
-    };
+    oavx_stream_config_t rx_fast_cfg = {.name = "FAST_VIEWER",
+                                        .endpoint = tx_ep->address,
+                                        .direction = OAVX_DIR_RECEIVE,
+                                        .color_format = OAVX_COLOR_FORMAT_UYVY_BGRA,
+                                        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                        .clock_sync = false};
     oavx_stream_t *rx_fast = oavx_stream_open(ctx, &rx_fast_cfg);
     assert(rx_fast != NULL);
 
     /* 2. Slow Viewer (Frozen Reader that does not drain socket) */
-    oavx_stream_config_t rx_slow_cfg = {
-        .name = "SLOW_VIEWER",
-        .endpoint = tx_ep->address,
-        .direction = OAVX_DIR_RECEIVE,
-        .color_format = OAVX_COLOR_FORMAT_UYVY_BGRA,
-        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
-        .clock_sync = false
-    };
+    oavx_stream_config_t rx_slow_cfg = {.name = "SLOW_VIEWER",
+                                        .endpoint = tx_ep->address,
+                                        .direction = OAVX_DIR_RECEIVE,
+                                        .color_format = OAVX_COLOR_FORMAT_UYVY_BGRA,
+                                        .bandwidth = OAVX_BANDWIDTH_HIGHEST,
+                                        .clock_sync = false};
     oavx_stream_t *rx_slow = oavx_stream_open(ctx, &rx_slow_cfg);
     assert(rx_slow != NULL);
 
@@ -255,21 +241,19 @@ static void test_per_client_temporal_decimation(void) {
     printf("  [+] Two viewers connected to sender simultaneously\n");
 
     size_t v_bytes = 320 * 240 * 2;
-    uint8_t *v_buf = (uint8_t*)malloc(v_bytes);
+    uint8_t *v_buf = (uint8_t *)malloc(v_bytes);
     assert(v_buf != NULL);
     memset(v_buf, 0x44, v_bytes);
 
-    oavx_video_frame_t vf = {
-        .width = 320,
-        .height = 240,
-        .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
-        .scan_type = OAVX_SCAN_PROGRESSIVE,
-        .framerate = { 60, 1 },
-        .aspect_ratio = { 16, 9 },
-        .pts_ns = 2000000LL,
-        .planes = { v_buf, NULL, NULL, NULL },
-        .strides = { 320 * 2, 0, 0, 0 }
-    };
+    oavx_video_frame_t vf = {.width = 320,
+                             .height = 240,
+                             .fourcc = OAVX_FOURCC_VIDEO_TYPE_UYVY,
+                             .scan_type = OAVX_SCAN_PROGRESSIVE,
+                             .framerate = {60, 1},
+                             .aspect_ratio = {16, 9},
+                             .pts_ns = 2000000LL,
+                             .planes = {v_buf, NULL, NULL, NULL},
+                             .strides = {320 * 2, 0, 0, 0}};
 
     int fast_received = 0;
     oavx_video_frame_t in_v;
@@ -362,7 +346,8 @@ static void test_tcp_bdp_congestion_thresholds(void) {
     assert(lv == 0 && cadence == 1);
     assert(wan_fast.tx_bytes_per_sec > 20000000.0f);
 
-    /* Transient spike pushes unsent to 3.2 MB -> cg=1, then drains to 1.8 MB cleanly -> recovers cg=0 without ratcheting BDP down */
+    /* Transient spike pushes unsent to 3.2 MB -> cg=1, then drains to 1.8 MB cleanly -> recovers cg=0 without
+     * ratcheting BDP down */
     t_ns += 50000000LL;
     wan_fast.tcp_bytes_submitted += 1500000ULL;
     lv = avx_send_eval_tcp_congestion(&wan_fast, t_ns, shq_1080, 60.0f, 3200000, 0, 50.0f, &cadence);
@@ -404,7 +389,8 @@ static void test_tcp_bdp_congestion_thresholds(void) {
     lv = avx_send_eval_tcp_congestion(&wan_fast, t_ns, shq_1080, 60.0f, 0, 2, 50.0f, &cadence);
     assert(lv == 2 && cadence == 4);
 
-    printf("  [+] BDP + Frame-Aware TCP TIOCOUTQ verified across LAN, slow WAN, fast WAN, recovery, and stall regimes!\n");
+    printf(
+        "  [+] BDP + Frame-Aware TCP TIOCOUTQ verified across LAN, slow WAN, fast WAN, recovery, and stall regimes!\n");
 }
 
 int main(void) {
