@@ -246,6 +246,7 @@ if(WIN32)
     set(OPENAVX_RC_DESC "OpenAVX Core Media Transport Library")
     set(OPENAVX_RC_INTERNAL_NAME "openavx")
     set(OPENAVX_RC_ORIGINAL_NAME "openavx.dll")
+    set(OPENAVX_RC_ICON_LINE "")
     configure_file(
         "${CMAKE_CURRENT_SOURCE_DIR}/cmake/openavx_version.rc.in"
         "${CMAKE_CURRENT_BINARY_DIR}/openavx_dll.rc"
@@ -311,6 +312,7 @@ if(BUILD_TOOLS)
         set(OPENAVX_RC_DESC "OpenAVX CLI Utilities")
         set(OPENAVX_RC_INTERNAL_NAME "openavx_cli")
         set(OPENAVX_RC_ORIGINAL_NAME "openavx.exe")
+        set(OPENAVX_RC_ICON_LINE "1 ICON \"${CMAKE_CURRENT_SOURCE_DIR}/cmake/openavx.ico\"")
         configure_file(
             "${CMAKE_CURRENT_SOURCE_DIR}/cmake/openavx_version.rc.in"
             "${CMAKE_CURRENT_BINARY_DIR}/openavx_cli.rc"
@@ -839,6 +841,9 @@ elseif(WIN32)
     set(CPACK_NSIS_PACKAGE_NAME "OpenAVX")
     set(CPACK_NSIS_MODIFY_PATH ON)
     set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
+    set(CPACK_NSIS_MUI_ICON "${CMAKE_CURRENT_SOURCE_DIR}/cmake/openavx.ico")
+    set(CPACK_NSIS_MUI_UNIICON "${CMAKE_CURRENT_SOURCE_DIR}/cmake/openavx.ico")
+    set(CPACK_NSIS_INSTALLED_ICON_NAME "bin\\\\openavx.exe")
     set(CPACK_NSIS_URL_INFO_ABOUT "https://github.com/saifmukhtar/openavx")
     set(CPACK_NSIS_HELP_LINK "https://github.com/saifmukhtar/openavx")
     set(CPACK_NSIS_CONTACT "Saif Mukhtar <saifmukhtar20@gmail.com>")
