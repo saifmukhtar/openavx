@@ -5,6 +5,13 @@ All notable changes to **OpenAVX** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **Improved Windows Installation:**
+  - Included the AGPLv3 linking `EXCEPTION` above `LICENSE` on the Windows NSIS installer license screen.
+  - Defaulted the Windows NSIS installer to adding OpenAVX to `PATH` for all users (with an option for the current user), removing the "do not add to PATH" option.
+
 ## [0.5.0] - 2026-12-07
 
 ### Added

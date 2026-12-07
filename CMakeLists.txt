@@ -851,6 +851,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(CPACK_RPM_POST_UNINSTALL_SCRIPT_FILE "${CMAKE_CURRENT_BINARY_DIR}/cpack/postrm")
 elseif(WIN32)
     set(CPACK_GENERATOR "ZIP;NSIS")
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/EXCEPTION" _openavx_exception_txt)
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" _openavx_license_txt)
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/cpack/LICENSE_WINDOWS.txt"
+        "${_openavx_exception_txt}\n\n========================================================================\n\n${_openavx_license_txt}")
+    set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_BINARY_DIR}/cpack/LICENSE_WINDOWS.txt")
     set(CPACK_NSIS_DISPLAY_NAME "OpenAVX")
     set(CPACK_NSIS_PACKAGE_NAME "OpenAVX")
     set(CPACK_NSIS_MODIFY_PATH ON)
@@ -861,6 +866,57 @@ elseif(WIN32)
     set(CPACK_NSIS_URL_INFO_ABOUT "https://github.com/saifmukhtar/openavx")
     set(CPACK_NSIS_HELP_LINK "https://github.com/saifmukhtar/openavx")
     set(CPACK_NSIS_CONTACT "Saif Mukhtar <saifmukhtar20@gmail.com>")
+    file(COPY "${CMAKE_ROOT}/Modules/Internal/CPack/NSIS.template.in"
+        DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/cpack")
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/cpack/NSIS.InstallOptions.ini.in"
+"[Settings]
+NumFields=5
+
+[Field 1]
+Type=label
+Text=Choose how to add @CPACK_PACKAGE_NAME@ to the system PATH:
+Left=0
+Right=-1
+Top=0
+Bottom=20
+
+[Field 2]
+Type=label
+Text=
+Left=0
+Right=0
+Top=0
+Bottom=0
+State=0
+
+[Field 3]
+Type=radiobutton
+Text=Add @CPACK_PACKAGE_NAME@ to the system PATH for all users
+Left=0
+Right=-1
+Top=30
+Bottom=40
+State=1
+
+[Field 4]
+Type=radiobutton
+Text=Add @CPACK_PACKAGE_NAME@ to the system PATH for current user
+Left=0
+Right=-1
+Top=40
+Bottom=50
+State=0
+
+[Field 5]
+Type=CheckBox
+Text=Create @CPACK_PACKAGE_NAME@ Desktop Icon
+Left=0
+Right=-1
+Top=70
+Bottom=80
+State=0
+")
+    set(CPACK_MODULE_PATH "${CMAKE_CURRENT_BINARY_DIR}/cpack")
 elseif(APPLE)
     set(CPACK_GENERATOR "TGZ;productbuild")
 else()
