@@ -22,8 +22,10 @@ jobs:
         include:
           - runner: ubuntu-22.04
             arch: amd64
+            musl_arch: x86_64
           - runner: ubuntu-22.04-arm
             arch: arm64
+            musl_arch: arm64
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout Source Code
@@ -53,6 +55,18 @@ jobs:
           mkdir -p dist
           cpack --config build/CPackConfig.cmake -B dist
           rm -rf dist/_CPack_Packages
+
+      - name: Build & Package Alpine musl Tarball
+        run: |
+          docker run --rm -v "$PWD":/src -w /src alpine:3.20 sh -c '
+            apk add --no-cache build-base cmake linux-headers >/dev/null &&
+            cmake -B build-musl -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_EXTENSIONS=OFF -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=ON &&
+            cmake --build build-musl -j$(nproc) &&
+            ctest --test-dir build-musl -E "^openavx_bench$" --output-on-failure --timeout 90 &&
+            VER=$(grep -E "VERSION [0-9]+\.[0-9]+\.[0-9]+" CMakeLists.txt | head -n 1 | sed -E "s/.*VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/") &&
+            cpack --config build-musl/CPackConfig.cmake -G TGZ -D CPACK_PACKAGE_FILE_NAME="openavx-${VER}-linux-${{ matrix.musl_arch }}-musl" -B dist &&
+            rm -rf dist/_CPack_Packages build-musl
+          '
 
       - name: Upload Package Artifacts
         uses: actions/upload-artifact@v7
