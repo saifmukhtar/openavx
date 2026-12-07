@@ -158,8 +158,8 @@ OPENAVX_API size_t avx_video_decoder_list_backends(uint32_t src_fourcc, avx_code
 /**
  * Lists detected libavcodec encoder/decoder candidate names for `fourcc` in priority order.
  */
-size_t avx_video_avcodec_list_candidates(uint32_t fourcc, bool is_encoder, char names[][32], bool *is_hw,
-                                         size_t max_out);
+OPENAVX_API size_t avx_video_avcodec_list_candidates(uint32_t fourcc, bool is_encoder, char names[][32], bool *is_hw,
+                                                     size_t max_out);
 
 /* ========================================================================= */
 /* Per-Stream Video Encoder Operations                                       */
