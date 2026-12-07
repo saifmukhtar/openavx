@@ -182,12 +182,19 @@ static oavx_frame_type_t send_and_recv_video(oavx_stream_t *tx, oavx_stream_t *r
                                .framerate = {.num = 30000, .den = 1000},
                                .aspect_ratio = {.num = 1, .den = 1},
                                .pts_ns = pts_ns};
+    int calls_before = g_mock_calls;
     TEST_CHECK(oavx_stream_send_video(tx, &tx_v) == OAVX_SUCCESS);
 
     for (int attempt = 0; attempt < 20; ++attempt) {
         oavx_frame_type_t ft = oavx_stream_receive(rx, out_vf, NULL, NULL, 30);
         if (ft != OAVX_FRAME_TYPE_NONE) {
             return ft;
+        }
+        if (g_mock_calls != calls_before) {
+            return OAVX_FRAME_TYPE_NONE;
+        }
+        if ((attempt % 3) == 2) {
+            TEST_CHECK(oavx_stream_send_video(tx, &tx_v) == OAVX_SUCCESS);
         }
     }
     return OAVX_FRAME_TYPE_NONE;
