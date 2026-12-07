@@ -528,6 +528,60 @@ bool avx_video_decoder_has_backend(uint32_t src_fourcc) {
     return ok;
 }
 
+static void sort_backend_info_desc(avx_codec_backend_info_t *out, size_t count) {
+    for (size_t i = 0; i < count; ++i) {
+        for (size_t j = i + 1; j < count; ++j) {
+            if (out[j].priority > out[i].priority) {
+                avx_codec_backend_info_t tmp = out[i];
+                out[i] = out[j];
+                out[j] = tmp;
+            }
+        }
+    }
+    if (count > 0) {
+        out[0].is_active = true;
+    }
+}
+
+size_t avx_video_encoder_list_backends(uint32_t target_fourcc, avx_codec_backend_info_t *out, size_t max_out) {
+    if (!out || max_out == 0) return 0;
+    avx_mutex_lock(&s_vcodec_lock);
+    avx_video_codec_register_builtins_locked();
+    size_t count = 0;
+    for (int i = 0; i < s_enc_count && count < max_out; ++i) {
+        const avx_video_encoder_ops_t *ops = s_enc_backends[i];
+        if (!ops || !ops->supports_fourcc || !ops->supports_fourcc(target_fourcc)) continue;
+        snprintf(out[count].name, sizeof(out[count].name), "%s", ops->name ? ops->name : "unknown");
+        out[count].priority = ops->priority;
+        out[count].is_hardware =
+            ops->supports_hardware_fourcc ? ops->supports_hardware_fourcc(target_fourcc) : ops->is_hardware;
+        out[count].is_active = false;
+        count++;
+    }
+    avx_mutex_unlock(&s_vcodec_lock);
+    sort_backend_info_desc(out, count);
+    return count;
+}
+
+size_t avx_video_decoder_list_backends(uint32_t src_fourcc, avx_codec_backend_info_t *out, size_t max_out) {
+    if (!out || max_out == 0) return 0;
+    avx_mutex_lock(&s_vcodec_lock);
+    avx_video_codec_register_builtins_locked();
+    size_t count = 0;
+    for (int i = 0; i < s_dec_count && count < max_out; ++i) {
+        const avx_video_decoder_ops_t *ops = s_dec_backends[i];
+        if (!ops || !ops->supports_fourcc || !ops->supports_fourcc(src_fourcc)) continue;
+        snprintf(out[count].name, sizeof(out[count].name), "%s", ops->name ? ops->name : "unknown");
+        out[count].priority = ops->priority;
+        out[count].is_hardware = ops->is_hardware;
+        out[count].is_active = false;
+        count++;
+    }
+    avx_mutex_unlock(&s_vcodec_lock);
+    sort_backend_info_desc(out, count);
+    return count;
+}
+
 /* ========================================================================= */
 /* Per-Stream Video Encoder API                                              */
 /* ========================================================================= */

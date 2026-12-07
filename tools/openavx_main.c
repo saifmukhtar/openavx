@@ -125,6 +125,7 @@ static void print_main_usage(const char *prog) {
     printf("  onvif       Discover ONVIF IP cameras, resolve RTSP URIs, and control PTZ\n");
     printf("  capture     Lightweight screen & system audio sender (no OBS required)\n\n");
     printf("Global Flags:\n");
+    printf("  -c, --codecs    List all detected video/audio codec backends and active selection\n");
     printf("  -v, --version   Display version, runtime codecs, SIMD, and build information\n");
     printf("  -h, --help      Display this help message\n\n");
     printf("Subcommand Help:\n");
@@ -152,6 +153,16 @@ static const char *get_libc_name(char *buf, size_t len) {
     return buf;
 }
 
+static void format_video_codec_list(char *buf, size_t len, bool has_h264, bool has_hevc, bool has_av1,
+                                    const char *fallback) {
+    if (!has_h264 && !has_hevc && !has_av1) {
+        snprintf(buf, len, "%s", fallback);
+        return;
+    }
+    snprintf(buf, len, "%s%s%s%s%s", has_h264 ? "h264" : "", (has_h264 && (has_hevc || has_av1)) ? "/" : "",
+             has_hevc ? "hevc" : "", ((has_h264 || has_hevc) && has_av1) ? "/" : "", has_av1 ? "av1" : "");
+}
+
 static void print_version_info(void) {
     char libc_buf[48];
     bool has_opus = avx_audio_codec_has_opus();
@@ -160,13 +171,7 @@ static void print_version_info(void) {
     bool has_av1 = avx_video_decoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_AV01);
 
     char hx_buf[64] = {0};
-    if (!has_h264 && !has_hevc && !has_av1) {
-        snprintf(hx_buf, sizeof(hx_buf), "passthrough-only");
-    } else {
-        snprintf(hx_buf, sizeof(hx_buf), "%s%s%s%s%s", has_h264 ? "h264" : "",
-                 (has_h264 && (has_hevc || has_av1)) ? "/" : "", has_hevc ? "hevc" : "",
-                 ((has_h264 || has_hevc) && has_av1) ? "/" : "", has_av1 ? "av1" : "");
-    }
+    format_video_codec_list(hx_buf, sizeof(hx_buf), has_h264, has_hevc, has_av1, "passthrough-only");
 
     printf("OpenAVX CLI (%s)\n", oavx_version());
     printf("Platform: %s (%s, %s)\n", AVX_PLATFORM_NAME, AVX_ARCH_NAME, get_libc_name(libc_buf, sizeof(libc_buf)));
@@ -175,6 +180,96 @@ static void print_version_info(void) {
     printf("Runtime Codecs: SpeedHQ/ADPCM (built-in), video_hx=%s, libopus=%s\n", hx_buf,
            has_opus ? "loaded" : "absent");
     printf("Build: C99/C++11, POSIX/Win32/BSD\n");
+}
+
+static void print_system_summary(void) {
+    char libc_buf[48];
+    char enc_buf[64];
+    char hw_buf[64];
+    char dec_buf[64];
+
+    bool enc_h264 = avx_video_encoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_H264);
+    bool enc_hevc = avx_video_encoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_HEVC);
+    bool enc_av1 = avx_video_encoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_AV01);
+
+    bool hw_h264 = avx_video_encoder_has_hardware_backend(OAVX_FOURCC_VIDEO_TYPE_H264);
+    bool hw_hevc = avx_video_encoder_has_hardware_backend(OAVX_FOURCC_VIDEO_TYPE_HEVC);
+    bool hw_av1 = avx_video_encoder_has_hardware_backend(OAVX_FOURCC_VIDEO_TYPE_AV01);
+
+    bool dec_h264 = avx_video_decoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_H264);
+    bool dec_hevc = avx_video_decoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_HEVC);
+    bool dec_av1 = avx_video_decoder_has_backend(OAVX_FOURCC_VIDEO_TYPE_AV01);
+
+    bool has_opus = avx_audio_codec_has_opus();
+    bool has_aac = avx_audio_codec_has_aac();
+
+    format_video_codec_list(enc_buf, sizeof(enc_buf), enc_h264, enc_hevc, enc_av1, "speedhq-only");
+    format_video_codec_list(hw_buf, sizeof(hw_buf), hw_h264, hw_hevc, hw_av1, "none");
+    format_video_codec_list(dec_buf, sizeof(dec_buf), dec_h264, dec_hevc, dec_av1, "passthrough-only");
+
+    printf("OpenAVX CLI (%s) - Open Audio-Video eXchange\n", oavx_version());
+    printf("Copyright (c) 2026 Saif Mukhtar\n");
+    printf("License: AGPL-3.0-or-later WITH Classpath-exception-2.0\n");
+    printf("Homepage: https://github.com/saifmukhtar/openavx\n\n");
+    printf("Device & Runtime Status:\n");
+    printf("  Platform:       %s (%s, %s)\n", AVX_PLATFORM_NAME, AVX_ARCH_NAME,
+           get_libc_name(libc_buf, sizeof(libc_buf)));
+    printf("  CPU / SIMD:     %s (%s)\n", oavx_is_supported_cpu() ? "Validated" : "Generic", avx_simd_get_name());
+    printf("  Built-in:       SpeedHQ (video), ADPCM/PCM (audio)\n");
+    printf("  Video Encoders: %s (hw=%s)\n", enc_buf, hw_buf);
+    printf("  Video Decoders: %s\n", dec_buf);
+    printf("  Audio Codecs:   libopus=%s, aac=%s\n\n", has_opus ? "loaded" : "absent", has_aac ? "loaded" : "absent");
+    printf("Run 'openavx --help' for commands and usage.\n");
+}
+
+static void print_codec_backends_for_fourcc(const char *label, uint32_t fourcc, bool is_encoder) {
+    avx_codec_backend_info_t backends[8];
+    size_t n = is_encoder ? avx_video_encoder_list_backends(fourcc, backends, 8)
+                          : avx_video_decoder_list_backends(fourcc, backends, 8);
+    printf("  %-6s ", label);
+    if (n == 0) {
+        printf("(none)\n");
+        return;
+    }
+    printf("\n");
+    for (size_t i = 0; i < n; ++i) {
+        printf("    %c %-18s (%s, prio=%d)%s\n", backends[i].is_active ? '*' : ' ', backends[i].name,
+               backends[i].is_hardware ? "hw" : "sw", backends[i].priority, backends[i].is_active ? " [active]" : "");
+        if (strcmp(backends[i].name, "libavcodec-dlopen") == 0) {
+            char cands[8][32];
+            bool cand_hw[8];
+            size_t nc = avx_video_avcodec_list_candidates(fourcc, is_encoder, cands, cand_hw, 8);
+            for (size_t j = 0; j < nc; ++j) {
+                bool sub_active = backends[i].is_active && j == 0;
+                printf("      %c %-16s (%s)%s\n", sub_active ? '*' : '-', cands[j],
+                       (is_encoder ? (cand_hw[j] ? "hw" : "sw") : "avcodec"), sub_active ? " [active]" : "");
+            }
+        }
+    }
+}
+
+static void print_codecs_info(void) {
+    bool has_opus = avx_audio_codec_has_opus();
+    bool has_aac = avx_audio_codec_has_aac();
+
+    printf("OpenAVX Codecs (%s)  [* = active]\n\n", oavx_version());
+    printf("Built-in Codecs:\n");
+    printf("  * %-18s (video, intra-frame, SHQ0/SHQ2/SHQ7) [active]\n", "speedhq");
+    printf("  * %-18s (audio, built-in) [active]\n\n", "adpcm/pcm");
+
+    printf("Video Encoders:\n");
+    print_codec_backends_for_fourcc("H.264:", OAVX_FOURCC_VIDEO_TYPE_H264, true);
+    print_codec_backends_for_fourcc("HEVC:", OAVX_FOURCC_VIDEO_TYPE_HEVC, true);
+    print_codec_backends_for_fourcc("AV1:", OAVX_FOURCC_VIDEO_TYPE_AV01, true);
+
+    printf("\nVideo Decoders:\n");
+    print_codec_backends_for_fourcc("H.264:", OAVX_FOURCC_VIDEO_TYPE_H264, false);
+    print_codec_backends_for_fourcc("HEVC:", OAVX_FOURCC_VIDEO_TYPE_HEVC, false);
+    print_codec_backends_for_fourcc("AV1:", OAVX_FOURCC_VIDEO_TYPE_AV01, false);
+
+    printf("\nAudio Codecs:\n");
+    printf("  %c %-18s (%s)\n", has_opus ? '*' : '-', "libopus", has_opus ? "loaded" : "absent");
+    printf("  %c %-18s (%s)\n", has_aac ? '*' : '-', "aac (libavcodec)", has_aac ? "loaded" : "absent");
 }
 
 int main(int argc, char *argv[]) {
@@ -227,8 +322,8 @@ int main(int argc, char *argv[]) {
 
     /* 2. Top-level 'openavx' command invocation */
     if (argc < 2) {
-        print_main_usage(argv[0]);
-        return 1;
+        print_system_summary();
+        return 0;
     }
 
     const char *cmd = argv[1];
@@ -240,6 +335,11 @@ int main(int argc, char *argv[]) {
 
     if (strcmp(cmd, "-v") == 0 || strcmp(cmd, "--version") == 0 || strcmp(cmd, "version") == 0) {
         print_version_info();
+        return 0;
+    }
+
+    if (strcmp(cmd, "-c") == 0 || strcmp(cmd, "--codecs") == 0 || strcmp(cmd, "codecs") == 0) {
+        print_codecs_info();
         return 0;
     }
 

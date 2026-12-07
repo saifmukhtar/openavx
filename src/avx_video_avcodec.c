@@ -1262,6 +1262,51 @@ const avx_video_encoder_ops_t *avx_video_avcodec_get_encoder_ops(void) {
     return &s_avcodec_encoder_ops;
 }
 
+size_t avx_video_avcodec_list_candidates(uint32_t fourcc, bool is_encoder, char names[][32], bool *is_hw,
+                                         size_t max_out) {
+    if (!names || max_out == 0 || !probe_avcodec_library()) return 0;
+
+    static const char *k_h264_dec[] = {"h264", NULL};
+    static const char *k_hevc_dec[] = {"hevc", NULL};
+    static const char *k_av1_dec[] = {"libdav1d", "av1", "libaom-av1", NULL};
+
+    const char **cands = NULL;
+    if (is_encoder) {
+        if (!avcodec_enc_has_support_locked() || !g_avcodec.avcodec_find_encoder_by_name) return 0;
+        if (fourcc == OAVX_FOURCC_VIDEO_TYPE_H264) {
+            cands = k_h264_enc_candidates;
+        } else if (fourcc == OAVX_FOURCC_VIDEO_TYPE_HEVC) {
+            cands = k_hevc_enc_candidates;
+        } else if (fourcc == OAVX_FOURCC_VIDEO_TYPE_AV01) {
+            cands = k_av1_enc_candidates;
+        }
+    } else {
+        if (!g_avcodec.avcodec_find_decoder_by_name) return 0;
+        if (fourcc == OAVX_FOURCC_VIDEO_TYPE_H264) {
+            cands = k_h264_dec;
+        } else if (fourcc == OAVX_FOURCC_VIDEO_TYPE_HEVC) {
+            cands = k_hevc_dec;
+        } else if (fourcc == OAVX_FOURCC_VIDEO_TYPE_AV01) {
+            cands = k_av1_dec;
+        }
+    }
+    if (!cands) return 0;
+
+    size_t count = 0;
+    for (int i = 0; cands[i] && count < max_out; ++i) {
+        void *found = is_encoder ? g_avcodec.avcodec_find_encoder_by_name(cands[i])
+                                 : g_avcodec.avcodec_find_decoder_by_name(cands[i]);
+        if (!found) continue;
+        snprintf(names[count], 32, "%s", cands[i]);
+        if (is_hw) {
+            is_hw[count] =
+                is_encoder && (strstr(cands[i], "_nvenc") || strstr(cands[i], "_qsv") || strstr(cands[i], "_amf"));
+        }
+        count++;
+    }
+    return count;
+}
+
 #else
 
 const avx_video_decoder_ops_t *avx_video_avcodec_get_ops(void) {
@@ -1270,6 +1315,16 @@ const avx_video_decoder_ops_t *avx_video_avcodec_get_ops(void) {
 
 const avx_video_encoder_ops_t *avx_video_avcodec_get_encoder_ops(void) {
     return NULL;
+}
+
+size_t avx_video_avcodec_list_candidates(uint32_t fourcc, bool is_encoder, char names[][32], bool *is_hw,
+                                         size_t max_out) {
+    (void)fourcc;
+    (void)is_encoder;
+    (void)names;
+    (void)is_hw;
+    (void)max_out;
+    return 0;
 }
 
 #endif /* AVX_OS_LINUX || AVX_OS_WINDOWS */

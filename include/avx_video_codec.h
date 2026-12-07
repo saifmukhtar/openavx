@@ -135,6 +135,32 @@ OPENAVX_API bool avx_video_encoder_has_hardware_backend(uint32_t target_fourcc);
  */
 OPENAVX_API bool avx_video_decoder_has_backend(uint32_t src_fourcc);
 
+typedef struct avx_codec_backend_info {
+    char name[64];
+    int priority;
+    bool is_hardware;
+    bool is_active;
+} avx_codec_backend_info_t;
+
+/**
+ * Lists all registered encoder backends supporting `target_fourcc`, ordered by priority descending.
+ * Marks the highest-priority backend with `is_active = true`.
+ */
+OPENAVX_API size_t avx_video_encoder_list_backends(uint32_t target_fourcc, avx_codec_backend_info_t *out,
+                                                   size_t max_out);
+
+/**
+ * Lists all registered decoder backends supporting `src_fourcc`, ordered by priority descending.
+ * Marks the highest-priority backend with `is_active = true`.
+ */
+OPENAVX_API size_t avx_video_decoder_list_backends(uint32_t src_fourcc, avx_codec_backend_info_t *out, size_t max_out);
+
+/**
+ * Lists detected libavcodec encoder/decoder candidate names for `fourcc` in priority order.
+ */
+size_t avx_video_avcodec_list_candidates(uint32_t fourcc, bool is_encoder, char names[][32], bool *is_hw,
+                                         size_t max_out);
+
 /* ========================================================================= */
 /* Per-Stream Video Encoder Operations                                       */
 /* ========================================================================= */
