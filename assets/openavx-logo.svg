@@ -1,0 +1,17 @@
+<svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <style>
+    .avx-main { stroke: #0F172A; }
+    .avx-v { stroke: #64748B; }
+    .avx-dot { fill: #0284C7; }
+    @media (prefers-color-scheme: dark) {
+      .avx-main { stroke: #FFFFFF; }
+      .avx-v { stroke: #94A3B8; }
+      .avx-dot { fill: #38BDF8; }
+    }
+  </style>
+  <path class="avx-main" d="M 21.9 38 A 44 44 0 1 1 21.9 82" stroke-width="3.4" stroke-linecap="round"/>
+  <path class="avx-main" d="M 33 68.5 L 40.5 51.5 L 48 68.5" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle class="avx-dot" cx="40.5" cy="64.5" r="1.9"/>
+  <path class="avx-v" d="M 53.5 51.5 L 61 68.5 L 68.5 51.5" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="avx-main" d="M 74 51.5 L 88 68.5 M 88 51.5 L 74 68.5" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

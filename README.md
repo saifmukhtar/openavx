@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/openavx-logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/openavx-logo-light.svg">
+    <img alt="OpenAVX Logo" src="assets/openavx-logo-light.svg" width="96">
+  </picture>
+</p>
+
 # OpenAVX
 
 [![CI](https://github.com/saifmukhtar/openavx/actions/workflows/ci.yml/badge.svg)](https://github.com/saifmukhtar/openavx/actions/workflows/ci.yml)
