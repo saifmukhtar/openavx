@@ -5,12 +5,25 @@ All notable changes to **OpenAVX** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.5.1] - 2026-12-07
+
+### Added
+- **CLI System Summary & Codec Backend Listing (`openavx`, `openavx --codecs`):**
+  - Bare `openavx` (`openavx.exe`) now prints version, copyright, license, platform/SIMD, and runtime codec status and exits `0`.
+  - Added `openavx --codecs` (`-c`) to list all detected video/audio codec backends and mark the active selection.
+- **Universal Installer, Alpine `musl`, Homebrew Bottles & Arch `PKGBUILD`:**
+  - Added `distribution/install.sh` (prefers `.deb`/`.rpm` on Linux, `brew` on macOS when available, and `.tar.gz` with `SHA256SUMS` verification).
+  - Added `linux-x86_64-musl.tar.gz` and `linux-arm64-musl.tar.gz` release builds in `release.yml`.
+  - Added `build-homebrew-bottles` in `release.yml` to publish pre-built bottles to `saifmukhtar/homebrew-openavx` Releases.
+  - Added `distribution/aur/PKGBUILD` and `.SRCINFO` for Arch Linux, plus OpenAVX logo assets in `assets/` and `README.md`.
 
 ### Changed
 - **Improved Windows Installation:**
   - Included the AGPLv3 linking `EXCEPTION` above `LICENSE` on the Windows NSIS installer license screen.
   - Defaulted the Windows NSIS installer to adding OpenAVX to `PATH` for all users (with an option for the current user), removing the "do not add to PATH" option.
+
+### Fixed
+- **Windows DLL Export:** Exported `avx_video_avcodec_list_candidates` with `OPENAVX_API` in `include/avx_video_codec.h`.
 
 ## [0.5.0] - 2026-12-07
 
