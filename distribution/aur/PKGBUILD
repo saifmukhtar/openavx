@@ -14,7 +14,7 @@ optdepends=(
   'pipewire: Wayland screen capture and virtual camera support'
 )
 source=("${pkgname}-${pkgver}.tar.gz::https://github.com/saifmukhtar/openavx/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('dae8ea51f1c927bf108119931c9be7b7d0d293882c6aa4b80273193dd4c30852')
+sha256sums=('1488ab863e1cda4faea358a8b99dd776c7815f914bca02bc611111c199ca2c96')
 
 build() {
   cmake -B build -S "${pkgname}-${pkgver}" \
