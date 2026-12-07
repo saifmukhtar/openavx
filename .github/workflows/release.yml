@@ -306,34 +306,123 @@ jobs:
           name: OpenAVX ${{ github.ref_name }}
 
   # ----------------------------------------------------------------------------
-  # 7. Update Homebrew Tap Formula (saifmukhtar/homebrew-openavx)
+  # 7. Build Homebrew Bottles & Update Tap (saifmukhtar/homebrew-openavx)
   # ----------------------------------------------------------------------------
+  build-homebrew-bottles:
+    name: Build Homebrew Bottle (${{ matrix.os }})
+    if: startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux-x86_64
+            runner: ubuntu-22.04
+          - os: linux-arm64
+            runner: ubuntu-22.04-arm
+          - os: macos-arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v7
+
+      - name: Set up Homebrew
+        uses: Homebrew/actions/setup-homebrew@main
+
+      - name: Build & Bottle OpenAVX
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          TARBALL_URL="https://github.com/${{ github.repository }}/archive/refs/tags/${TAG}.tar.gz"
+          SHA256=$(curl -fsSL "$TARBALL_URL" | shasum -a 256 | awk '{print $1}')
+          brew tap-new --no-git local/openavx
+          TAP_REPO="$(brew --repository local/openavx)"
+          cp distribution/homebrew/openavx.rb "$TAP_REPO/Formula/openavx.rb"
+          python3 - << EOF
+          import pathlib, re
+          p = pathlib.Path("$TAP_REPO/Formula/openavx.rb")
+          txt = p.read_text()
+          txt = re.sub(r'url "https://github\.com/[^"]+/archive/refs/tags/v[^"]+\.tar\.gz"', f'url "${TARBALL_URL}"', txt)
+          txt = re.sub(r'sha256 "[0-9a-fA-F]+"', f'sha256 "${SHA256}"', txt)
+          txt = re.sub(r'assert_match "openavx v[^"]+"', f'assert_match "openavx ${TAG}"', txt)
+          p.write_text(txt)
+          EOF
+          HOMEBREW_NO_INSTALL_FROM_API=1 brew install --build-bottle local/openavx/openavx
+          mkdir -p bottles
+          cd bottles
+          brew bottle --json --root-url="https://github.com/saifmukhtar/homebrew-openavx/releases/download/${TAG}" local/openavx/openavx
+          ls -la
+
+      - name: Upload Bottle Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: homebrew-bottle-${{ matrix.os }}
+          path: bottles/*
+          if-no-files-found: error
+
   update-homebrew:
     name: Update Homebrew Tap
-    needs: publish-release
+    needs: [publish-release, build-homebrew-bottles]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-22.04
     steps:
-      - name: Update Formula in homebrew-openavx
+      - name: Download Homebrew Bottle Artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: homebrew-bottle-*
+          path: bottles/
+          merge-multiple: true
+
+      - name: Publish Bottles & Update Formula in homebrew-openavx
         env:
           TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
           if [ -z "$TAP_TOKEN" ]; then
             echo "::notice::HOMEBREW_TAP_TOKEN secret not set; skipping homebrew-openavx tap update."
             exit 0
           fi
+          if gh release view "${TAG}" --repo saifmukhtar/homebrew-openavx >/dev/null 2>&1; then
+            gh release upload "${TAG}" bottles/*.bottle.tar.gz --repo saifmukhtar/homebrew-openavx --clobber
+          else
+            gh release create "${TAG}" bottles/*.bottle.tar.gz \
+              --repo saifmukhtar/homebrew-openavx \
+              --title "openavx ${TAG}" \
+              --notes "Pre-built Homebrew bottles for OpenAVX ${TAG}."
+          fi
           TARBALL_URL="https://github.com/${{ github.repository }}/archive/refs/tags/${TAG}.tar.gz"
           SHA256=$(curl -fsSL "$TARBALL_URL" | sha256sum | awk '{print $1}')
           git clone "https://x-access-token:${TAP_TOKEN}@github.com/saifmukhtar/homebrew-openavx.git" tap
           cd tap
           python3 - << EOF
-          import pathlib, re
+          import glob, json, pathlib, re
+
           p = pathlib.Path("Formula/openavx.rb")
           txt = p.read_text()
           txt = re.sub(r'url "https://github\.com/[^"]+/archive/refs/tags/v[^"]+\.tar\.gz"', f'url "${TARBALL_URL}"', txt)
-          txt = re.sub(r'sha256 "[0-9a-fA-F]+"', f'sha256 "${SHA256}"', txt)
+          txt = re.sub(r'sha256 "[0-9a-fA-F]+"', f'sha256 "${SHA256}"', txt, count=1)
           txt = re.sub(r'assert_match "openavx v[^"]+"', f'assert_match "openavx ${TAG}"', txt)
+          txt = re.sub(r'\n  bottle do\n.*?\n  end\n', '\n', txt, flags=re.DOTALL)
+
+          root_url = f"https://github.com/saifmukhtar/homebrew-openavx/releases/download/${TAG}"
+          lines = ["  bottle do", f'    root_url "{root_url}"']
+          tags = {}
+          for jf in sorted(glob.glob("../bottles/*.bottle.json")):
+              data = json.loads(pathlib.Path(jf).read_text())
+              for pkg in data.values():
+                  for tag_name, info in pkg.get("bottle", {}).get("tags", {}).items():
+                      tags[tag_name] = info
+          for tag_name in sorted(tags):
+              info = tags[tag_name]
+              cellar = info.get("cellar", ":any_skip_relocation")
+              if cellar.startswith(":"):
+                  lines.append(f'    sha256 cellar: {cellar}, {tag_name}: "{info["sha256"]}"')
+              else:
+                  lines.append(f'    sha256 cellar: "{cellar}", {tag_name}: "{info["sha256"]}"')
+          lines.append("  end")
+          bottle_block = "\n" + "\n".join(lines) + "\n"
+          txt = re.sub(r'(  head "[^"]+"\n)', r'\1' + bottle_block, txt, count=1)
           p.write_text(txt)
           EOF
           git config user.name "github-actions[bot]"
