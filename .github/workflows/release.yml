@@ -365,6 +365,7 @@ jobs:
           mkdir -p bottles
           cd bottles
           brew bottle --json --root-url="https://github.com/saifmukhtar/homebrew-openavx/releases/download/${TAG}" local/openavx/openavx
+          for f in *--*.bottle.tar.gz; do [ -e "$f" ] && mv "$f" "${f/--/-}"; done
           ls -la
 
       - name: Upload Bottle Artifacts
@@ -425,11 +426,15 @@ jobs:
           for jf in sorted(glob.glob("../bottles/*.bottle.json")):
               data = json.loads(pathlib.Path(jf).read_text())
               for pkg in data.values():
+                  pkg_cellar = pkg.get("bottle", {}).get("cellar", "any_skip_relocation")
                   for tag_name, info in pkg.get("bottle", {}).get("tags", {}).items():
+                      info.setdefault("cellar", pkg_cellar)
                       tags[tag_name] = info
           for tag_name in sorted(tags):
               info = tags[tag_name]
-              cellar = info.get("cellar", ":any_skip_relocation")
+              cellar = info.get("cellar", "any_skip_relocation")
+              if cellar in ("any", "any_skip_relocation"):
+                  cellar = f":{cellar}"
               if cellar.startswith(":"):
                   lines.append(f'    sha256 cellar: {cellar}, {tag_name}: "{info["sha256"]}"')
               else:
