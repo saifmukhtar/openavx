@@ -361,7 +361,7 @@ jobs:
           txt = re.sub(r'assert_match "openavx v[^"]+"', f'assert_match "openavx ${TAG}"', txt)
           p.write_text(txt)
           EOF
-          HOMEBREW_NO_INSTALL_FROM_API=1 brew install --build-bottle local/openavx/openavx
+          NONINTERACTIVE=1 brew install --build-bottle local/openavx/openavx
           mkdir -p bottles
           cd bottles
           brew bottle --json --root-url="https://github.com/saifmukhtar/homebrew-openavx/releases/download/${TAG}" local/openavx/openavx

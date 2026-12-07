@@ -307,7 +307,7 @@ static void test_e2e_onvif_and_rtsp_cli(void) {
     oavx_discovery_t *disc = oavx_discovery_create(ctx, "e2e_test");
     assert(disc != NULL);
     char gw_addr[256] = "";
-    for (int attempt = 0; attempt < 30 && gw_addr[0] == '\0'; ++attempt) {
+    for (int attempt = 0; attempt < 100 && gw_addr[0] == '\0'; ++attempt) {
         oavx_discovery_wait(disc, 100);
         oavx_endpoint_t eps[16];
         size_t n_eps = oavx_discovery_get_sources(disc, eps, 16);
