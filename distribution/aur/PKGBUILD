@@ -1,0 +1,33 @@
+# Maintainer: Saif Mukhtar <saifmukhtar@openavx.xyz>
+pkgname=openavx
+pkgver=0.5.0
+pkgrel=1
+pkgdesc="Open Audio-Video eXchange (OpenAVX) C99 high-performance IP streaming suite"
+arch=('x86_64' 'aarch64')
+url="https://github.com/saifmukhtar/openavx"
+license=('AGPL-3.0-or-later WITH Classpath-exception-2.0')
+depends=('glibc')
+makedepends=('cmake' 'gcc')
+optdepends=(
+  'ffmpeg: H.264, HEVC, AV1, and AAC codec support'
+  'opus: Opus audio codec support'
+  'pipewire: Wayland screen capture and virtual camera support'
+)
+source=("${pkgname}-${pkgver}.tar.gz::https://github.com/saifmukhtar/openavx/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('0d2b33c6e729a8b86830febff382f648c53b012dcf2598769af65951bb0eba6c')
+
+build() {
+  cmake -B build -S "${pkgname}-${pkgver}" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_C_EXTENSIONS=OFF \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_INSTALL_LIBDIR=lib \
+    -DBUILD_TESTING=OFF
+  cmake --build build -j"$(nproc)"
+}
+
+package() {
+  DESTDIR="${pkgdir}" cmake --install build
+  install -Dm644 "${pkgname}-${pkgver}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 "${pkgname}-${pkgver}/EXCEPTION" "${pkgdir}/usr/share/licenses/${pkgname}/EXCEPTION"
+}
