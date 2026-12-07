@@ -90,6 +90,20 @@ if [ "$OS" = "linux" ]; then
     fi
 fi
 
+if [ "$OS" = "macos" ] && [ "$FORCE_TARBALL" -eq 0 ] && [ -z "$VERSION" ] && [ -z "$PREFIX" ]; then
+    if command -v brew >/dev/null 2>&1; then
+        echo "==> Installing OpenAVX via Homebrew (saifmukhtar/openavx)..."
+        brew tap saifmukhtar/openavx
+        brew trust saifmukhtar/openavx
+        NONINTERACTIVE=1 brew install saifmukhtar/openavx/openavx
+        echo "==> OpenAVX installed via Homebrew."
+        if command -v openavx >/dev/null 2>&1; then
+            openavx --version || true
+        fi
+        exit 0
+    fi
+fi
+
 if [ -z "$VERSION" ]; then
     VERSION="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest" | sed 's|.*/||')"
     if [ -z "$VERSION" ] || [ "$VERSION" = "latest" ]; then
