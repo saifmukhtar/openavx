@@ -123,7 +123,8 @@ static void print_main_usage(const char *prog) {
     printf("  virtcam     Virtual camera sink & phone capture (alias 'cam', Zoom / Meet)\n");
     printf("  tally       Inspect, monitor, and command broadcast tally lights (PGM/PVW/REC)\n");
     printf("  onvif       Discover ONVIF IP cameras, resolve RTSP URIs, and control PTZ\n");
-    printf("  capture     Lightweight screen & system audio sender (no OBS required)\n\n");
+    printf("  capture     Lightweight screen & system audio sender (no OBS required)\n");
+    printf("  test        Run system, codec, and loopback self-tests (generates report)\n\n");
     printf("Global Flags:\n");
     printf("  -c, --codecs    List all detected video/audio codec backends and active selection\n");
     printf("  -v, --version   Display version, runtime codecs, SIMD, and build information\n");
@@ -377,6 +378,9 @@ int main(int argc, char *argv[]) {
     }
     if (strcmp(cmd, "capture") == 0 || strcmp(cmd, "screen") == 0) {
         return openavx_cmd_capture(sub_argc, sub_argv);
+    }
+    if (strcmp(cmd, "test") == 0 || strcmp(cmd, "doctor") == 0) {
+        return openavx_cmd_test(sub_argc, sub_argv);
     }
 
     oavx_log_write(OAVX_LOG_ERROR, "cli", "Unknown command '%s'", cmd);

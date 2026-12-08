@@ -117,7 +117,7 @@ OPENAVX_API avx_tx_instance_t avx_tx_create(const avx_tx_config_t *p_create_sett
     slot->wire_profile = *wp;
     slot->port = wp->base_port ? wp->base_port : AVX_DEFAULT_PORT;
 
-    slot->running = true;
+    avx_atomic_store_bool(&slot->running, false);
     slot->client_rx_running = false;
     slot->client_rx_thread = 0;
     slot->num_conn_metadata = 0;
@@ -138,6 +138,10 @@ OPENAVX_API avx_tx_instance_t avx_tx_create(const avx_tx_config_t *p_create_sett
     } else {
         snprintf(slot->groups, sizeof(slot->groups), "public");
     }
+
+    avx_mutex_lock(&g_avx_state.global_lock);
+    avx_atomic_store_bool(&slot->running, true);
+    avx_mutex_unlock(&g_avx_state.global_lock);
 
     /* Determine configured interface or bind IP according to 4-tier precedence:
      * 1. Explicit API setting (p_create_settings->bind_ip)

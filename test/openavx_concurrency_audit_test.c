@@ -165,7 +165,7 @@ static volatile bool g_f02_stop = false;
 
 static void *f02_query_thread(void *arg) {
     avx_find_instance_t finder = (avx_find_instance_t)arg;
-    while (!g_f02_stop) {
+    while (!avx_atomic_load_bool(&g_f02_stop)) {
         uint32_t count = 0;
         /* avx_find_get_sources locks slot->lock, then avx_find_refresh_sources locks global_lock */
         avx_find_get_sources(finder, &count);
@@ -195,7 +195,7 @@ static void proof_f02_abba_deadlock(void) {
         }
     }
 
-    g_f02_stop = true;
+    avx_atomic_store_bool(&g_f02_stop, true);
     pthread_join(th, NULL);
     avx_find_destroy(finder);
 }
@@ -312,6 +312,7 @@ static void proof_f03_teardown_deadlock(void) {
     printf("    [Main Thread] Calling avx_rx_destroy()...\n");
 
     avx_rx_destroy(rx);
+    pthread_join(rx_th, NULL);
 
     printf("    [+] F-03 PASS: avx_rx_destroy() unblocked in-flight recv_all()\n");
 }
@@ -600,7 +601,7 @@ static void *f06_video_thread(void *arg) {
     vf.planes[0] = buf;
     vf.strides[0] = 1920 * 2;
 
-    while (!g_f06_stop) {
+    while (!avx_atomic_load_bool(&g_f06_stop)) {
         avx_tx_send_video(tx, &vf);
         usleep(200); /* Simulate high frame-rate burst while yielding */
     }
@@ -656,7 +657,7 @@ static void proof_f06_video_compression_starving_audio(void) {
         usleep(1000);
     }
 
-    g_f06_stop = true;
+    avx_atomic_store_bool(&g_f06_stop, true);
     pthread_join(v_th, NULL);
 
     printf("    [+] Max audio enqueue latency (Baseline):  %.1f us (%.3f ms)\n", max_us_baseline,
@@ -768,12 +769,12 @@ static void proof_f09_framesync_coarse_mutex(void) {
     assert(fs != NULL);
 
     f09_sync_locks_t *s = (f09_sync_locks_t *)fs;
+    avx_mutex_lock(&s->drain_lock);
     avx_mutex_lock(&s->video_lock);
     avx_mutex_lock(&s->audio_lock);
-    avx_mutex_lock(&s->drain_lock);
-    avx_mutex_unlock(&s->drain_lock);
     avx_mutex_unlock(&s->audio_lock);
     avx_mutex_unlock(&s->video_lock);
+    avx_mutex_unlock(&s->drain_lock);
 
     avx_sync_destroy(fs);
     avx_rx_destroy(rx);
@@ -799,7 +800,7 @@ static volatile bool g_f11_stop = false;
 
 static void *f11_reader(void *arg) {
     (void)arg;
-    while (!g_f11_stop) {
+    while (!avx_atomic_load_bool(&g_f11_stop)) {
         const oavx_wire_profile_t *p = avx_wire_get_active_profile();
         uint32_t mv = p->magic_video;
         (void)mv;
@@ -815,6 +816,7 @@ static void proof_f11_wire_profile_race(void) {
     oavx_wire_profile_t p2 = *avx_wire_get_default_profile();
     p2.magic_video = 0x22222222;
 
+    avx_atomic_store_bool(&g_f11_stop, false);
     pthread_t th;
     pthread_create(&th, NULL, f11_reader, NULL);
 
@@ -822,7 +824,7 @@ static void proof_f11_wire_profile_race(void) {
         avx_wire_set_active_profile(i % 2 == 0 ? &p1 : &p2);
     }
 
-    g_f11_stop = true;
+    avx_atomic_store_bool(&g_f11_stop, true);
     pthread_join(th, NULL);
     avx_wire_set_active_profile(avx_wire_get_default_profile());
 

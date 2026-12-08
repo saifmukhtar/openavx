@@ -581,6 +581,7 @@ typedef struct {
     VTCompressionSessionRef session;
     bool force_keyframe;
 
+    avx_mutex_t out_lock;
     uint8_t *out_buf;
     size_t out_cap;
     size_t out_size;
@@ -597,8 +598,10 @@ static void vt_compression_output_callback(void *outputCallbackRefCon, void *sou
     (void)infoFlags;
     avx_vt_enc_ctx_t *ctx = (avx_vt_enc_ctx_t *)outputCallbackRefCon;
     if (!ctx) return;
+    avx_mutex_lock(&ctx->out_lock);
     if (status != noErr || !sampleBuffer) {
         ctx->encode_error = true;
+        avx_mutex_unlock(&ctx->out_lock);
         return;
     }
 
@@ -708,6 +711,7 @@ static void vt_compression_output_callback(void *outputCallbackRefCon, void *sou
 
     ctx->out_size = write_pos;
     ctx->out_is_keyframe = is_key;
+    avx_mutex_unlock(&ctx->out_lock);
 }
 
 static bool vt_enc_supports_fourcc(uint32_t target_fourcc) {
@@ -731,6 +735,7 @@ static int vt_enc_create(const avx_video_enc_cfg_t *cfg, void **backend_ctx) {
     ctx->fps_den = cfg->fps_den > 0 ? cfg->fps_den : 1;
     ctx->bitrate_kbps = cfg->bitrate_kbps;
     ctx->quality = cfg->quality;
+    avx_mutex_init(&ctx->out_lock);
 
     CMVideoCodecType codec_type =
         (cfg->fourcc == OAVX_FOURCC_VIDEO_TYPE_HEVC) ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264;
@@ -739,6 +744,7 @@ static int vt_enc_create(const avx_video_enc_cfg_t *cfg, void **backend_ctx) {
         VTCompressionSessionCreate(kCFAllocatorDefault, (int32_t)cfg->width, (int32_t)cfg->height, codec_type, NULL,
                                    NULL, kCFAllocatorDefault, vt_compression_output_callback, ctx, &ctx->session);
     if (status != noErr || !ctx->session) {
+        avx_mutex_destroy(&ctx->out_lock);
         free(ctx);
         return -1;
     }
@@ -886,11 +892,13 @@ static int vt_enc_encode(void *backend_ctx, const oavx_video_frame_t *in_frame, 
         return AVX_VIDEO_CODEC_ERROR;
     }
 
+    avx_mutex_lock(&ctx->out_lock);
     ctx->out_buf = out_buf;
     ctx->out_cap = out_cap;
     ctx->out_size = 0;
     ctx->out_is_keyframe = false;
     ctx->encode_error = false;
+    avx_mutex_unlock(&ctx->out_lock);
 
     CMTime pts = CMTimeMake(ctx->frame_count++, ctx->fps_den > 0 ? (ctx->fps_num / ctx->fps_den) : 30);
 
@@ -909,18 +917,30 @@ static int vt_enc_encode(void *backend_ctx, const oavx_video_frame_t *in_frame, 
     CVPixelBufferRelease(px_buf);
 
     if (st != noErr) {
+        avx_mutex_lock(&ctx->out_lock);
+        ctx->out_buf = NULL;
+        ctx->out_cap = 0;
+        avx_mutex_unlock(&ctx->out_lock);
         return AVX_VIDEO_CODEC_ERROR;
     }
 
     /* Synchronously complete pending frames for immediate zero-delay output */
     VTCompressionSessionCompleteFrames(ctx->session, kCMTimeInvalid);
 
-    if (ctx->encode_error || ctx->out_size == 0) {
+    avx_mutex_lock(&ctx->out_lock);
+    bool err = ctx->encode_error;
+    size_t sz = ctx->out_size;
+    bool kf = ctx->out_is_keyframe;
+    ctx->out_buf = NULL;
+    ctx->out_cap = 0;
+    avx_mutex_unlock(&ctx->out_lock);
+
+    if (err || sz == 0) {
         return AVX_VIDEO_CODEC_ERROR;
     }
 
-    *out_size = ctx->out_size;
-    if (out_is_keyframe) *out_is_keyframe = ctx->out_is_keyframe;
+    *out_size = sz;
+    if (out_is_keyframe) *out_is_keyframe = kf;
     return AVX_VIDEO_CODEC_OK;
 }
 
@@ -954,6 +974,7 @@ static void vt_enc_destroy(void *backend_ctx) {
         free(ctx->tmp_buf);
         ctx->tmp_buf = NULL;
     }
+    avx_mutex_destroy(&ctx->out_lock);
     free(ctx);
 }
 

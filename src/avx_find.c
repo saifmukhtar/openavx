@@ -349,7 +349,7 @@ static void avx_find_refresh_sources(avx_find_ctx_t *slot) {
         avx_mutex_lock(&g_avx_state.global_lock);
         for (int i = 0; i < AVX_MAX_SESSIONS; ++i) {
             avx_send_ctx_t *s = &g_avx_state.send_slots[i];
-            if (s->in_use && s->running && s->port > 0 && num_local_senders < AVX_MAX_SESSIONS) {
+            if (s->in_use && avx_atomic_load_bool(&s->running) && s->port > 0 && num_local_senders < AVX_MAX_SESSIONS) {
                 snprintf(local_senders[num_local_senders].name, sizeof(local_senders[num_local_senders].name), "%s",
                          s->name);
                 local_senders[num_local_senders].port = s->port;

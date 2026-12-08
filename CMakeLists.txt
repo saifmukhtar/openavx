@@ -274,6 +274,7 @@ if(BUILD_TOOLS)
             tools/openavx_tally.c
             tools/openavx_onvif.c
             tools/openavx_capture.c
+            tools/openavx_test.c
         )
         target_link_libraries(openavx_cli PRIVATE openavx Threads::Threads ${SYSTEM_LIBS})
     else()
@@ -290,6 +291,7 @@ if(BUILD_TOOLS)
             tools/openavx_tally.c
             tools/openavx_onvif.c
             tools/openavx_capture.c
+            tools/openavx_test.c
             $<TARGET_OBJECTS:openavx_core>
         )
         target_link_libraries(openavx_cli PRIVATE Threads::Threads ${SYSTEM_LIBS})

@@ -44,7 +44,7 @@ static void *video_tx_thread(void *arg) {
     int64_t a_period_ns = 20000000LL; /* 20 ms @ 48 kHz */
     int a_idx = 0;
 
-    for (int f = 0; f < j->total_frames && !j->stop; ++f) {
+    for (int f = 0; f < j->total_frames && !avx_atomic_load_bool(&j->stop); ++f) {
         int64_t target = start_ns + (int64_t)f * v_period_ns;
         sleep_until_ns(target);
 
@@ -150,7 +150,7 @@ static void run_cadence_test(oavx_context_t *ctx, const char *label, double tx_f
         oavx_framesync_free_video(fs, &out);
     }
 
-    job.stop = true;
+    avx_atomic_store_bool(&job.stop, true);
     avx_thread_join(th);
 
     printf("  %-26s | pulls=%3d got=%3d | repeats=%3d (max_run=%2d) | skips=%3d | ooo=%d\n", label, rx_pulls,
@@ -227,7 +227,7 @@ static void run_av_sync_test(oavx_context_t *ctx, const char *label, oavx_transp
         oavx_framesync_free_audio(fs, &aout);
     }
 
-    job.stop = true;
+    avx_atomic_store_bool(&job.stop, true);
     avx_thread_join(th);
 
     double s_ms = start_cnt ? q_depth_start / start_cnt : 0.0;

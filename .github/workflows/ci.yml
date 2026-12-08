@@ -153,6 +153,41 @@ jobs:
         with:
           key: ${{ matrix.os }}-cmake
 
+      - name: Run ASan + UBSan Pre-Check (ARM64 & macOS)
+        if: matrix.os == 'ubuntu-22.04-arm' || matrix.os == 'macos-15'
+        env:
+          ASAN_OPTIONS: ${{ matrix.os == 'macos-15' && 'detect_leaks=0:abort_on_error=1' || 'detect_leaks=1:abort_on_error=1' }}
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          cmake -B build-san -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_EXTENSIONS=OFF -DBUILD_TESTING=ON -DBUILD_BENCHMARKS=OFF -DBUILD_TOOLS=OFF -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          cmake --build build-san --target openavx_audio_test openavx_loopback_test test_framesync_av_sync openavx_compressed_loopback_test -j
+          ctest --test-dir build-san -R "^(openavx_audio_test|openavx_loopback_test|test_framesync_av_sync|openavx_compressed_loopback_test)$" --output-on-failure --timeout 90
+          rm -rf build-san
+
+      - name: Run ASan Pre-Check (Windows)
+        if: matrix.os == 'windows-2025'
+        shell: pwsh
+        run: |
+          cmake -B build-san -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_EXTENSIONS=OFF -DBUILD_TESTING=ON -DBUILD_BENCHMARKS=OFF -DBUILD_TOOLS=OFF -DCMAKE_C_FLAGS="/fsanitize=address"
+          cmake --build build-san --config RelWithDebInfo --target openavx openavx_fec_test openavx_audio_test openavx_loopback_test test_framesync_av_sync openavx_compressed_loopback_test -j
+          $asanDll = Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Recurse -Filter "clang_rt.asan_dynamic-x86_64.dll" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like "*\Hostx64\x64\*" } | Sort-Object FullName -Descending | Select-Object -First 1
+          Write-Host "ASAN_DLL=$($asanDll.FullName)"
+          if ($asanDll) { Copy-Item $asanDll.FullName -Destination "build-san\bin\" -Force; $env:PATH = "$($asanDll.DirectoryName);$env:PATH" }
+          ctest --test-dir build-san -C RelWithDebInfo -R "^(openavx_fec_test|openavx_audio_test|openavx_loopback_test|test_framesync_av_sync|openavx_compressed_loopback_test)$" --output-on-failure -V --timeout 90
+          Remove-Item -Recurse -Force build-san
+
+      - name: Run TSan Pre-Check (Linux & macOS)
+        if: matrix.os != 'windows-2025'
+        env:
+          TSAN_OPTIONS: second_deadlock_stack=1:halt_on_error=1
+        run: |
+          cmake -B build-tsan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_EXTENSIONS=OFF -DBUILD_TESTING=ON -DBUILD_BENCHMARKS=ON -DBUILD_TOOLS=OFF -DCMAKE_C_FLAGS="-fsanitize=thread -fno-omit-frame-pointer -g -O1"
+          cmake --build build-tsan --target openavx_loopback_test openavx_concurrency_audit_test test_framesync_av_sync tsan_audio_stress tsan_video_stress -j
+          ctest --test-dir build-tsan -R "^(openavx_loopback_test|openavx_concurrency_audit_test|test_framesync_av_sync)$" --output-on-failure --timeout 90
+          ./build-tsan/bin/tsan_audio_stress
+          ./build-tsan/bin/tsan_video_stress
+          rm -rf build-tsan
+
       - name: Configure CMake (Strict C99)
         run: >
           cmake -B build
