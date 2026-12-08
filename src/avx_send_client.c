@@ -142,7 +142,9 @@ void *avx_send_nack_service_worker(void *arg) {
         }
         int64_t now_ms = avx_time_ns() / 1000000LL;
         if (now_ms - last_rc_tick_ms >= 50) {
+            avx_mutex_lock(&slot->lock);
             avx_send_profiles_tick(slot, now_ms);
+            avx_mutex_unlock(&slot->lock);
             last_rc_tick_ms = now_ms;
         }
         avx_sleep_ms(1);
