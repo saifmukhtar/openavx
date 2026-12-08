@@ -600,7 +600,7 @@ static void *f06_video_thread(void *arg) {
     vf.planes[0] = buf;
     vf.strides[0] = 1920 * 2;
 
-    while (!g_f06_stop) {
+    while (!avx_atomic_load_bool(&g_f06_stop)) {
         avx_tx_send_video(tx, &vf);
         usleep(200); /* Simulate high frame-rate burst while yielding */
     }
@@ -656,7 +656,7 @@ static void proof_f06_video_compression_starving_audio(void) {
         usleep(1000);
     }
 
-    g_f06_stop = true;
+    avx_atomic_store_bool(&g_f06_stop, true);
     pthread_join(v_th, NULL);
 
     printf("    [+] Max audio enqueue latency (Baseline):  %.1f us (%.3f ms)\n", max_us_baseline,

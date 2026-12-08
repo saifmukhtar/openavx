@@ -140,7 +140,7 @@ OPENAVX_API avx_tx_instance_t avx_tx_create(const avx_tx_config_t *p_create_sett
     }
 
     avx_mutex_lock(&g_avx_state.global_lock);
-    slot->running = true;
+    avx_atomic_store_bool(&slot->running, true);
     avx_mutex_unlock(&g_avx_state.global_lock);
 
     /* Determine configured interface or bind IP according to 4-tier precedence:

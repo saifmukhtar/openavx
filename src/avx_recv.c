@@ -334,7 +334,7 @@ static void avx_rx_execute_failover(avx_recv_ctx_t *slot, const char *reason) {
     if (slot->tcp_conn_fd != AVX_INVALID_SOCKET) {
         shutdown(slot->tcp_conn_fd, AVX_SHUT_RDWR);
         avx_socket_close(slot->tcp_conn_fd);
-        slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+        avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
     }
     slot->connected = false;
 
@@ -372,7 +372,7 @@ static void avx_rx_execute_failback(avx_recv_ctx_t *slot) {
     if (slot->tcp_conn_fd != AVX_INVALID_SOCKET) {
         shutdown(slot->tcp_conn_fd, AVX_SHUT_RDWR);
         avx_socket_close(slot->tcp_conn_fd);
-        slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+        avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
     }
     slot->connected = false;
 
@@ -533,7 +533,7 @@ static bool avx_recv_finish_tcp_handshake_locked(avx_recv_ctx_t *slot, avx_socke
         free(xml_data);
     }
 
-    slot->tcp_conn_fd = fd;
+    avx_atomic_store_sock(&slot->tcp_conn_fd, fd);
     slot->connected = true;
     slot->last_frame_recv_ns = avx_time_ns();
 
@@ -722,7 +722,7 @@ OPENAVX_API avx_rx_instance_t avx_rx_create(const avx_rx_config_t *p_create_sett
     if (!slot) return NULL;
 
     avx_mutex_init(&slot->lock);
-    slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+    avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
     slot->pending_conn_fd = AVX_INVALID_SOCKET;
     slot->pending_conn_start_ns = 0;
     slot->connected = false;
@@ -1609,7 +1609,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
 
     if (poll_res > 0 && (pfd.revents & (POLLHUP | POLLERR))) {
         avx_socket_close(slot->tcp_conn_fd);
-        slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+        avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
         slot->connected = false;
         if (slot->has_failover && !slot->is_on_failover && slot->failover_url[0] != '\0') {
             avx_rx_execute_failover(slot, "FAILOVER TRIGGERED (SOCKET DISCONNECT / POLLHUP)");
@@ -1633,7 +1633,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
     uint32_t magic = 0;
     if (recv_all_e2ee(slot, &magic, sizeof(magic)) != (ssize_t)sizeof(magic)) {
         avx_socket_close(slot->tcp_conn_fd);
-        slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+        avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
         slot->connected = false;
         if (slot->has_failover && !slot->is_on_failover && slot->failover_url[0] != '\0') {
             avx_rx_execute_failover(slot, "FAILOVER TRIGGERED (SOCKET DISCONNECT)");
@@ -1659,7 +1659,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
 
         if (recv_all_e2ee(slot, &vhdr, sizeof(vhdr)) != (ssize_t)sizeof(vhdr)) {
             avx_socket_close(slot->tcp_conn_fd);
-            slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+            avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
             slot->connected = false;
             if (slot->has_failover && !slot->is_on_failover && slot->failover_url[0] != '\0') {
                 avx_rx_execute_failover(slot, "FAILOVER TRIGGERED (SOCKET DISCONNECT)");
@@ -1672,7 +1672,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
         if (vhdr.xres == 0 || vhdr.yres == 0 || vhdr.xres > AVX_MAX_VIDEO_WIDTH || vhdr.yres > AVX_MAX_VIDEO_HEIGHT ||
             vhdr.payload_len > 256 * 1024 * 1024) {
             avx_socket_close(slot->tcp_conn_fd);
-            slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+            avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
             slot->connected = false;
             avx_mutex_unlock(&slot->lock);
             return OAVX_FRAME_TYPE_ERROR;
@@ -1690,7 +1690,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
 
         if (recv_all_e2ee(slot, slot->video_buf, vhdr.payload_len) != (ssize_t)vhdr.payload_len) {
             avx_socket_close(slot->tcp_conn_fd);
-            slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+            avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
             slot->connected = false;
             if (slot->has_failover && !slot->is_on_failover && slot->failover_url[0] != '\0') {
                 avx_rx_execute_failover(slot, "FAILOVER TRIGGERED (SOCKET DISCONNECT)");
@@ -1707,7 +1707,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
             if (min_raw > 0 && (uint64_t)vhdr.payload_len < min_raw) {
                 /* Corrupt or truncated raw video payload; drop connection */
                 avx_socket_close(slot->tcp_conn_fd);
-                slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+                avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
                 slot->connected = false;
                 avx_mutex_unlock(&slot->lock);
                 return OAVX_FRAME_TYPE_ERROR;
@@ -1753,7 +1753,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
 
         if (recv_all_e2ee(slot, &ahdr, sizeof(ahdr)) != (ssize_t)sizeof(ahdr)) {
             avx_socket_close(slot->tcp_conn_fd);
-            slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+            avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
             slot->connected = false;
             if (slot->has_failover && !slot->is_on_failover && slot->failover_url[0] != '\0') {
                 avx_rx_execute_failover(slot, "FAILOVER TRIGGERED (SOCKET DISCONNECT)");
@@ -1768,7 +1768,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
             ahdr.payload_len > 16 * 1024 * 1024 ||
             (uint64_t)ahdr.channels * (uint64_t)ahdr.samples * sizeof(float) > (uint64_t)ahdr.payload_len) {
             avx_socket_close(slot->tcp_conn_fd);
-            slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+            avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
             slot->connected = false;
             avx_mutex_unlock(&slot->lock);
             return OAVX_FRAME_TYPE_ERROR;
@@ -1786,7 +1786,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
 
         if (recv_all_e2ee(slot, slot->audio_buf, ahdr.payload_len) != (ssize_t)ahdr.payload_len) {
             avx_socket_close(slot->tcp_conn_fd);
-            slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+            avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
             slot->connected = false;
             if (slot->has_failover && !slot->is_on_failover && slot->failover_url[0] != '\0') {
                 avx_rx_execute_failover(slot, "FAILOVER TRIGGERED (SOCKET DISCONNECT)");
@@ -1840,7 +1840,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
 
         if (recv_all_e2ee(slot, &cahdr, sizeof(cahdr)) != (ssize_t)sizeof(cahdr)) {
             avx_socket_close(slot->tcp_conn_fd);
-            slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+            avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
             slot->connected = false;
             if (slot->has_failover && !slot->is_on_failover && slot->failover_url[0] != '\0') {
                 avx_rx_execute_failover(slot, "FAILOVER TRIGGERED (SOCKET DISCONNECT)");
@@ -1854,7 +1854,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
             cahdr.samples > 192000 || cahdr.payload_len == 0 || cahdr.payload_len > 16 * 1024 * 1024 ||
             cahdr.sample_rate <= 0 || cahdr.sample_rate > 192000) {
             avx_socket_close(slot->tcp_conn_fd);
-            slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+            avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
             slot->connected = false;
             avx_mutex_unlock(&slot->lock);
             return OAVX_FRAME_TYPE_ERROR;
@@ -1872,7 +1872,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
 
         if (recv_all_e2ee(slot, slot->decompressed_buf, cahdr.payload_len) != (ssize_t)cahdr.payload_len) {
             avx_socket_close(slot->tcp_conn_fd);
-            slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+            avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
             slot->connected = false;
             if (slot->has_failover && !slot->is_on_failover && slot->failover_url[0] != '\0') {
                 avx_rx_execute_failover(slot, "FAILOVER TRIGGERED (SOCKET DISCONNECT)");
@@ -1904,7 +1904,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
 
         if (recv_all_e2ee(slot, &mhdr, sizeof(mhdr)) != (ssize_t)sizeof(mhdr)) {
             avx_socket_close(slot->tcp_conn_fd);
-            slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+            avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
             slot->connected = false;
             if (slot->has_failover && !slot->is_on_failover && slot->failover_url[0] != '\0') {
                 avx_rx_execute_failover(slot, "FAILOVER TRIGGERED (SOCKET DISCONNECT)");
@@ -1916,7 +1916,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
         /* Enforce security sanity bounds on metadata payload */
         if (mhdr.payload_len > 16 * 1024 * 1024) {
             avx_socket_close(slot->tcp_conn_fd);
-            slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+            avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
             slot->connected = false;
             avx_mutex_unlock(&slot->lock);
             return OAVX_FRAME_TYPE_ERROR;
@@ -2218,7 +2218,7 @@ void avx_rx_connect(avx_rx_instance_t p_instance, const oavx_endpoint_t *p_src) 
     avx_recv_close_pending_locked(slot);
     if (slot->tcp_conn_fd != AVX_INVALID_SOCKET) {
         avx_socket_close(slot->tcp_conn_fd);
-        slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+        avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
     }
     slot->connected = false;
     slot->is_on_failover = false;

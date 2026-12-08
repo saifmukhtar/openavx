@@ -522,6 +522,7 @@ void *avx_send_client_rx_worker(void *arg) {
 
                             /* Check for Transport negotiation XML from client */
                             if (strstr(mbuf, "transport") != NULL) {
+                                avx_mutex_lock(&slot->clients[c_idx].tx_lock);
                                 const char *m_attr = strstr(mbuf, "mode=\"");
                                 if (m_attr) {
                                     if (strncmp(m_attr + 6, "rudp", 4) == 0)
@@ -546,6 +547,7 @@ void *avx_send_client_rx_worker(void *arg) {
                                         }
                                     }
                                 }
+                                avx_mutex_unlock(&slot->clients[c_idx].tx_lock);
 
                                 const char *c_attr = strstr(mbuf, "codecs=\"");
                                 if (c_attr) {
@@ -1015,7 +1017,7 @@ OPENAVX_API void avx_send_stop_listener(avx_send_ctx_t *send_ctx) {
         close_client_fds[i] = AVX_INVALID_SOCKET;
 
     avx_mutex_lock(&send_ctx->lock);
-    send_ctx->running = false;
+    avx_atomic_store_bool(&send_ctx->running, false);
     send_ctx->client_rx_running = false;
     send_ctx->nack_thread_running = false;
 
