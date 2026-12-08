@@ -800,7 +800,7 @@ static volatile bool g_f11_stop = false;
 
 static void *f11_reader(void *arg) {
     (void)arg;
-    while (!g_f11_stop) {
+    while (!avx_atomic_load_bool(&g_f11_stop)) {
         const oavx_wire_profile_t *p = avx_wire_get_active_profile();
         uint32_t mv = p->magic_video;
         (void)mv;
@@ -816,6 +816,7 @@ static void proof_f11_wire_profile_race(void) {
     oavx_wire_profile_t p2 = *avx_wire_get_default_profile();
     p2.magic_video = 0x22222222;
 
+    avx_atomic_store_bool(&g_f11_stop, false);
     pthread_t th;
     pthread_create(&th, NULL, f11_reader, NULL);
 
@@ -823,7 +824,7 @@ static void proof_f11_wire_profile_race(void) {
         avx_wire_set_active_profile(i % 2 == 0 ? &p1 : &p2);
     }
 
-    g_f11_stop = true;
+    avx_atomic_store_bool(&g_f11_stop, true);
     pthread_join(th, NULL);
     avx_wire_set_active_profile(avx_wire_get_default_profile());
 
