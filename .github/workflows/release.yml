@@ -27,6 +27,7 @@ jobs:
             arch: arm64
             musl_arch: arm64
     runs-on: ${{ matrix.runner }}
+    environment: release
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v7
@@ -67,6 +68,34 @@ jobs:
             cpack --config build-musl/CPackConfig.cmake -G TGZ -D CPACK_PACKAGE_FILE_NAME="openavx-${VER}-linux-${{ matrix.musl_arch }}-musl" -B dist &&
             rm -rf dist/_CPack_Packages build-musl
           '
+
+      - name: Build & Package Arch Linux (.pkg.tar.zst)
+        if: matrix.arch == 'amd64'
+        env:
+          OPENAVX_GPG_PRIVATE_KEY: ${{ secrets.OPENAVX_GPG_PRIVATE_KEY }}
+          OPENAVX_GPG_PASSPHRASE: ${{ secrets.OPENAVX_GPG_PASSPHRASE }}
+        run: |
+          VER=$(grep -E "VERSION [0-9]+\.[0-9]+\.[0-9]+" CMakeLists.txt | head -n 1 | sed -E "s/.*VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/")
+          docker run --rm -v "$PWD":/src -w /src -e VER="$VER" archlinux:latest sh -c '
+            pacman -Syu --noconfirm --needed base-devel cmake >/dev/null &&
+            useradd -m builder &&
+            mkdir -p /tmp/archpkg /src/dist &&
+            tar -czf "/tmp/archpkg/openavx-${VER}.tar.gz" --exclude=.git --exclude=build --exclude=dist --transform="s,^\.,openavx-${VER}," . &&
+            sed -e "s/^pkgver=.*/pkgver=${VER}/" \
+                -e "s|^source=.*|source=(\"openavx-\${pkgver}.tar.gz\")|" \
+                -e "s/^sha256sums=.*/sha256sums=('\''SKIP'\'')/" \
+                /src/distribution/aur/PKGBUILD > /tmp/archpkg/PKGBUILD &&
+            chown -R builder:builder /tmp/archpkg &&
+            su - builder -c "cd /tmp/archpkg && makepkg -f --noconfirm" &&
+            cp /tmp/archpkg/openavx-${VER}-1-x86_64.pkg.tar.zst /src/dist/ &&
+            rm -rf /tmp/archpkg
+          '
+          if [ -n "$OPENAVX_GPG_PRIVATE_KEY" ]; then
+            echo "$OPENAVX_GPG_PRIVATE_KEY" | gpg --batch --import
+            KEY_FPR=$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
+            echo "$OPENAVX_GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --detach-sign --default-key "$KEY_FPR" "dist/openavx-${VER}-1-x86_64.pkg.tar.zst"
+            gpg --armor --export "$KEY_FPR" > dist/openavx.asc
+          fi
 
       - name: Upload Package Artifacts
         uses: actions/upload-artifact@v7
