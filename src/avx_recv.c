@@ -835,51 +835,51 @@ OPENAVX_API void avx_rx_destroy(avx_rx_instance_t p_instance) {
     /* Signal offline and shutdown sockets BEFORE acquiring slot->lock.
      * This unblocks any concurrent thread blocked inside recv_all() or poll(),
      * eliminating the teardown hang / deadlock. */
-    slot->offline_mode = true;
+    avx_atomic_store_bool(&slot->offline_mode, true);
 #if defined(AVX_OS_WINDOWS) || defined(_WIN32)
-    avx_socket_t conn_fd = slot->tcp_conn_fd;
+    avx_socket_t conn_fd = avx_atomic_load_sock(&slot->tcp_conn_fd);
     if (conn_fd != AVX_INVALID_SOCKET) {
         shutdown(conn_fd, AVX_SHUT_RDWR);
         closesocket(conn_fd);
-        slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+        avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
     }
-    avx_socket_t pend_fd = slot->pending_conn_fd;
+    avx_socket_t pend_fd = avx_atomic_load_sock(&slot->pending_conn_fd);
     if (pend_fd != AVX_INVALID_SOCKET) {
         shutdown(pend_fd, AVX_SHUT_RDWR);
         closesocket(pend_fd);
-        slot->pending_conn_fd = AVX_INVALID_SOCKET;
+        avx_atomic_store_sock(&slot->pending_conn_fd, AVX_INVALID_SOCKET);
     }
-    avx_socket_t udp_fd = slot->udp_sock;
+    avx_socket_t udp_fd = avx_atomic_load_sock(&slot->udp_sock);
     if (udp_fd != AVX_INVALID_SOCKET) {
         shutdown(udp_fd, AVX_SHUT_RDWR);
         closesocket(udp_fd);
-        slot->udp_sock = AVX_INVALID_SOCKET;
+        avx_atomic_store_sock(&slot->udp_sock, AVX_INVALID_SOCKET);
     }
 #else
-    avx_socket_t conn_fd = slot->tcp_conn_fd;
+    avx_socket_t conn_fd = avx_atomic_load_sock(&slot->tcp_conn_fd);
     if (conn_fd != AVX_INVALID_SOCKET) {
         shutdown(conn_fd, AVX_SHUT_RDWR);
     }
-    avx_socket_t pend_fd = slot->pending_conn_fd;
+    avx_socket_t pend_fd = avx_atomic_load_sock(&slot->pending_conn_fd);
     if (pend_fd != AVX_INVALID_SOCKET) {
         shutdown(pend_fd, AVX_SHUT_RDWR);
     }
-    avx_socket_t udp_fd = slot->udp_sock;
+    avx_socket_t udp_fd = avx_atomic_load_sock(&slot->udp_sock);
     if (udp_fd != AVX_INVALID_SOCKET) {
         shutdown(udp_fd, AVX_SHUT_RDWR);
     }
 #endif
 
     /* Wait if a decoding operation is actively running in capture */
-    while (slot->decoding_video) {
+    while (avx_atomic_load_bool(&slot->decoding_video)) {
         avx_sleep_ms(1);
     }
 
     avx_mutex_lock(&slot->lock);
     avx_recv_close_pending_locked(slot);
-    if (slot->tcp_conn_fd != AVX_INVALID_SOCKET) {
+    if (avx_atomic_load_sock(&slot->tcp_conn_fd) != AVX_INVALID_SOCKET) {
         avx_socket_close(slot->tcp_conn_fd);
-        slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+        avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
     }
     slot->connected = false;
 
@@ -1934,7 +1934,7 @@ OPENAVX_API oavx_frame_type_t avx_rx_receive(avx_rx_instance_t p_instance, oavx_
 
         if (recv_all_e2ee(slot, slot->metadata_buf, mhdr.payload_len) != (ssize_t)mhdr.payload_len) {
             avx_socket_close(slot->tcp_conn_fd);
-            slot->tcp_conn_fd = AVX_INVALID_SOCKET;
+            avx_atomic_store_sock(&slot->tcp_conn_fd, AVX_INVALID_SOCKET);
             slot->connected = false;
             if (slot->has_failover && !slot->is_on_failover && slot->failover_url[0] != '\0') {
                 avx_rx_execute_failover(slot, "FAILOVER TRIGGERED (SOCKET DISCONNECT)");

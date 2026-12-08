@@ -51,7 +51,7 @@ static void *sender_worker(void *arg) {
                                     .metadata_len = 0,
                                     .user_ctx = NULL};
 
-    while (sa->running) {
+    while (avx_atomic_load_bool(&sa->running)) {
         /* Only transmit if receiver is connected */
         if (oavx_stream_get_connection_count(sa->p_send, 0) > 0) {
             oavx_stream_send_video(sa->p_send, &video_out);
@@ -178,7 +178,7 @@ int main(void) {
     assert(perf.audio_frames >= 1);
 
     printf("[*] 6. Tearing down Stream Sessions...\n");
-    sarg.running = false;
+    avx_atomic_store_bool(&sarg.running, false);
     avx_thread_join(sthread);
 
     free(p_vframe);
