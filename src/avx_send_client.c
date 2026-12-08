@@ -392,6 +392,18 @@ void *avx_send_client_tx_worker(void *arg) {
     return NULL;
 }
 
+static ssize_t client_rx_recv_all(avx_send_ctx_t *slot, int c_idx, avx_socket_t fd, void *buf, size_t len,
+                                  uint32_t timeout_ms) {
+    avx_mutex_lock(&slot->clients[c_idx].tx_lock);
+    if (slot->clients[c_idx].fd != fd) {
+        avx_mutex_unlock(&slot->clients[c_idx].tx_lock);
+        return -1;
+    }
+    avx_crypto_tcp_ctx_t *e2ee = slot->clients[c_idx].e2ee_tcp.enabled ? &slot->clients[c_idx].e2ee_tcp : NULL;
+    avx_mutex_unlock(&slot->clients[c_idx].tx_lock);
+    return avx_crypto_tcp_recv_all(e2ee, fd, buf, len, timeout_ms);
+}
+
 /* Background worker polling client sockets and parsing incoming wire commands (PTZ, tally, ping). */
 void *avx_send_client_rx_worker(void *arg) {
     avx_send_ctx_t *slot = (avx_send_ctx_t *)arg;
@@ -460,7 +472,7 @@ void *avx_send_client_rx_worker(void *arg) {
 
             if (pfds[p].revents & POLLIN) {
                 uint32_t magic = 0;
-                ssize_t n = avx_crypto_tcp_recv_all(&slot->clients[c_idx].e2ee_tcp, fd, &magic, sizeof(magic), 1000);
+                ssize_t n = client_rx_recv_all(slot, c_idx, fd, &magic, sizeof(magic), 1000);
                 if (n <= 0) {
                     avx_mutex_lock(&slot->lock);
                     if (slot->clients[c_idx].fd == fd) {
@@ -479,8 +491,7 @@ void *avx_send_client_rx_worker(void *arg) {
                     } AVX_PACKED mhdr;
                     AVX_PACKED_END
 
-                    if (avx_crypto_tcp_recv_all(&slot->clients[c_idx].e2ee_tcp, fd, &mhdr, sizeof(mhdr), 1000) !=
-                        (ssize_t)sizeof(mhdr)) {
+                    if (client_rx_recv_all(slot, c_idx, fd, &mhdr, sizeof(mhdr), 1000) != (ssize_t)sizeof(mhdr)) {
                         avx_mutex_lock(&slot->lock);
                         if (slot->clients[c_idx].fd == fd) {
                             avx_send_remove_client_locked(slot, c_idx);
@@ -492,7 +503,7 @@ void *avx_send_client_rx_worker(void *arg) {
                     if (mhdr.payload_len > 0 && mhdr.payload_len < 65536) {
                         char *mbuf = (char *)malloc(mhdr.payload_len + 1);
                         if (!mbuf) continue;
-                        if (avx_crypto_tcp_recv_all(&slot->clients[c_idx].e2ee_tcp, fd, mbuf, mhdr.payload_len, 1000) !=
+                        if (client_rx_recv_all(slot, c_idx, fd, mbuf, mhdr.payload_len, 1000) !=
                             (ssize_t)mhdr.payload_len) {
                             free(mbuf);
                             avx_mutex_lock(&slot->lock);
