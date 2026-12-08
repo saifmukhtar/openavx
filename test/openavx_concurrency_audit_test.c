@@ -165,7 +165,7 @@ static volatile bool g_f02_stop = false;
 
 static void *f02_query_thread(void *arg) {
     avx_find_instance_t finder = (avx_find_instance_t)arg;
-    while (!g_f02_stop) {
+    while (!avx_atomic_load_bool(&g_f02_stop)) {
         uint32_t count = 0;
         /* avx_find_get_sources locks slot->lock, then avx_find_refresh_sources locks global_lock */
         avx_find_get_sources(finder, &count);
@@ -195,7 +195,7 @@ static void proof_f02_abba_deadlock(void) {
         }
     }
 
-    g_f02_stop = true;
+    avx_atomic_store_bool(&g_f02_stop, true);
     pthread_join(th, NULL);
     avx_find_destroy(finder);
 }

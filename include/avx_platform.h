@@ -731,6 +731,28 @@ static inline void avx_atomic_store_sock(volatile avx_socket_t *ptr, avx_socket_
 #endif
 }
 
+static inline int avx_atomic_load_int(const volatile int *ptr) {
+#if defined(__GNUC__) || defined(__clang__)
+    return __atomic_load_n(ptr, __ATOMIC_ACQUIRE);
+#elif defined(_MSC_VER)
+    MemoryBarrier();
+    return *ptr;
+#else
+    return *ptr;
+#endif
+}
+
+static inline void avx_atomic_store_int(volatile int *ptr, int val) {
+#if defined(__GNUC__) || defined(__clang__)
+    __atomic_store_n(ptr, val, __ATOMIC_RELEASE);
+#elif defined(_MSC_VER)
+    *ptr = val;
+    MemoryBarrier();
+#else
+    *ptr = val;
+#endif
+}
+
 #if defined(AVX_OS_WINDOWS)
 #ifndef strcasecmp
 #define strcasecmp _stricmp

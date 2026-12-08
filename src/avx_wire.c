@@ -64,14 +64,14 @@ OPENAVX_API const oavx_wire_profile_t *avx_wire_get_default_profile(void) {
 }
 
 OPENAVX_API const oavx_wire_profile_t *avx_wire_get_active_profile(void) {
-    int idx = s_active_profile_idx;
+    int idx = avx_atomic_load_int(&s_active_profile_idx);
     return &s_wire_profiles[idx];
 }
 
 /* Performs atomic double-buffered swap of wire protocol profile using full memory barrier. */
 OPENAVX_API void avx_wire_set_active_profile(const oavx_wire_profile_t *profile) {
     avx_mutex_lock(&s_wire_profile_lock);
-    int next_idx = 1 - s_active_profile_idx;
+    int next_idx = 1 - avx_atomic_load_int(&s_active_profile_idx);
     if (profile) {
         s_wire_profiles[next_idx] = *profile;
         if (!s_wire_profiles[next_idx].magic_video) s_wire_profiles[next_idx].magic_video = OAVX_WIRE_MAGIC_VIDEO;
@@ -89,8 +89,7 @@ OPENAVX_API void avx_wire_set_active_profile(const oavx_wire_profile_t *profile)
     } else {
         s_wire_profiles[next_idx] = s_default_wire_profile;
     }
-    __sync_synchronize();
-    s_active_profile_idx = next_idx;
+    avx_atomic_store_int(&s_active_profile_idx, next_idx);
     avx_mutex_unlock(&s_wire_profile_lock);
 }
 

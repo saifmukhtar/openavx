@@ -215,6 +215,9 @@ void *avx_send_client_tx_worker(void *arg) {
         }
 
         avx_socket_t fd = client->fd;
+        oavx_transport_e cur_transport = client->transport;
+        bool cur_has_udp = client->has_udp_dest;
+        struct sockaddr_storage cur_udp_dest = client->udp_dest_addr;
         avx_mutex_unlock(&client->tx_lock);
 
         bool send_ok = true;
@@ -223,7 +226,7 @@ void *avx_send_client_tx_worker(void *arg) {
             if (item.type == AVX_QUEUE_ITEM_VIDEO) {
                 if (item.shared_pkt && item.shared_pkt->data && item.shared_pkt->size > 0) {
                     /* WAN Compressed Simulcast Frame (H.264 / HEVC / AV1) */
-                    if (client->transport == OAVX_TRANSPORT_RUDP && slot->rudp_sender && client->has_udp_dest) {
+                    if (cur_transport == OAVX_TRANSPORT_RUDP && slot->rudp_sender && cur_has_udp) {
                         uint32_t seq = ((uint32_t)client->video_packets_sent) & 0x7FFFFFFFu;
                         uint32_t fourcc = 0;
                         int64_t tc = 0;
@@ -231,12 +234,12 @@ void *avx_send_client_tx_worker(void *arg) {
                             memcpy(&fourcc, item.shared_pkt->data + 12, sizeof(fourcc));
                             memcpy(&tc, item.shared_pkt->data + 24, sizeof(tc));
                         }
-                        if (avx_udp_rudp_send_frame(slot->rudp_sender, &client->udp_dest_addr, seq, fourcc, tc,
+                        if (avx_udp_rudp_send_frame(slot->rudp_sender, &cur_udp_dest, seq, fourcc, tc,
                                                     item.shared_pkt->data, item.shared_pkt->size) != 0) {
                             send_ok = false;
                         }
-                    } else if (client->transport == OAVX_TRANSPORT_UDP && slot->udp_sock != AVX_INVALID_SOCKET &&
-                               client->has_udp_dest) {
+                    } else if (cur_transport == OAVX_TRANSPORT_UDP && slot->udp_sock != AVX_INVALID_SOCKET &&
+                               cur_has_udp) {
                         uint32_t seq = ((uint32_t)client->video_packets_sent) & 0x7FFFFFFFu;
                         uint32_t fourcc = 0;
                         int64_t tc = 0;
@@ -263,11 +266,10 @@ void *avx_send_client_tx_worker(void *arg) {
                         avx_tx_video_slot_t *vslot = &slot->video_pool[p_idx];
                         size_t max_udp_payload = (size_t)AVX_UDP_MAX_FRAGS * (size_t)AVX_UDP_MAX_FRAG_SIZE;
                         bool can_udp = (vslot->header_len + vslot->payload_size <= max_udp_payload);
-                        if (can_udp && client->transport == OAVX_TRANSPORT_RUDP && slot->rudp_sender &&
-                            client->has_udp_dest) {
+                        if (can_udp && cur_transport == OAVX_TRANSPORT_RUDP && slot->rudp_sender && cur_has_udp) {
                             send_ok = avx_send_video_datagram(slot, client, vslot, true);
-                        } else if (can_udp && client->transport == OAVX_TRANSPORT_UDP &&
-                                   slot->udp_sock != AVX_INVALID_SOCKET && client->has_udp_dest) {
+                        } else if (can_udp && cur_transport == OAVX_TRANSPORT_UDP &&
+                                   slot->udp_sock != AVX_INVALID_SOCKET && cur_has_udp) {
                             send_ok = avx_send_video_datagram(slot, client, vslot, false);
                         } else {
                             if (vslot->metadata_buf && vslot->metadata_len > 0) {
@@ -292,8 +294,8 @@ void *avx_send_client_tx_worker(void *arg) {
                 }
             } else if (item.type == AVX_QUEUE_ITEM_AUDIO || item.type == AVX_QUEUE_ITEM_METADATA) {
                 if (item.shared_pkt && item.shared_pkt->data && item.shared_pkt->size > 0) {
-                    if (item.type == AVX_QUEUE_ITEM_AUDIO && client->transport == OAVX_TRANSPORT_RUDP &&
-                        slot->rudp_sender && client->has_udp_dest) {
+                    if (item.type == AVX_QUEUE_ITEM_AUDIO && cur_transport == OAVX_TRANSPORT_RUDP &&
+                        slot->rudp_sender && cur_has_udp) {
                         uint32_t seq = 0x80000000u | (((uint32_t)client->audio_packets_sent) & 0x7FFFFFFFu);
                         uint32_t udp_fourcc = OAVX_FOURCC_AUDIO_TYPE_FLTP;
                         if (item.shared_pkt->size >= 8) {
@@ -303,12 +305,12 @@ void *avx_send_client_tx_worker(void *arg) {
                                 memcpy(&udp_fourcc, item.shared_pkt->data + 4, 4);
                             }
                         }
-                        if (avx_udp_rudp_send_frame(slot->rudp_sender, &client->udp_dest_addr, seq, udp_fourcc, 0,
+                        if (avx_udp_rudp_send_frame(slot->rudp_sender, &cur_udp_dest, seq, udp_fourcc, 0,
                                                     item.shared_pkt->data, item.shared_pkt->size) != 0) {
                             send_ok = false;
                         }
-                    } else if (item.type == AVX_QUEUE_ITEM_AUDIO && client->transport == OAVX_TRANSPORT_UDP &&
-                               slot->udp_sock != AVX_INVALID_SOCKET && client->has_udp_dest) {
+                    } else if (item.type == AVX_QUEUE_ITEM_AUDIO && cur_transport == OAVX_TRANSPORT_UDP &&
+                               slot->udp_sock != AVX_INVALID_SOCKET && cur_has_udp) {
                         uint32_t seq = 0x80000000u | (((uint32_t)client->audio_packets_sent) & 0x7FFFFFFFu);
                         uint32_t udp_fourcc = OAVX_FOURCC_AUDIO_TYPE_FLTP;
                         if (item.shared_pkt->size >= 8) {
@@ -318,7 +320,7 @@ void *avx_send_client_tx_worker(void *arg) {
                                 memcpy(&udp_fourcc, item.shared_pkt->data + 4, 4);
                             }
                         }
-                        if (avx_udp_send_frame_e2ee(slot->udp_sock, &client->udp_dest_addr, seq, udp_fourcc, 0,
+                        if (avx_udp_send_frame_e2ee(slot->udp_sock, &cur_udp_dest, seq, udp_fourcc, 0,
                                                     item.shared_pkt->data, item.shared_pkt->size,
                                                     slot->e2ee_stream.enabled ? &slot->e2ee_stream : NULL) != 0) {
                             send_ok = false;
