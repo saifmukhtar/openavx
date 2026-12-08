@@ -1,14 +1,18 @@
+# Minimal library-only Makefile for OpenAVX (low-resource / embedded / Termux).
+# Builds only libopenavx.so.1 and libopenavx.a with zero CLI, test, or benchmark binaries.
+# For full builds, tools, and CTest suites, use CMake (CMakeLists.txt).
+
 CROSS_COMPILE ?=
-CC ?= $(CROSS_COMPILE)gcc
-CXX ?= $(CROSS_COMPILE)g++
+CC ?= $(CROSS_COMPILE)cc
 AR ?= $(CROSS_COMPILE)ar
-STRIP ?= $(CROSS_COMPILE)strip
 
 UNAME_S := $(shell uname -s)
+UNAME_O := $(shell uname -o 2>/dev/null)
 UNAME_M := $(shell uname -m)
 
-# BSD Unix detection (FreeBSD, OpenBSD, NetBSD, DragonFly) - dlopen in libc (no -ldl)
-ifeq ($(findstring BSD,$(UNAME_S)),BSD)
+ifeq ($(UNAME_O),Android)
+    LIBS ?= -lm -ldl
+else ifeq ($(findstring BSD,$(UNAME_S)),BSD)
     LIBS ?= -lpthread -lm
 else ifeq ($(UNAME_S),DragonFly)
     LIBS ?= -lpthread -lm
@@ -18,287 +22,136 @@ else
     LIBS ?= -lpthread -lm -ldl
 endif
 
-# ARM 32-bit (armv7l/armhf) NEON hardware float flags
 ifeq ($(findstring arm,$(UNAME_M)),arm)
     ifeq ($(findstring aarch64,$(UNAME_M)),)
         ARM_NEON_FLAGS ?= -mfpu=neon -mfloat-abi=hard
     endif
 endif
 
-CFLAGS ?= -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -flto -Wall -Wextra -fPIC -Iinclude -Ithird-party/monocypher $(ARM_NEON_FLAGS)
-CXXFLAGS ?= -std=c++11 -O3 -Wall -Wextra -fPIC -Iinclude $(ARM_NEON_FLAGS)
-LDFLAGS ?= -shared -flto -Wl,-soname,libopenavx.so.1 -Wl,--version-script=openavx.map
+CFLAGS ?= -std=c99 -D_POSIX_C_SOURCE=200809L -DOPENAVX_EXPORTS -Os -Wall -Wextra -fPIC \
+          -Iinclude -Isrc -Ithird-party/monocypher \
+          -Ithird-party/pipewire/pipewire-0.3 -Ithird-party/pipewire/spa-0.2 -Iinclude/compat $(ARM_NEON_FLAGS)
+
+ifeq ($(UNAME_S),Darwin)
+    LDFLAGS ?= -dynamiclib -install_name @rpath/libopenavx.1.dylib
+    SHARED_EXT := dylib
+else
+    LDFLAGS ?= -shared -Wl,-soname,libopenavx.so.1 -Wl,--version-script=openavx.map
+    SHARED_EXT := so.1
+endif
 
 PREFIX ?= /usr/local
 EXEC_PREFIX ?= $(PREFIX)
 LIBDIR ?= $(EXEC_PREFIX)/lib
 INCDIR ?= $(PREFIX)/include
-BINDIR ?= $(EXEC_PREFIX)/bin
 PKGCONFIGDIR ?= $(LIBDIR)/pkgconfig
 VERSION ?= 1.0.0
 
-SRCS = src/avx_instance.c src/avx_find.c src/avx_send.c src/avx_recv.c src/avx_socket.c src/avx_video_codec.c src/avx_video_v4l2.c src/avx_video_avcodec.c src/avx_video_mf.c src/avx_video_vt.c src/avx_speedhq.c src/avx_udp.c src/avx_discovery_server.c src/avx_color.c src/avx_routing.c src/avx_simd.c src/avx_audio.c src/avx_rtsp.c src/avx_hdr.c src/avx_utilities.c src/avx_framesync.c src/avx_recv_ex.c src/avx_config.c src/avx_wire.c src/avx_log.c src/oavx_pipeline.c
-OBJS = $(SRCS:.c=.o)
-TARGET = build/libopenavx.so.1
+BUILD_DIR ?= build
+OBJ_DIR := $(BUILD_DIR)/obj
 
-all: directories $(TARGET) build/openavx.pc bin/openavx_test bin/openavx_stream_sender bin/openavx_loopback_test bin/openavx_speedhq_test bin/openavx_speedhq_alpha_test bin/openavx_compressed_loopback_test bin/openavx_discovery_udp_test bin/openavx-discovery-server bin/openavx_discovery_server_test bin/openavx_metadata_tally_test bin/openavx_alpha_color_test bin/openavx_routing_test bin/openavx-monitor bin/openavx_monitor_test bin/openavx-find bin/openavx_find_test bin/openavx-test-pattern bin/openavx_test_pattern_test bin/openavx-router bin/openavx_router_test bin/openavx_api_v3_test bin/openavx_config_test bin/openavx_platform_test bin/openavx_cpp_test bin/openavx_bench bin/openavx_audio_test bin/openavx_rtsp_test bin/openavx_v6_hdr_test bin/openavx_framesync_util_test bin/openavx_ptz_compat_test bin/openavx_mdns_discovery_test bin/oavx_stream_test bin/oavx_async_fd_test bin/oavx_telemetry_test bin/oavx_multiclient_test bin/openavx_multinic_test bin/openavx_rudp_test bin/openavx_ipv6_test bin/openavx_congestion_test bin/openavx_failover_test bin/oavx_stream_rudp_test
+SRCS = \
+	src/avx_instance.c \
+	src/avx_find.c \
+	src/avx_send.c \
+	src/avx_send_client.c \
+	src/avx_send_profiles.c \
+	src/avx_send_aux.c \
+	src/avx_recv.c \
+	src/avx_socket.c \
+	src/avx_video_codec.c \
+	src/avx_video_v4l2.c \
+	src/avx_video_avcodec.c \
+	src/avx_video_mf.c \
+	src/avx_video_vt.c \
+	src/avx_speedhq.c \
+	src/avx_fec.c \
+	src/avx_rate_control.c \
+	third-party/monocypher/monocypher.c \
+	src/avx_crypto.c \
+	src/avx_udp.c \
+	src/avx_v4l2_sink.c \
+	src/avx_pipewire_sink.c \
+	src/avx_virtcam_ipc.c \
+	src/avx_dshow_sink.c \
+	src/avx_dal_sink.c \
+	src/avx_discovery_server.c \
+	src/avx_color.c \
+	src/avx_routing.c \
+	src/avx_simd.c \
+	src/avx_audio.c \
+	src/avx_audio_codec.c \
+	src/avx_rtsp.c \
+	src/avx_onvif.c \
+	src/avx_web.c \
+	src/avx_hdr.c \
+	src/avx_utilities.c \
+	src/avx_framesync.c \
+	src/avx_recv_ex.c \
+	src/avx_config.c \
+	src/avx_wire.c \
+	src/avx_log.c \
+	src/oavx_pipeline.c
 
-directories:
-	@mkdir -p build bin
+OBJS := $(patsubst %.c,$(OBJ_DIR)/%.o,$(SRCS))
+SHARED_TARGET := $(BUILD_DIR)/libopenavx.$(SHARED_EXT)
+STATIC_TARGET := $(BUILD_DIR)/libopenavx.a
+PC_TARGET := $(BUILD_DIR)/openavx.pc
 
-$(TARGET): $(OBJS) openavx.map | directories
+all: $(SHARED_TARGET) $(STATIC_TARGET) $(PC_TARGET)
+
+$(OBJ_DIR)/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(SHARED_TARGET): $(OBJS) openavx.map
+	@mkdir -p $(BUILD_DIR)
 	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LIBS)
-	@ln -sf libopenavx.so.1 build/libopenavx.so
+ifeq ($(UNAME_S),Darwin)
+	@ln -sf libopenavx.dylib $(BUILD_DIR)/libopenavx.1.dylib
+else
+	@ln -sf libopenavx.so.1 $(BUILD_DIR)/libopenavx.so
+endif
 
-build/openavx.pc: openavx.pc.in | directories
+$(STATIC_TARGET): $(OBJS)
+	@mkdir -p $(BUILD_DIR)
+	$(AR) rcs $@ $(OBJS)
+
+$(PC_TARGET): openavx.pc.in
+	@mkdir -p $(BUILD_DIR)
 	@sed -e 's|@PREFIX@|$(PREFIX)|g' \
 	     -e 's|@LIBDIR@|$(LIBDIR)|g' \
 	     -e 's|@INCDIR@|$(INCDIR)|g' \
 	     -e 's|@VERSION@|$(VERSION)|g' \
 	     $< > $@
 
-%.o: %.c
-	$(CC) $(CFLAGS) -c $< -o $@
-
-bin/openavx_test: test/openavx_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_stream_sender: test/openavx_stream_sender.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_loopback_test: test/openavx_loopback_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_speedhq_test: test/openavx_speedhq_test.c src/avx_speedhq.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< src/avx_speedhq.c -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_speedhq_alpha_test: test/openavx_speedhq_alpha_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_compressed_loopback_test: test/openavx_compressed_loopback_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_discovery_udp_test: test/openavx_discovery_udp_test.c src/avx_udp.c src/avx_socket.c src/avx_wire.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< src/avx_udp.c src/avx_socket.c src/avx_wire.c -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx-discovery-server: src/avx_discovery_server_main.c src/avx_discovery_server.c src/avx_socket.c
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $^ $(LIBS) -o $@
-	@ln -sf openavx-discovery-server bin/openavx_discovery_server
-
-bin/openavx_discovery_server_test: test/openavx_discovery_server_test.c src/avx_discovery_server.c src/avx_socket.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< src/avx_discovery_server.c src/avx_socket.c -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_metadata_tally_test: test/openavx_metadata_tally_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_alpha_color_test: test/openavx_alpha_color_test.c src/avx_color.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< src/avx_color.c -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_routing_test: test/openavx_routing_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx-monitor: tools/openavx_monitor.c tools/avx_audio_output.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude -Itools $< tools/avx_audio_output.c -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-	@ln -sf openavx-monitor bin/openavx_monitor
-
-bin/openavx_monitor_test: test/openavx_monitor_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx-find: tools/openavx_find.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-	@ln -sf openavx-find bin/openavx_find
-
-bin/openavx_find_test: test/openavx_find_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx-test-pattern: tools/openavx_test_pattern.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude -Itest/fixtures $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -lm -o $@
-	@ln -sf openavx-test-pattern bin/openavx_test_pattern
-
-bin/openavx_test_pattern_test: test/openavx_test_pattern_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude -Itest $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -lm -o $@
-
-bin/openavx-router: tools/openavx_router.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-	@ln -sf openavx-router bin/openavx_router
-
-bin/openavx_router_test: test/openavx_router_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_api_v3_test: test/openavx_api_v3_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_config_test: test/openavx_config_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_platform_test: test/openavx_platform_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_cpp_test: test/openavx_cpp_test.cpp $(TARGET)
-	$(CXX) $(CXXFLAGS) $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_bench: test/openavx_bench.c $(TARGET)
-	$(CC) $(CFLAGS) $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_audio_test: test/openavx_audio_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_rtsp_test: test/openavx_rtsp_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_v6_hdr_test: test/openavx_v6_hdr_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_framesync_util_test: test/openavx_framesync_util_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_ptz_compat_test: test/openavx_ptz_compat_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_mdns_discovery_test: test/openavx_mdns_discovery_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/oavx_stream_test: test/oavx_stream_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/oavx_async_fd_test: test/oavx_async_fd_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/oavx_telemetry_test: test/oavx_telemetry_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/oavx_multiclient_test: test/oavx_multiclient_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_multinic_test: test/openavx_multinic_test.c src/avx_discovery_server.c src/avx_socket.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< src/avx_discovery_server.c src/avx_socket.c -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_rudp_test: test/openavx_rudp_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_ipv6_test: test/openavx_ipv6_test.c src/avx_discovery_server.c src/avx_socket.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< src/avx_discovery_server.c src/avx_socket.c -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_congestion_test: test/openavx_congestion_test.c src/avx_speedhq.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< src/avx_speedhq.c -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/openavx_failover_test: test/openavx_failover_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-bin/oavx_stream_rudp_test: test/oavx_stream_rudp_test.c $(TARGET)
-	$(CC) -std=c99 -D_POSIX_C_SOURCE=200809L -O3 -Iinclude $< -Lbuild -lopenavx -Wl,-rpath,'$$ORIGIN/../build' $(LIBS) -o $@
-
-clean:
-	rm -rf build bin $(OBJS)
-
-test: all
-	./bin/openavx_test
-	./bin/openavx_loopback_test
-	./bin/openavx_speedhq_test
-	./bin/openavx_speedhq_alpha_test
-	./bin/openavx_compressed_loopback_test
-	./bin/openavx_discovery_udp_test
-	./bin/openavx_discovery_server_test
-	./bin/openavx_metadata_tally_test
-	./bin/openavx_alpha_color_test
-	./bin/openavx_routing_test
-	./bin/openavx_monitor_test
-	./bin/openavx_find_test
-	./bin/openavx_test_pattern_test
-	./bin/openavx_router_test
-	./bin/openavx_api_v3_test
-	./bin/openavx_config_test
-	./bin/openavx_platform_test
-	./bin/openavx_cpp_test
-	./bin/openavx_bench
-	./bin/openavx_audio_test
-	./bin/openavx_rtsp_test
-	./bin/openavx_v6_hdr_test
-	./bin/openavx_framesync_util_test
-	./bin/openavx_ptz_compat_test
-	./bin/openavx_mdns_discovery_test
-	./bin/oavx_stream_test
-	./bin/oavx_async_fd_test
-	./bin/oavx_telemetry_test
-	./bin/oavx_multiclient_test
-	./bin/openavx_multinic_test
-	./bin/openavx_rudp_test
-	./bin/openavx_ipv6_test
-	./bin/openavx_congestion_test
-	./bin/openavx_failover_test
-	./bin/oavx_stream_rudp_test
-
 install: all
-	@echo "[*] Installing OpenAVX (openavx) to $(DESTDIR)$(PREFIX)..."
-	@install -d $(DESTDIR)$(LIBDIR)
-	@install -d $(DESTDIR)$(INCDIR)
-	@install -d $(DESTDIR)$(BINDIR)
-	@install -d $(DESTDIR)$(PKGCONFIGDIR)
-	@install -m 755 $(TARGET) $(DESTDIR)$(LIBDIR)/libopenavx.so.1
+	@install -d $(DESTDIR)$(LIBDIR) $(DESTDIR)$(INCDIR) $(DESTDIR)$(PKGCONFIGDIR)
+	@install -m 755 $(SHARED_TARGET) $(DESTDIR)$(LIBDIR)/
+ifeq ($(UNAME_S),Darwin)
+	@ln -sf libopenavx.dylib $(DESTDIR)$(LIBDIR)/libopenavx.1.dylib
+else
 	@ln -sf libopenavx.so.1 $(DESTDIR)$(LIBDIR)/libopenavx.so
-	@install -m 644 include/openavx.h $(DESTDIR)$(INCDIR)/
-	@install -m 644 include/openavx.hpp $(DESTDIR)$(INCDIR)/
-	@install -m 644 include/avx_color.h $(DESTDIR)$(INCDIR)/
-	@install -m 644 include/avx_routing.h $(DESTDIR)$(INCDIR)/
-	@install -m 644 include/avx_simd.h $(DESTDIR)$(INCDIR)/
-	@install -m 644 include/avx_audio.h $(DESTDIR)$(INCDIR)/
-	@install -m 644 include/avx_rtsp.h $(DESTDIR)$(INCDIR)/
-	@install -m 644 include/avx_hdr.h $(DESTDIR)$(INCDIR)/
-	@install -m 644 include/avx_config.h $(DESTDIR)$(INCDIR)/
-	@install -m 644 include/avx_platform.h $(DESTDIR)$(INCDIR)/
-	@install -m 755 bin/openavx-discovery-server $(DESTDIR)$(BINDIR)/
-	@ln -sf openavx-discovery-server $(DESTDIR)$(BINDIR)/openavx_discovery_server
-	@install -m 755 bin/openavx-monitor $(DESTDIR)$(BINDIR)/
-	@ln -sf openavx-monitor $(DESTDIR)$(BINDIR)/openavx_monitor
-	@install -m 755 bin/openavx-find $(DESTDIR)$(BINDIR)/
-	@ln -sf openavx-find $(DESTDIR)$(BINDIR)/openavx_find
-	@install -m 755 bin/openavx-test-pattern $(DESTDIR)$(BINDIR)/
-	@ln -sf openavx-test-pattern $(DESTDIR)$(BINDIR)/openavx_test_pattern
-	@install -m 755 bin/openavx-router $(DESTDIR)$(BINDIR)/
-	@ln -sf openavx-router $(DESTDIR)$(BINDIR)/openavx_router
-	@sed -e 's|@PREFIX@|$(PREFIX)|g' \
-	     -e 's|@LIBDIR@|$(LIBDIR)|g' \
-	     -e 's|@INCDIR@|$(INCDIR)|g' \
-	     -e 's|@VERSION@|$(VERSION)|g' \
-	     openavx.pc.in > $(DESTDIR)$(PKGCONFIGDIR)/openavx.pc
-	@chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/openavx.pc
-	@echo "[+] Successfully installed OpenAVX (openavx)."
-
-package:
-	@echo "[*] Generating native distribution packages (.deb, .rpm, .tar.gz)..."
-	@mkdir -p build-cpack dist
-	@cmake -B build-cpack -S . -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=OFF
-	@cmake --build build-cpack -j$$(nproc)
-	@cpack --config build-cpack/CPackConfig.cmake -B dist
-	@rm -rf build-cpack
-	@echo "[+] Distribution packages generated in dist/:"
-	@ls -lh dist/
+endif
+	@install -m 644 $(STATIC_TARGET) $(DESTDIR)$(LIBDIR)/
+	@install -m 644 include/openavx.h include/openavx.hpp include/avx_color.h \
+	                include/avx_routing.h include/avx_simd.h include/avx_audio.h \
+	                include/avx_rtsp.h include/avx_hdr.h include/avx_config.h \
+	                include/avx_platform.h $(DESTDIR)$(INCDIR)/
+	@install -m 644 $(PC_TARGET) $(DESTDIR)$(PKGCONFIGDIR)/openavx.pc
 
 uninstall:
-	@echo "[*] Uninstalling OpenAVX (openavx) from $(DESTDIR)$(PREFIX)..."
-	@rm -f $(DESTDIR)$(LIBDIR)/libopenavx.so.1
-	@rm -f $(DESTDIR)$(LIBDIR)/libopenavx.so
-	@rm -f $(DESTDIR)$(INCDIR)/openavx.h
-	@rm -f $(DESTDIR)$(INCDIR)/openavx.hpp
-	@rm -f $(DESTDIR)$(INCDIR)/avx_color.h
-	@rm -f $(DESTDIR)$(INCDIR)/avx_routing.h
-	@rm -f $(DESTDIR)$(INCDIR)/avx_simd.h
-	@rm -f $(DESTDIR)$(INCDIR)/avx_audio.h
-	@rm -f $(DESTDIR)$(INCDIR)/avx_rtsp.h
-	@rm -f $(DESTDIR)$(INCDIR)/avx_hdr.h
-	@rm -f $(DESTDIR)$(INCDIR)/avx_config.h
-	@rm -f $(DESTDIR)$(INCDIR)/avx_platform.h
-	@rm -f $(DESTDIR)$(BINDIR)/openavx-discovery-server
-	@rm -f $(DESTDIR)$(BINDIR)/openavx_discovery_server
-	@rm -f $(DESTDIR)$(BINDIR)/openavx-monitor
-	@rm -f $(DESTDIR)$(BINDIR)/openavx_monitor
-	@rm -f $(DESTDIR)$(BINDIR)/openavx-find
-	@rm -f $(DESTDIR)$(BINDIR)/openavx_find
-	@rm -f $(DESTDIR)$(BINDIR)/openavx-test-pattern
-	@rm -f $(DESTDIR)$(BINDIR)/openavx_test_pattern
-	@rm -f $(DESTDIR)$(BINDIR)/openavx-router
-	@rm -f $(DESTDIR)$(BINDIR)/openavx_router
-	@rm -f $(DESTDIR)$(PKGCONFIGDIR)/openavx.pc
-	@echo "[+] Successfully uninstalled OpenAVX (openavx)."
+	@rm -f $(DESTDIR)$(LIBDIR)/libopenavx.so.1 $(DESTDIR)$(LIBDIR)/libopenavx.so \
+	       $(DESTDIR)$(LIBDIR)/libopenavx.dylib $(DESTDIR)$(LIBDIR)/libopenavx.1.dylib \
+	       $(DESTDIR)$(LIBDIR)/libopenavx.a \
+	       $(DESTDIR)$(PKGCONFIGDIR)/openavx.pc
+	@rm -f $(DESTDIR)$(INCDIR)/openavx.h $(DESTDIR)$(INCDIR)/openavx.hpp \
+	       $(DESTDIR)$(INCDIR)/avx_color.h $(DESTDIR)$(INCDIR)/avx_routing.h \
+	       $(DESTDIR)$(INCDIR)/avx_simd.h $(DESTDIR)$(INCDIR)/avx_audio.h \
+	       $(DESTDIR)$(INCDIR)/avx_rtsp.h $(DESTDIR)$(INCDIR)/avx_hdr.h \
+	       $(DESTDIR)$(INCDIR)/avx_config.h $(DESTDIR)$(INCDIR)/avx_platform.h
 
-.PHONY: all clean test directories install uninstall package
+clean:
+	@rm -rf $(OBJ_DIR) $(SHARED_TARGET) $(BUILD_DIR)/libopenavx.so $(BUILD_DIR)/libopenavx.1.dylib $(STATIC_TARGET) $(PC_TARGET)
+
+.PHONY: all install uninstall clean
