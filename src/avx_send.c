@@ -117,7 +117,7 @@ OPENAVX_API avx_tx_instance_t avx_tx_create(const avx_tx_config_t *p_create_sett
     slot->wire_profile = *wp;
     slot->port = wp->base_port ? wp->base_port : AVX_DEFAULT_PORT;
 
-    slot->running = false;
+    avx_atomic_store_bool(&slot->running, false);
     slot->client_rx_running = false;
     slot->client_rx_thread = 0;
     slot->num_conn_metadata = 0;

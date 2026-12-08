@@ -312,6 +312,7 @@ static void proof_f03_teardown_deadlock(void) {
     printf("    [Main Thread] Calling avx_rx_destroy()...\n");
 
     avx_rx_destroy(rx);
+    pthread_join(rx_th, NULL);
 
     printf("    [+] F-03 PASS: avx_rx_destroy() unblocked in-flight recv_all()\n");
 }
@@ -768,12 +769,12 @@ static void proof_f09_framesync_coarse_mutex(void) {
     assert(fs != NULL);
 
     f09_sync_locks_t *s = (f09_sync_locks_t *)fs;
+    avx_mutex_lock(&s->drain_lock);
     avx_mutex_lock(&s->video_lock);
     avx_mutex_lock(&s->audio_lock);
-    avx_mutex_lock(&s->drain_lock);
-    avx_mutex_unlock(&s->drain_lock);
     avx_mutex_unlock(&s->audio_lock);
     avx_mutex_unlock(&s->video_lock);
+    avx_mutex_unlock(&s->drain_lock);
 
     avx_sync_destroy(fs);
     avx_rx_destroy(rx);
