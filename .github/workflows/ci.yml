@@ -2,6 +2,7 @@ name: CI (Multi-Platform Build & Verification)
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -19,6 +20,7 @@ jobs:
   linux-checks:
     name: Linux Checks (Hygiene, Sanitizers, Alpine musl)
     runs-on: ubuntu-22.04
+    timeout-minutes: 20
 
     steps:
       - name: Checkout Repository
@@ -174,6 +176,7 @@ jobs:
   cmake-matrix:
     name: CMake C99 & CTest (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
