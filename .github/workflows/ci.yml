@@ -226,6 +226,12 @@ jobs:
           ./build-tsan/bin/tsan_video_stress
           rm -rf build-tsan
 
+      - name: Minimal Library Make Check (Linux x86_64 & ARM64)
+        if: matrix.os == 'ubuntu-22.04' || matrix.os == 'ubuntu-22.04-arm'
+        run: |
+          make -j$(nproc)
+          make clean
+
       - name: Configure CMake (Strict C99 & Hardening)
         if: matrix.os == 'ubuntu-22.04' || matrix.os == 'ubuntu-22.04-arm'
         run: >
