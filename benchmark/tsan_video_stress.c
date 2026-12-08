@@ -25,7 +25,7 @@ typedef struct {
 static void *tx_worker(void *arg) {
     tsan_vid_ctx_t *c = (tsan_vid_ctx_t *)arg;
     uint8_t *buf720 = (uint8_t *)calloc(1280 * 720 * 4, 1);
-    for (int f = 0; f < 60 && !c->stop; ++f) {
+    for (int f = 0; f < 60 && !avx_atomic_load_bool(&c->stop); ++f) {
         uint32_t w = (f % 20 < 10) ? 640 : 1280;
         uint32_t h = (f % 20 < 10) ? 480 : 720;
         memset(buf720, (uint8_t)(f * 3), (size_t)w * h * 4);
@@ -40,7 +40,7 @@ static void *tx_worker(void *arg) {
         oavx_stream_send_video(c->tx, &vf);
         sleep_ms(25);
     }
-    c->stop = true;
+    avx_atomic_store_bool(&c->stop, true);
     free(buf720);
     return NULL;
 }
@@ -48,7 +48,7 @@ static void *tx_worker(void *arg) {
 static void *ctrl_telem_worker(void *arg) {
     tsan_vid_ctx_t *c = (tsan_vid_ctx_t *)arg;
     int i = 0;
-    while (!c->stop) {
+    while (!avx_atomic_load_bool(&c->stop)) {
         oavx_stream_set_video_quality(c->tx, (uint8_t)(60 + (i++ % 35)));
         oavx_telemetry_t t;
         oavx_stream_get_telemetry(c->tx, &t);
@@ -59,7 +59,7 @@ static void *ctrl_telem_worker(void *arg) {
 
 static void *churn_rx_worker(void *arg) {
     tsan_vid_ctx_t *c = (tsan_vid_ctx_t *)arg;
-    while (!c->stop) {
+    while (!avx_atomic_load_bool(&c->stop)) {
         oavx_stream_config_t rx_cfg = {.name = "ChurnRx",
                                        .endpoint = c->endpoint,
                                        .direction = OAVX_DIR_RECEIVE,
@@ -69,7 +69,7 @@ static void *churn_rx_worker(void *arg) {
                                        .transport = OAVX_TRANSPORT_RUDP};
         oavx_stream_t *rx = oavx_stream_open(c->ctx, &rx_cfg);
         if (rx) {
-            for (int k = 0; k < 10 && !c->stop; ++k) {
+            for (int k = 0; k < 10 && !avx_atomic_load_bool(&c->stop); ++k) {
                 oavx_video_frame_t vf;
                 memset(&vf, 0, sizeof(vf));
                 if (oavx_stream_receive(rx, &vf, NULL, NULL, 20) == OAVX_FRAME_TYPE_VIDEO) {
@@ -113,7 +113,7 @@ int main(void) {
     avx_thread_create(&th_churn, churn_rx_worker, &sc);
 
     int fs_got = 0;
-    while (!sc.stop) {
+    while (!avx_atomic_load_bool(&sc.stop)) {
         oavx_video_frame_t vout;
         memset(&vout, 0, sizeof(vout));
         oavx_framesync_capture_video(fs, &vout, OAVX_SCAN_PROGRESSIVE);

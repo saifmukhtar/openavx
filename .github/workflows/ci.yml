@@ -169,10 +169,11 @@ jobs:
         shell: pwsh
         run: |
           cmake -B build-san -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_EXTENSIONS=OFF -DBUILD_TESTING=ON -DBUILD_BENCHMARKS=OFF -DBUILD_TOOLS=OFF -DCMAKE_C_FLAGS="/fsanitize=address"
-          cmake --build build-san --config RelWithDebInfo --target openavx openavx_audio_test openavx_loopback_test test_framesync_av_sync openavx_compressed_loopback_test -j
-          $asanDll = Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Recurse -Filter "clang_rt.asan_dynamic-x86_64.dll" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($asanDll) { $env:PATH = "$($asanDll.DirectoryName);$env:PATH" }
-          ctest --test-dir build-san -C RelWithDebInfo -R "^(openavx_audio_test|openavx_loopback_test|test_framesync_av_sync|openavx_compressed_loopback_test)$" --output-on-failure --timeout 90
+          cmake --build build-san --config RelWithDebInfo --target openavx openavx_fec_test openavx_audio_test openavx_loopback_test test_framesync_av_sync openavx_compressed_loopback_test -j
+          $asanDll = Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Recurse -Filter "clang_rt.asan_dynamic-x86_64.dll" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like "*\Hostx64\x64\*" } | Select-Object -First 1
+          Write-Host "ASAN_DLL=$($asanDll.FullName)"
+          if ($asanDll) { Copy-Item $asanDll.FullName -Destination "build-san\bin\" -Force; $env:PATH = "$($asanDll.DirectoryName);$env:PATH" }
+          ctest --test-dir build-san -C RelWithDebInfo -R "^(openavx_fec_test|openavx_audio_test|openavx_loopback_test|test_framesync_av_sync|openavx_compressed_loopback_test)$" --output-on-failure -V --timeout 30
           Remove-Item -Recurse -Force build-san
 
       - name: Run TSan Pre-Check (Linux & macOS)

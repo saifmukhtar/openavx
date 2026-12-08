@@ -50,7 +50,7 @@ typedef struct {
     uint32_t fourcc;
     uint32_t width;
     uint32_t height;
-    uint8_t quality;
+    volatile int quality;
     uint8_t *uyvy_tmp;
     size_t uyvy_tmp_cap;
     uint8_t *alpha_tmp;
@@ -204,7 +204,7 @@ static int shq_enc_create(const avx_video_enc_cfg_t *cfg, void **backend_ctx) {
     ctx->fourcc = cfg->fourcc;
     ctx->width = cfg->width;
     ctx->height = cfg->height;
-    ctx->quality = shq_clamp_quality_or_zero(cfg->quality);
+    avx_atomic_store_int(&ctx->quality, (int)shq_clamp_quality_or_zero(cfg->quality));
     *backend_ctx = ctx;
     return 0;
 }
@@ -227,8 +227,9 @@ static int shq_enc_encode(void *backend_ctx, const oavx_video_frame_t *in_frame,
         return -1;
     }
 
+    uint8_t q = (uint8_t)avx_atomic_load_int(&ctx->quality);
     int rc = avx_speedhq_encode_strided_ex(ctx->fourcc, (int)w, (int)h, uyvy_ptr, uyvy_stride, alpha_ptr, alpha_stride,
-                                           ctx->quality, out_buf, out_cap, out_size);
+                                           q, out_buf, out_cap, out_size);
     if (rc == 0 && out_is_keyframe) {
         *out_is_keyframe = true; /* SpeedHQ is intra-frame only */
     }
@@ -238,7 +239,7 @@ static int shq_enc_encode(void *backend_ctx, const oavx_video_frame_t *in_frame,
 static int shq_enc_set_quality(void *backend_ctx, uint8_t quality) {
     avx_shq_enc_ctx_t *ctx = (avx_shq_enc_ctx_t *)backend_ctx;
     if (!ctx) return -1;
-    ctx->quality = shq_clamp_quality_or_zero(quality);
+    avx_atomic_store_int(&ctx->quality, (int)shq_clamp_quality_or_zero(quality));
     return 0;
 }
 
