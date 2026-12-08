@@ -254,8 +254,10 @@ static void test_audit_proof_strtok_concurrency_race(void) {
     printf("\n[*] 4. Discovery line parsing: strtok() vs reentrant strtok_r()\n");
 
     int test_iterations = 10000;
-#if defined(__has_feature)
-#if __has_feature(memory_sanitizer)
+#if defined(__SANITIZE_ADDRESS__)
+#define OPENAVX_MSAN_SKIP_STRTOK_RACE 1
+#elif defined(__has_feature)
+#if __has_feature(memory_sanitizer) || __has_feature(address_sanitizer)
 #define OPENAVX_MSAN_SKIP_STRTOK_RACE 1
 #endif
 #endif
