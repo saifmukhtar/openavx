@@ -17,7 +17,8 @@ bool avx_socket_send_all(avx_socket_t fd, const void *buf, size_t len) {
     const char *ptr = (const char *)buf;
     size_t remaining = len;
     while (remaining > 0) {
-        ssize_t n = send(fd, ptr, remaining, MSG_NOSIGNAL);
+        int chunk = (remaining > 0x7fffffffU) ? 0x7fffffff : (int)remaining;
+        ssize_t n = send(fd, ptr, chunk, MSG_NOSIGNAL);
         if (n <= 0) {
             return false;
         }

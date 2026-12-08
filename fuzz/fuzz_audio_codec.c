@@ -17,7 +17,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     if (!data || size < 8) return 0;
 
     /* Extract channels and codec parameters from the first 4 bytes */
-    int channel_options[] = { 1, 2, 4, 6, 8 };
+    int channel_options[] = {1, 2, 4, 6, 8};
     int channels = channel_options[data[0] % 5];
     int sample_rate = (data[1] % 2 == 0) ? 48000 : 44100;
     uint32_t fourcc = (data[2] % 2 == 0) ? OAVX_FOURCC_AUDIO_TYPE_OPUS : OAVX_FOURCC_AUDIO_TYPE_ADPC;
@@ -29,9 +29,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     const int max_samples = 4096;
     float *planes[8] = {NULL};
     for (int c = 0; c < 8; ++c) {
-        planes[c] = (float*)calloc(max_samples, sizeof(float));
+        planes[c] = (float *)calloc(max_samples, sizeof(float));
         if (!planes[c]) {
-            for (int j = 0; j < c; ++j) free(planes[j]);
+            for (int j = 0; j < c; ++j)
+                free(planes[j]);
             return 0;
         }
     }
@@ -45,7 +46,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             memcpy(planes[c], payload + (size_t)c * synth_samples * sizeof(float), synth_samples * sizeof(float));
         }
         uint8_t out_adpcm[65536];
-        avx_adpcm_encode_planar_float((const float* const*)planes, channels, synth_samples, out_adpcm, sizeof(out_adpcm));
+        avx_adpcm_encode_planar_float((const float *const *)planes, channels, synth_samples, out_adpcm,
+                                      sizeof(out_adpcm));
     }
 
     /* 3. Fuzz Opus / IMA ADPCM Audio Decoder */
@@ -60,7 +62,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     if (enc) {
         int feed_samples = (int)(data[3] % 240) + 1;
         if (feed_samples <= max_samples) {
-            avx_audio_encoder_feed(enc, (const float* const*)planes, feed_samples, 0);
+            avx_audio_encoder_feed(enc, (const float *const *)planes, feed_samples, 0);
 
             uint8_t out_pkt[65536];
             size_t out_pkt_size = 0;

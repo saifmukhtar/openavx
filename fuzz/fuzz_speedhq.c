@@ -24,16 +24,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     if (!data || size < 6) return 0;
 
     /* Extract fuzzed FourCC across all 8 supported SpeedHQ types */
-    static const uint32_t s_shq_fourccs[8] = {
-        OAVX_FOURCC_VIDEO_TYPE_SHQ0,
-        OAVX_FOURCC_VIDEO_TYPE_SHQ1,
-        OAVX_FOURCC_VIDEO_TYPE_SHQ2,
-        OAVX_FOURCC_VIDEO_TYPE_SHQ3,
-        OAVX_FOURCC_VIDEO_TYPE_SHQ4,
-        OAVX_FOURCC_VIDEO_TYPE_SHQ5,
-        OAVX_FOURCC_VIDEO_TYPE_SHQ7,
-        OAVX_FOURCC_VIDEO_TYPE_SHQ9
-    };
+    static const uint32_t s_shq_fourccs[8] = {OAVX_FOURCC_VIDEO_TYPE_SHQ0, OAVX_FOURCC_VIDEO_TYPE_SHQ1,
+                                              OAVX_FOURCC_VIDEO_TYPE_SHQ2, OAVX_FOURCC_VIDEO_TYPE_SHQ3,
+                                              OAVX_FOURCC_VIDEO_TYPE_SHQ4, OAVX_FOURCC_VIDEO_TYPE_SHQ5,
+                                              OAVX_FOURCC_VIDEO_TYPE_SHQ7, OAVX_FOURCC_VIDEO_TYPE_SHQ9};
     uint32_t fourcc = s_shq_fourccs[data[0] % 8];
 
     /* Extract fuzzed dimensions */

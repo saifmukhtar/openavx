@@ -370,15 +370,14 @@ static void encode_block_c99(avx_bitwriter_t *bw, const int16_t block[64], int *
     int run = 0;
     for (int i = 1; i < 64; ++i) {
         int32_t val = (int32_t)block[s_zigzag[i]];
-        int32_t mask = val >> 31;
-        uint32_t aval = (uint32_t)((val ^ mask) - mask);
+        int sign = (val < 0) ? 1 : 0;
+        uint32_t aval = (uint32_t)(sign ? -val : val);
         if (aval < qctx->quant_zz[i]) {
             run++;
             continue;
         }
 
         uint32_t alevel = (uint32_t)(((uint64_t)aval * (uint64_t)qctx->mul_zz[i]) >> 31);
-        int sign = mask & 1;
 
         /* Check if (run, alevel) matches precomputed VLC table via O(1) LUT */
         int code_idx = -1;
@@ -442,7 +441,7 @@ static void decode_single_block_c99(avx_bitreader_t *br, int *last_dc, int comp,
     }
 
     *last_dc -= diff;
-    block[s_zigzag[0]] = (int16_t)(*last_dc << 1);
+    block[s_zigzag[0]] = (int16_t)((uint32_t)(*last_dc) << 1);
 
     /* Decode AC coefficients (loop until EOB is consumed, even if ac_idx reaches 64) */
     int ac_idx = 1;

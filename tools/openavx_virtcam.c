@@ -350,7 +350,8 @@ static int virtcam_run_install(void) {
 
     /* 5. Load Module */
     printf("[*] Loading v4l2loopback into Linux kernel...\n");
-    system("sudo modprobe -r v4l2loopback 2>/dev/null || true");
+    int rrc = system("sudo modprobe -r v4l2loopback 2>/dev/null || true");
+    (void)rrc;
     int lrc = system(
         "sudo modprobe v4l2loopback devices=1 video_nr=10 card_label=\"OpenAVX Virtual Camera\" exclusive_caps=1");
     if (lrc != 0) {

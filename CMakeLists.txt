@@ -673,7 +673,7 @@ if(ENABLE_FUZZING)
 
     add_openavx_fuzz_target(fuzz_rtsp_sps fuzz/fuzz_rtsp_sps.c)
     add_openavx_fuzz_target(fuzz_rtsp_demuxer fuzz/fuzz_rtsp_demuxer.c)
-    add_openavx_fuzz_target(fuzz_speedhq fuzz/fuzz_speedhq.c src/avx_speedhq.c)
+    add_openavx_fuzz_target(fuzz_speedhq fuzz/fuzz_speedhq.c)
     add_openavx_fuzz_target(fuzz_config fuzz/fuzz_config.c)
     add_openavx_fuzz_target(fuzz_hdr_xml fuzz/fuzz_hdr_xml.c)
     add_openavx_fuzz_target(fuzz_discovery_udp fuzz/fuzz_discovery_udp.c)

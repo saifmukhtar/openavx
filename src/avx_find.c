@@ -115,7 +115,7 @@ static void avx_mdns_send_query(avx_socket_t sock, const char *service_str) {
     qpkt[idx++] = 0x00;
     qpkt[idx++] = 0x01;
 
-    sendto(sock, qpkt, idx, 0, (struct sockaddr *)&mcast_addr, sizeof(mcast_addr));
+    sendto(sock, (const char *)qpkt, (int)idx, 0, (struct sockaddr *)&mcast_addr, sizeof(mcast_addr));
 }
 
 /* Advances past an uncompressed or pointer-compressed DNS domain name. */

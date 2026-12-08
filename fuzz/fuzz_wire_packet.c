@@ -31,8 +31,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         size_t out_size = 0;
         uint32_t out_fourcc = 0;
         int64_t out_timecode = 0;
-        (void)avx_udp_recv_frame(udpsv[1], out_buf, sizeof(out_buf),
-                                 &out_size, &out_fourcc, &out_timecode, 1);
+        (void)avx_udp_recv_frame(udpsv[1], out_buf, sizeof(out_buf), &out_size, &out_fourcc, &out_timecode, 1);
 
         /* Test full UDP receiver ingestion pipeline */
         (void)send(udpsv[0], data, size > 2048 ? 2048 : size, 0);
@@ -44,7 +43,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 
         avx_rx_instance_t urx = avx_rx_create(&ucfg);
         if (urx) {
-            avx_recv_ctx_t *uslot = (avx_recv_ctx_t*)urx;
+            avx_recv_ctx_t *uslot = (avx_recv_ctx_t *)urx;
             avx_mutex_lock(&uslot->lock);
             if (uslot->udp_sock != AVX_INVALID_SOCKET) {
                 avx_socket_close(uslot->udp_sock);
@@ -110,8 +109,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             size_t rudp_size = 0;
             uint32_t rudp_fourcc = 0;
             int64_t rudp_tc = 0;
-            (void)avx_udp_rudp_recv_frame(rrecv, &peer_addr, rudp_out, sizeof(rudp_out),
-                                          &rudp_size, &rudp_fourcc, &rudp_tc, 1);
+            (void)avx_udp_rudp_recv_frame(rrecv, &peer_addr, rudp_out, sizeof(rudp_out), &rudp_size, &rudp_fourcc,
+                                          &rudp_tc, 1);
             avx_udp_rudp_receiver_destroy(rrecv);
         }
 
@@ -133,7 +132,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 
         avx_rx_instance_t rx = avx_rx_create(&cfg);
         if (rx) {
-            avx_recv_ctx_t *slot = (avx_recv_ctx_t*)rx;
+            avx_recv_ctx_t *slot = (avx_recv_ctx_t *)rx;
             avx_mutex_lock(&slot->lock);
             if (slot->tcp_conn_fd != AVX_INVALID_SOCKET) {
                 avx_socket_close(slot->tcp_conn_fd);

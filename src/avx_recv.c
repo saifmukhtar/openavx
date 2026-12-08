@@ -1242,7 +1242,7 @@ static oavx_frame_type_t avx_rx_process_compressed_audio(avx_recv_ctx_t *slot, u
         slot->audio_buf_size = needed_buf;
     }
 
-    float *dec_planes[OAVX_MAX_AUDIO_CHANNELS];
+    float *dec_planes[OAVX_MAX_AUDIO_CHANNELS] = {0};
     for (int c = 0; c < channels && c < OAVX_MAX_AUDIO_CHANNELS; ++c) {
         dec_planes[c] = slot->audio_buf + (size_t)c * (size_t)max_dec_samples;
     }
