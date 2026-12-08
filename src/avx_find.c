@@ -115,7 +115,7 @@ static void avx_mdns_send_query(avx_socket_t sock, const char *service_str) {
     qpkt[idx++] = 0x00;
     qpkt[idx++] = 0x01;
 
-    sendto(sock, qpkt, idx, 0, (struct sockaddr *)&mcast_addr, sizeof(mcast_addr));
+    sendto(sock, (const char *)qpkt, (int)idx, 0, (struct sockaddr *)&mcast_addr, sizeof(mcast_addr));
 }
 
 /* Advances past an uncompressed or pointer-compressed DNS domain name. */
@@ -334,6 +334,7 @@ static void avx_find_refresh_sources(avx_find_ctx_t *slot) {
         uint16_t port;
         const char *group;
     } local_senders[AVX_MAX_SESSIONS];
+    memset(local_senders, 0, sizeof(local_senders));
     int num_local_senders = 0;
 
     bool show_local = false;

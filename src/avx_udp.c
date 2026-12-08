@@ -1124,7 +1124,7 @@ int avx_udp_rudp_send_frame(avx_udp_rudp_sender_t *s, const void *dest, uint32_t
                     }
 
                     uint8_t row_data[AVX_FEC_MAX_ROWS][AVX_UDP_MAX_FRAG_SIZE];
-                    avx_fec_slice_t row_slices[AVX_FEC_MAX_ROWS];
+                    avx_fec_slice_t row_slices[AVX_FEC_MAX_ROWS] = {0};
                     if (fec_cfg.enable_row_fec) {
                         for (uint16_t i = 0; i < L; ++i) {
                             row_slices[i].data = row_data[i];

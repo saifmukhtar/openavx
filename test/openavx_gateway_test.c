@@ -246,6 +246,13 @@ static avx_socket_t bind_loopback_tcp(uint16_t *out_port) {
     return lfd;
 }
 
+static void silence_stdio(void) {
+    FILE *out = freopen("/dev/null", "w", stdout);
+    FILE *err = freopen("/dev/null", "w", stderr);
+    (void)out;
+    (void)err;
+}
+
 static void test_e2e_onvif_and_rtsp_cli(void) {
     const char *bin = find_openavx_bin();
     assert(bin != NULL);
@@ -292,8 +299,7 @@ static void test_e2e_onvif_and_rtsp_cli(void) {
     pid_t gw_pid = fork();
     assert(gw_pid >= 0);
     if (gw_pid == 0) {
-        freopen("/dev/null", "w", stdout);
-        freopen("/dev/null", "w", stderr);
+        silence_stdio();
         char *gw_argv[] = {(char *)bin,      (char *)"gateway",    (char *)"--source", xaddr_arg,
                            (char *)"--user", (char *)"admin",      (char *)"--pass",   (char *)"pass123",
                            (char *)"--name", (char *)"E2E_CAM_GW", (char *)"--groups", (char *)"e2e_test",
@@ -381,8 +387,7 @@ static void test_e2e_onvif_and_rtsp_cli(void) {
         pid_t mon_pid = fork();
         assert(mon_pid >= 0);
         if (mon_pid == 0) {
-            freopen("/dev/null", "w", stdout);
-            freopen("/dev/null", "w", stderr);
+            silence_stdio();
             char *mon_argv[] = {(char *)bin,  (char *)"monitor", rtsp_arg,     (char *)"--no-audio",
                                 (char *)"-n", (char *)"1",       (char *)"-W", (char *)"40",
                                 (char *)"-H", (char *)"12",      (char *)"-q", NULL};
@@ -417,8 +422,7 @@ static void test_e2e_onvif_and_rtsp_cli(void) {
         pid_t vc_pid = fork();
         assert(vc_pid >= 0);
         if (vc_pid == 0) {
-            freopen("/dev/null", "w", stdout);
-            freopen("/dev/null", "w", stderr);
+            silence_stdio();
             char *vc_argv[] = {(char *)bin,     (char *)"virtcam", (char *)"--source", xaddr_arg,    (char *)"--user",
                                (char *)"admin", (char *)"--pass",  (char *)"pass123",  (char *)"-q", NULL};
             execv(bin, vc_argv);

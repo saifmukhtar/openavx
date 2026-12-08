@@ -1797,7 +1797,7 @@ void avx_tx_set_failover(avx_tx_instance_t p_instance, const oavx_endpoint_t *p_
         slot->has_failover = true;
 
         /* Build XML failover metadata packet */
-        char meta_xml[512];
+        char meta_xml[1024];
         snprintf(meta_xml, sizeof(meta_xml), "<openavx_failover name=\"%s\" address=\"%s\"/>\n", slot->failover_name,
                  slot->failover_url);
 
@@ -1823,7 +1823,7 @@ void avx_tx_set_failover(avx_tx_instance_t p_instance, const oavx_endpoint_t *p_
         for (int i = 0; i < slot->max_clients; ++i) {
             if (slot->clients[i].fd != AVX_INVALID_SOCKET) {
                 send(slot->clients[i].fd, (const char *)&mhdr, sizeof(mhdr), MSG_NOSIGNAL);
-                send(slot->clients[i].fd, meta_xml, mlen, MSG_NOSIGNAL);
+                send(slot->clients[i].fd, meta_xml, (int)mlen, MSG_NOSIGNAL);
             }
         }
     } else {

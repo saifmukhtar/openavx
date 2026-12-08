@@ -61,7 +61,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     /* 1. Test stateful resampler */
     avx_resampler_t *r = avx_resampler_create(in_rate, out_rate, channels, mode);
     if (r) {
-        (void)avx_resampler_process(r, (const float * const *)in_data, frames, out_data, max_out);
+        (void)avx_resampler_process(r, (const float *const *)in_data, frames, out_data, max_out);
         (void)avx_resampler_flush(r, out_data, max_out);
         avx_resampler_reset(r);
         avx_resampler_destroy(r);
@@ -73,9 +73,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     /* 3. Test downmixing routines */
     if (frames > 0) {
         avx_audio_downmix_stereo_to_mono(in_data[0], in_data[1], out_data[0], frames, norm_mode);
-        avx_audio_downmix_quad_to_stereo((const float * const *)in_data, out_data[0], out_data[1], frames, norm_mode);
-        avx_audio_downmix_5_1_to_stereo((const float * const *)in_data, out_data[0], out_data[1], frames, norm_mode);
-        avx_audio_downmix_7_1_to_stereo((const float * const *)in_data, out_data[0], out_data[1], frames, norm_mode);
+        avx_audio_downmix_quad_to_stereo((const float *const *)in_data, out_data[0], out_data[1], frames, norm_mode);
+        avx_audio_downmix_5_1_to_stereo((const float *const *)in_data, out_data[0], out_data[1], frames, norm_mode);
+        avx_audio_downmix_7_1_to_stereo((const float *const *)in_data, out_data[0], out_data[1], frames, norm_mode);
     }
 
     for (int c = 0; c < 8; ++c) {

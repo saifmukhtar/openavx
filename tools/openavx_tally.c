@@ -126,7 +126,7 @@ static void print_tally_result(const char *target, uint8_t flags, bool json_out,
     }
 
     time_t now = time(NULL);
-    struct tm tm_buf;
+    struct tm tm_buf = {0};
 #if defined(_WIN32)
     localtime_s(&tm_buf, &now);
 #else

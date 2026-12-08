@@ -148,7 +148,7 @@ static bool avx_tcp_probe(const char *host, uint16_t port, uint32_t timeout_ms) 
         size_t len = strlen(h);
         if (len > 0 && h[len - 1] == ']') len--;
         if (len >= sizeof(clean_host)) len = sizeof(clean_host) - 1;
-        strncpy(clean_host, h, len);
+        memcpy(clean_host, h, len);
         clean_host[len] = '\0';
         h = clean_host;
     }
@@ -1242,7 +1242,7 @@ static oavx_frame_type_t avx_rx_process_compressed_audio(avx_recv_ctx_t *slot, u
         slot->audio_buf_size = needed_buf;
     }
 
-    float *dec_planes[OAVX_MAX_AUDIO_CHANNELS];
+    float *dec_planes[OAVX_MAX_AUDIO_CHANNELS] = {0};
     for (int c = 0; c < channels && c < OAVX_MAX_AUDIO_CHANNELS; ++c) {
         dec_planes[c] = slot->audio_buf + (size_t)c * (size_t)max_dec_samples;
     }

@@ -370,15 +370,14 @@ static void encode_block_c99(avx_bitwriter_t *bw, const int16_t block[64], int *
     int run = 0;
     for (int i = 1; i < 64; ++i) {
         int32_t val = (int32_t)block[s_zigzag[i]];
-        int32_t mask = val >> 31;
-        uint32_t aval = (uint32_t)((val ^ mask) - mask);
+        int sign = (val < 0) ? 1 : 0;
+        uint32_t aval = (uint32_t)(sign ? -val : val);
         if (aval < qctx->quant_zz[i]) {
             run++;
             continue;
         }
 
         uint32_t alevel = (uint32_t)(((uint64_t)aval * (uint64_t)qctx->mul_zz[i]) >> 31);
-        int sign = mask & 1;
 
         /* Check if (run, alevel) matches precomputed VLC table via O(1) LUT */
         int code_idx = -1;
@@ -442,7 +441,7 @@ static void decode_single_block_c99(avx_bitreader_t *br, int *last_dc, int comp,
     }
 
     *last_dc -= diff;
-    block[s_zigzag[0]] = (int16_t)(*last_dc << 1);
+    block[s_zigzag[0]] = (int16_t)((uint32_t)(*last_dc) << 1);
 
     /* Decode AC coefficients (loop until EOB is consumed, even if ac_idx reaches 64) */
     int ac_idx = 1;
@@ -938,7 +937,7 @@ static int shq_scratch_checkout(uint8_t *out_bufs[3], size_t out_caps[3], size_t
 }
 
 static void shq_scratch_checkin(int slot_idx, uint8_t *bufs[3], const size_t caps[3]) {
-    if (slot_idx >= 0) {
+    if (slot_idx >= 0 && slot_idx < SHQ_SCRATCH_SLOTS) {
         avx_mutex_lock(&s_shq_pool.lock);
         for (int s = 0; s < 3; ++s) {
             s_shq_pool.scratch[slot_idx].buf[s] = bufs[s];
