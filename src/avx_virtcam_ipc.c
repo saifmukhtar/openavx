@@ -21,7 +21,7 @@
 
 #if defined(AVX_OS_WINDOWS)
 #include <windows.h>
-#elif defined(AVX_OS_POSIX)
+#elif defined(AVX_OS_POSIX) && !defined(__ANDROID__)
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -33,7 +33,7 @@ struct avx_virtcam_producer_t {
     size_t map_size;
 #if defined(AVX_OS_WINDOWS)
     HANDLE map_handle;
-#elif defined(AVX_OS_POSIX)
+#elif defined(AVX_OS_POSIX) && !defined(__ANDROID__)
     int shm_fd;
 #endif
 };
@@ -43,7 +43,7 @@ struct avx_virtcam_consumer_t {
     size_t map_size;
 #if defined(AVX_OS_WINDOWS)
     HANDLE map_handle;
-#elif defined(AVX_OS_POSIX)
+#elif defined(AVX_OS_POSIX) && !defined(__ANDROID__)
     int shm_fd;
 #endif
 };
@@ -74,7 +74,7 @@ avx_virtcam_producer_t *avx_virtcam_producer_create(void) {
         free(prod);
         return NULL;
     }
-#elif defined(AVX_OS_POSIX)
+#elif defined(AVX_OS_POSIX) && !defined(__ANDROID__)
     prod->shm_fd = shm_open(AVX_VIRTCAM_POSIX_SHM_NAME, O_CREAT | O_RDWR, 0666);
     if (prod->shm_fd < 0) {
         free(prod);
@@ -94,6 +94,9 @@ avx_virtcam_producer_t *avx_virtcam_producer_create(void) {
         free(prod);
         return NULL;
     }
+#else
+    free(prod);
+    return NULL;
 #endif
 
     memset(prod->layout, 0, prod->map_size);
@@ -114,7 +117,7 @@ void avx_virtcam_producer_destroy(avx_virtcam_producer_t *prod) {
         CloseHandle(prod->map_handle);
         prod->map_handle = NULL;
     }
-#elif defined(AVX_OS_POSIX)
+#elif defined(AVX_OS_POSIX) && !defined(__ANDROID__)
     if (prod->layout && prod->layout != MAP_FAILED) {
         munmap(prod->layout, prod->map_size);
         prod->layout = NULL;
@@ -181,7 +184,7 @@ avx_virtcam_consumer_t *avx_virtcam_consumer_create(void) {
         free(cons);
         return NULL;
     }
-#elif defined(AVX_OS_POSIX)
+#elif defined(AVX_OS_POSIX) && !defined(__ANDROID__)
     cons->shm_fd = shm_open(AVX_VIRTCAM_POSIX_SHM_NAME, O_RDWR, 0666);
     if (cons->shm_fd < 0) {
         free(cons);
@@ -194,6 +197,9 @@ avx_virtcam_consumer_t *avx_virtcam_consumer_create(void) {
         free(cons);
         return NULL;
     }
+#else
+    free(cons);
+    return NULL;
 #endif
 
     if (cons->layout->header.magic != AVX_VIRTCAM_MAGIC) {
@@ -216,7 +222,7 @@ void avx_virtcam_consumer_destroy(avx_virtcam_consumer_t *cons) {
 #if defined(AVX_OS_WINDOWS)
         UnmapViewOfFile(cons->layout);
         cons->layout = NULL;
-#elif defined(AVX_OS_POSIX)
+#elif defined(AVX_OS_POSIX) && !defined(__ANDROID__)
         munmap(cons->layout, cons->map_size);
         cons->layout = NULL;
 #endif
@@ -227,7 +233,7 @@ void avx_virtcam_consumer_destroy(avx_virtcam_consumer_t *cons) {
         CloseHandle(cons->map_handle);
         cons->map_handle = NULL;
     }
-#elif defined(AVX_OS_POSIX)
+#elif defined(AVX_OS_POSIX) && !defined(__ANDROID__)
     if (cons->shm_fd >= 0) {
         close(cons->shm_fd);
         cons->shm_fd = -1;
