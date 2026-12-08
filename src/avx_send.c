@@ -1797,7 +1797,7 @@ void avx_tx_set_failover(avx_tx_instance_t p_instance, const oavx_endpoint_t *p_
         slot->has_failover = true;
 
         /* Build XML failover metadata packet */
-        char meta_xml[512];
+        char meta_xml[1024];
         snprintf(meta_xml, sizeof(meta_xml), "<openavx_failover name=\"%s\" address=\"%s\"/>\n", slot->failover_name,
                  slot->failover_url);
 

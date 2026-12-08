@@ -148,7 +148,7 @@ static bool avx_tcp_probe(const char *host, uint16_t port, uint32_t timeout_ms) 
         size_t len = strlen(h);
         if (len > 0 && h[len - 1] == ']') len--;
         if (len >= sizeof(clean_host)) len = sizeof(clean_host) - 1;
-        strncpy(clean_host, h, len);
+        memcpy(clean_host, h, len);
         clean_host[len] = '\0';
         h = clean_host;
     }

@@ -937,7 +937,7 @@ static int shq_scratch_checkout(uint8_t *out_bufs[3], size_t out_caps[3], size_t
 }
 
 static void shq_scratch_checkin(int slot_idx, uint8_t *bufs[3], const size_t caps[3]) {
-    if (slot_idx >= 0) {
+    if (slot_idx >= 0 && slot_idx < SHQ_SCRATCH_SLOTS) {
         avx_mutex_lock(&s_shq_pool.lock);
         for (int s = 0; s < 3; ++s) {
             s_shq_pool.scratch[slot_idx].buf[s] = bufs[s];

@@ -334,6 +334,7 @@ static void avx_find_refresh_sources(avx_find_ctx_t *slot) {
         uint16_t port;
         const char *group;
     } local_senders[AVX_MAX_SESSIONS];
+    memset(local_senders, 0, sizeof(local_senders));
     int num_local_senders = 0;
 
     bool show_local = false;
