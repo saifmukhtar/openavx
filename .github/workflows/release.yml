@@ -27,7 +27,6 @@ jobs:
             arch: arm64
             musl_arch: arm64
     runs-on: ${{ matrix.runner }}
-    environment: release
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v7
@@ -71,9 +70,6 @@ jobs:
 
       - name: Build & Package Arch Linux (.pkg.tar.zst)
         if: matrix.arch == 'amd64'
-        env:
-          OPENAVX_GPG_PRIVATE_KEY: ${{ secrets.OPENAVX_GPG_PRIVATE_KEY }}
-          OPENAVX_GPG_PASSPHRASE: ${{ secrets.OPENAVX_GPG_PASSPHRASE }}
         run: |
           VER=$(grep -E "VERSION [0-9]+\.[0-9]+\.[0-9]+" CMakeLists.txt | head -n 1 | sed -E "s/.*VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/")
           docker run --rm -v "$PWD":/src -w /src -e VER="$VER" archlinux:latest sh -c '
@@ -90,12 +86,6 @@ jobs:
             cp /tmp/archpkg/openavx-${VER}-1-x86_64.pkg.tar.zst /src/dist/ &&
             rm -rf /tmp/archpkg
           '
-          if [ -n "$OPENAVX_GPG_PRIVATE_KEY" ]; then
-            echo "$OPENAVX_GPG_PRIVATE_KEY" | gpg --batch --import
-            KEY_FPR=$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
-            echo "$OPENAVX_GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --detach-sign --default-key "$KEY_FPR" "dist/openavx-${VER}-1-x86_64.pkg.tar.zst"
-            gpg --armor --export "$KEY_FPR" > dist/openavx.asc
-          fi
 
       - name: Upload Package Artifacts
         uses: actions/upload-artifact@v7
@@ -312,6 +302,7 @@ jobs:
     needs: [build-linux-packages, build-macos, build-windows, merge-docker-manifest]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-22.04
+    environment: release
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v7
@@ -335,17 +326,48 @@ jobs:
           name: windows-packages
           path: release-assets/
 
+      - name: Sign Arch Linux Package (.pkg.tar.zst)
+        env:
+          OPENAVX_GPG_PRIVATE_KEY: ${{ secrets.OPENAVX_GPG_PRIVATE_KEY }}
+          OPENAVX_GPG_PASSPHRASE: ${{ secrets.OPENAVX_GPG_PASSPHRASE }}
+        run: |
+          if [ -n "$OPENAVX_GPG_PRIVATE_KEY" ]; then
+            echo "$OPENAVX_GPG_PRIVATE_KEY" | gpg --batch --import
+            KEY_FPR=$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
+            for pkg in release-assets/*.pkg.tar.zst; do
+              [ -e "$pkg" ] || continue
+              echo "$OPENAVX_GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --detach-sign --default-key "$KEY_FPR" "$pkg"
+            done
+            gpg --armor --export "$KEY_FPR" > release-assets/openavx.asc
+          fi
+
       - name: Generate SHA-256 Checksums
         working-directory: release-assets
         run: |
-          sha256sum * > SHA256SUMS
+          rm -f SHA256SUMS SHA256SUMS.asc
+          sha256sum * > ../SHA256SUMS
+          mv ../SHA256SUMS SHA256SUMS
           cat SHA256SUMS
+
+      - name: Sign SHA-256 Checksums
+        env:
+          OPENAVX_GPG_PRIVATE_KEY: ${{ secrets.OPENAVX_GPG_PRIVATE_KEY }}
+          OPENAVX_GPG_PASSPHRASE: ${{ secrets.OPENAVX_GPG_PASSPHRASE }}
+        run: |
+          if [ -n "$OPENAVX_GPG_PRIVATE_KEY" ]; then
+            if ! gpg --list-secret-keys --with-colons | grep -q '^fpr:'; then
+              echo "$OPENAVX_GPG_PRIVATE_KEY" | gpg --batch --import
+            fi
+            KEY_FPR=$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
+            echo "$OPENAVX_GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --armor --detach-sign --default-key "$KEY_FPR" release-assets/SHA256SUMS
+          fi
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: release-assets/*
           generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
           name: OpenAVX ${{ github.ref_name }}
 
   # ----------------------------------------------------------------------------
@@ -353,7 +375,7 @@ jobs:
   # ----------------------------------------------------------------------------
   build-homebrew-bottles:
     name: Build Homebrew Bottle (${{ matrix.os }})
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
     strategy:
       fail-fast: false
       matrix:
@@ -407,7 +429,7 @@ jobs:
   update-homebrew:
     name: Update Homebrew Tap
     needs: [publish-release, build-homebrew-bottles]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
     runs-on: ubuntu-22.04
     steps:
       - name: Download Homebrew Bottle Artifacts

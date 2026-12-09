@@ -23,6 +23,24 @@ It is designed for live broadcast production, studio routing, and software video
 
 ---
 
+## Install OpenAVX
+
+**Linux / macOS / Unix:**
+
+```sh
+curl -fsSL https://get.openavx.xyz | sh
+```
+
+**Windows (PowerShell):**
+
+```powershell
+irm https://get.openavx.xyz/win | iex
+```
+
+*(See [Installation](#installation) below for manual packages, Docker, and building from source.)*
+
+---
+
 ## Quick Start
 
 OpenAVX requires no external runtime services. You can start streaming and monitoring video immediately using the CLI tools:
