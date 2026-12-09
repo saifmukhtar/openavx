@@ -6,9 +6,8 @@ OpenAVX follows semantic versioning. Security fixes are applied to the latest mi
 
 | Version | Supported |
 | --- | --- |
-| `0.2.x` (`main`) | Yes |
-| `0.1.x` | No |
-| `< 0.1.0` | No |
+| `0.5.x` (`main`) | Yes |
+| `< 0.5.0` | No |
 
 ## Reporting a Vulnerability
 
@@ -21,7 +20,7 @@ Report vulnerabilities using either of these private channels:
 1. **GitHub Private Vulnerability Reporting (Preferred):**
    Submit a draft advisory at <https://github.com/saifmukhtar/openavx/security/advisories/new>.
 2. **Email:**
-   Send details to **saifmukhtar20@gmail.com** with subject prefix `[SECURITY] OpenAVX: <short summary>`.
+   Send details to **saifmukhtar@openavx.xyz** with subject prefix `[SECURITY] OpenAVX: <short summary>`.
 
 ### What to Include
 

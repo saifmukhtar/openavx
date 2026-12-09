@@ -17,9 +17,7 @@
 [![GitHub Stars](https://img.shields.io/github/stars/saifmukhtar/openavx?style=social)](https://github.com/saifmukhtar/openavx)
 [![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/saifmukhtar/openavx?utm_source=readme&utm_medium=badge)
 
-Open Audio-Video eXchange (`openavx`) is an open-standard IP audio and video transport library and command-line tool suite written in portable C99.
-
-It is designed for live broadcast production, studio routing, and software video pipelines requiring sub-frame latency. OpenAVX provides standalone intra-frame compression (SpeedHQ), zero external build dependencies, and native virtual webcam drivers to feed live feeds directly into OBS Studio, video switchers, or web browsers.
+OpenAVX lets you send live video and audio between computers on your local network with almost no delay. You can use it from the command line to turn a phone or network feed into a webcam, preview streams in your terminal, bridge IP cameras to a browser, or embed it directly as a small C/C++ library with no third-party build dependencies.
 
 ---
 
@@ -37,26 +35,110 @@ curl -fsSL https://get.openavx.xyz | sh
 irm https://get.openavx.xyz/win | iex
 ```
 
-*(See [Installation](#installation) below for manual packages, Docker, and building from source.)*
+*(See [Manual Installation](#manual-installation) below for `.deb`, `.rpm`, Arch, Homebrew, Docker, or building from source.)*
 
 ---
 
-## Quick Start
+## What You Can Do
 
-OpenAVX requires no external runtime services. You can start streaming and monitoring video immediately using the CLI tools:
+### 1. Send & Preview a Live Video Stream
+Start a test stream on one machine and watch it in another terminal (or preview any RTSP/ONVIF camera):
 
 ```bash
-# 1. Generate a broadcast test pattern (1080p60 SMPTE color bars with audio tone)
+# Send a 1080p60 test pattern with audio
 openavx pattern -n "Studio CAM" -p bars100 --res 1080p --fps 60
 
-# 2. In another terminal, view the active stream live (Unicode Braille or TrueColor RGB)
+# Watch it live in another terminal
 openavx monitor -s "Studio CAM"
-
-# 3. Output the stream as an OS virtual webcam for OBS Studio, Zoom, or Teams
-openavx virtcam -s "Studio CAM" -P
 ```
 
-### Architecture & CLI Overview
+### 2. Use a Stream or Smartphone as a Webcam
+Feed any OpenAVX stream—or your phone's camera with no app required—into OBS Studio, Zoom, Meet, or Teams (via PipeWire/V4L2 on Linux, DirectShow on Windows, CoreMediaIO on macOS):
+
+```bash
+# Send a network stream to your virtual webcam
+openavx virtcam -s "Studio CAM" -P
+
+# Or turn your phone into a wireless webcam (open http://<lan-ip>:8080/camera on your phone)
+openavx virtcam --web 8080
+```
+
+### 3. Watch in a Browser or Media Player
+Re-stream any OpenAVX feed or IP camera for zero-plugin browser playback or VLC/FFmpeg:
+
+```bash
+openavx gateway -s "Studio CAM" --web 8080 --rtsp 8554
+# Browser: http://localhost:8080/stream.mp4
+# VLC:     rtsp://localhost:8554/live/Studio%20CAM
+```
+
+### 4. Discover & Control IP Cameras (ONVIF / RTSP)
+Find ONVIF cameras on your network, get their stream URLs, pan/tilt/zoom, and bridge them into OpenAVX or a browser:
+
+```bash
+openavx onvif discover
+openavx onvif ptz http://192.168.1.50/onvif/ptz_service Profile_1 move --pan 0.5 -u admin -p secret
+openavx gateway --source http://192.168.1.50/onvif/device_service -u admin -P secret --web 8080
+```
+
+### 5. Route Feeds & Discover Streams Across Subnets
+```bash
+openavx find                                    # List streams on your local network
+openavx route -n "Program Out" -s "Studio CAM"  # Route a source to a named output
+openavx tally "Studio CAM" --set pgm            # Set live on-air (PGM/PVW) tally status
+openavx server --port 7959                      # Optional directory server across VLANs/subnets
+```
+
+---
+
+## CLI Commands
+
+| Command | What it does |
+|---|---|
+| `openavx pattern` | Generate a test video pattern and audio tone |
+| `openavx monitor` | Watch an OpenAVX, `rtsp://`, or ONVIF stream in the terminal |
+| `openavx virtcam` | Turn a stream or phone camera (`--web`) into an OS virtual webcam |
+| `openavx gateway` | Serve a stream to browsers (`http://.../stream.mp4`) and media players (`rtsp://`) |
+| `openavx onvif` | Find ONVIF IP cameras, resolve RTSP URLs, and control PTZ |
+| `openavx route` | Route video/audio between named sources and outputs |
+| `openavx tally` | Set or check on-air (PGM / PVW / Recording) tally state |
+| `openavx find` | Discover active streams on the local network |
+| `openavx server` | Run a directory server for networks where multicast discovery is blocked |
+
+---
+
+## Use in C / C++
+
+```c
+#include "openavx.h"
+
+int main(void) {
+    oavx_context_t *ctx = oavx_context_create();
+    oavx_stream_config_t cfg = {
+        .name      = "MySource",
+        .direction = OAVX_DIR_TRANSMIT,
+        .transport = OAVX_TRANSPORT_TCP
+    };
+    oavx_stream_t *tx = oavx_stream_open(ctx, &cfg);
+
+    /* Send frames with oavx_stream_send_video(tx, &frame); */
+
+    oavx_stream_close(tx);
+    oavx_context_destroy(ctx);
+    return 0;
+}
+```
+
+```bash
+cc -std=c99 app.c -I/usr/local/include -L/usr/local/lib -lopenavx -o app
+```
+
+---
+
+## Architecture
+
+<details>
+<summary>View internal architecture diagram</summary>
 
 ```mermaid
 %% Generated by https://gitdiagram.com/saifmukhtar/openavx
@@ -191,122 +273,10 @@ class node_monitor,node_virtcam,node_gateway,node_web,node_rtsp toneRose
 class node_v4l2,node_pipewire,node_dshow,node_dal,node_operator,node_lan,node_camera_app toneIndigo
 ```
 
-| Subcommand | Purpose |
-|---|---|
-| `openavx pattern` | Generate SMPTE test patterns & audio tones as a live stream |
-| `openavx monitor` | Preview any OpenAVX, `rtsp://`, or ONVIF stream live in the terminal |
-| `openavx virtcam` | Bridge a stream (or smartphone camera via `--web`) to an OS virtual webcam |
-| `openavx route` | Matrix crosspoint router between sources and outputs |
-| `openavx tally` | Set or query PGM / PVW / Recording tally state |
-| `openavx gateway` | Bridge OpenAVX, `rtsp://`, or ONVIF streams over HTTP `fMP4` and RTSP 1.0 |
-| `openavx onvif` | Discover ONVIF IP cameras, resolve RTSP URIs, and control PTZ |
-| `openavx find` | Discover active transmitters on the LAN via mDNS |
-| `openavx server` | Run the TCP discovery directory server for cross-subnet routing |
+</details>
 
-### Minimal C99 Library Example
-
-```c
-#include "openavx.h"
-
-int main(void) {
-    oavx_context_t *ctx = oavx_context_create();
-    oavx_stream_config_t cfg = {
-        .name      = "MySource",
-        .direction = OAVX_DIR_TRANSMIT,
-        .transport = OAVX_TRANSPORT_TCP
-    };
-    oavx_stream_t *tx = oavx_stream_open(ctx, &cfg);
-
-    /* Send frames with oavx_stream_send_video(tx, &frame); */
-
-    oavx_stream_close(tx);
-    oavx_context_destroy(ctx);
-    return 0;
-}
-```
-
-Compile and link against `libopenavx`:
-
-```bash
-cc -std=c99 app.c -I/usr/local/include -L/usr/local/lib -lopenavx -o app
-```
-
----
-
-## Common Use Cases
-
-### Feed Video into OBS Studio or Video Conferencing
-Send any network stream to an OS virtual webcam device:
-* **Linux:** Uses PipeWire or V4L2 loopback (`/dev/videoX`).
-* **Windows:** Uses DirectShow filter (`OpenAVX Virtual Camera`).
-* **macOS:** Uses CoreMediaIO DAL plugin.
-
-```bash
-# Ingest an OpenAVX LAN stream into your virtual webcam
-openavx virtcam -s "CAM1" -P
-
-# Or turn any smartphone into a wireless studio webcam (zero phone apps needed)
-openavx virtcam --web 8080
-# Open http://<lan-ip>:8080/camera on your phone to feed directly into Zoom, Meet, or OBS
-```
-
-### Route Feeds with Live Tally
-Route video feeds between sources and destinations with Program (PGM), Preview (PVW), and Recording tally signaling:
-
-```bash
-# Start an interactive matrix router
-openavx route -n "Program Out" -s "CAM1"
-
-# Update tally state from a switcher or script
-openavx tally "CAM1" --set pgm
-```
-
-### Bridge to Web Browsers and Media Players
-Serve live streams over HTTP fragmented MP4 (fMP4) for zero-plugin playback in modern web browsers, or stream via RTSP 1.0:
-
-```bash
-openavx gateway -s "CAM1" --web 8080 --rtsp 8554
-```
-
-* **Browser playback:** `http://localhost:8080/stream.mp4`
-* **Media players (VLC, FFmpeg):** `rtsp://localhost:8554/live/CAM1`
-
-### Ingest & Control ONVIF / RTSP IP Cameras
-Discover ONVIF Profile S/T (Media1 & Media2) cameras, query RTSP URIs (with Digest/WSSE auth and clock-skew sync), control PTZ, and ingest H.264/HEVC/AV1 video + G.711/Opus audio directly into `gateway` or `monitor`:
-
-```bash
-# Discover ONVIF cameras on the LAN
-openavx onvif discover
-
-# Resolve Media/PTZ endpoints and RTSP URI
-openavx onvif uri http://192.168.1.50/onvif/device_service -u admin -p secret
-
-# Control PTZ (move / abs / stop / preset)
-openavx onvif ptz http://192.168.1.50/onvif/ptz_service Profile_1 move --pan 0.5 -u admin -p secret
-
-# Bridge an RTSP or ONVIF camera into OpenAVX + Web fMP4 + RTSP
-openavx gateway --source http://192.168.1.50/onvif/device_service -u admin -P secret --web 8080
-
-# Or preview an RTSP/ONVIF camera directly in the terminal
-openavx monitor rtsp://admin:secret@192.168.1.50/stream1
-```
-
-### Discover Active Streams
-Find all active transmitters on the local subnet via mDNS:
-
-```bash
-openavx find
-```
-
-For networks spanning multiple subnets or VLANs where multicast is blocked, run the lightweight TCP directory daemon:
-
-```bash
-openavx server --port 7959
-```
-
----
-
-## Features
+<details>
+<summary>Technical highlights & supported codecs</summary>
 
 * **Zero External Build Dependencies**: Written in strict C99 and C++11 using standard system libraries (`libc`, `pthreads`, `libm`, `libdl` / `ws2_32`). Builds with GCC, Clang, or MSVC in seconds.
 * **Clean, ABI-Hardened Public SDK**: Installs only [`openavx.h`](include/openavx.h) (`oavx_*` C99 API) and [`openavx.hpp`](include/openavx.hpp) (C++11 RAII wrapper) with `oavx_stream_config_init()`, `OPENAVX_VERSION_*` compile-time macros, and `reserved[32]` forward-compatible struct padding.
@@ -324,9 +294,11 @@ openavx server --port 7959
 * **Virtual Webcam Drivers**: Direct integration with Linux V4L2/PipeWire, Windows DirectShow, and macOS CoreMediaIO DAL.
 * **Automatic Discovery**: Local discovery via mDNS/DNS-SD (`224.0.0.251:5353`), plus a centralized TCP directory server for cross-subnet infrastructure.
 
+</details>
+
 ---
 
-## Installation
+## Manual Installation
 
 ### Pre-built Packages & Binaries
 
@@ -334,11 +306,21 @@ Download pre-compiled binaries and native packages from [GitHub Releases](https:
 
 * **Debian / Ubuntu (`.deb`):**
   ```bash
-  sudo dpkg -i openavx-<version>-linux-x86_64.deb
+  sudo apt install ./openavx-<version>-linux-x86_64.deb
   ```
 * **Fedora / RHEL / Rocky (`.rpm`):**
   ```bash
-  sudo rpm -Uvh openavx-<version>-linux-x86_64.rpm
+  sudo dnf install ./openavx-<version>-linux-x86_64.rpm
+  ```
+* **Arch Linux (`.pkg.tar.zst`):**
+  ```bash
+  curl -fsSLO https://github.com/saifmukhtar/openavx/releases/latest/download/openavx.asc
+  gpg --import openavx.asc
+  sudo pacman -U openavx-<version>-1-x86_64.pkg.tar.zst
+  ```
+* **Homebrew (macOS & Linux):**
+  ```bash
+  brew install saifmukhtar/openavx/openavx
   ```
 * **Standalone Tarball:**
   * Linux glibc: `openavx-<version>-linux-x86_64.tar.gz`
@@ -347,7 +329,13 @@ Download pre-compiled binaries and native packages from [GitHub Releases](https:
   ```bash
   sudo tar -xzf openavx-<version>-<platform>.tar.gz --strip-components=1 -C /usr/local/
   ```
-* **Windows (`.zip`):** Extract and add `bin/` to your system `PATH`.
+* **Windows (`.exe`):** Run `openavx-<version>-windows-x86_64.exe` (adds OpenAVX to `PATH` automatically), or use `irm https://get.openavx.xyz/win | iex`.
+* **Verify Release Integrity (GPG + SHA-256):**
+  ```bash
+  gpg --import openavx.asc
+  gpg --verify SHA256SUMS.asc SHA256SUMS
+  sha256sum -c --ignore-missing SHA256SUMS
+  ```
 
 ### Build from Source
 
@@ -383,7 +371,7 @@ See [`BENCHMARK.md`](BENCHMARK.md) for full empirical benchmarks, glass-to-glass
 ## Documentation
 
 * [`BENCHMARK.md`](BENCHMARK.md) — Comprehensive performance benchmarks, latency distributions, and reproduction guide.
-* [`DERIVATION.md`](DERIVATION.md) — Technical specifications, packet framing, and standards reference.
+* [`ARCHITECTURE.md`](ARCHITECTURE.md) — Subsystem map, wire framing, runtime plugins, and standards reference.
 * [`CONTRIBUTING.md`](CONTRIBUTING.md) — Coding conventions, formatting rules, and pull request steps.
 * [`CLA.md`](CLA.md) — Contributor License Agreement terms and automated sign-off instructions.
 * [`CHANGELOG.md`](CHANGELOG.md) — Release notes and unreleased development updates.

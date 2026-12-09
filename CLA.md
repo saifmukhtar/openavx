@@ -6,7 +6,7 @@ By accepting this Agreement, You agree to the following terms for any Contributi
 
 ## 1. Definitions
 
-* **"Maintainer"** means **Saif Mukhtar** (`saifmukhtar20@gmail.com`), and his successors and assigns.
+* **"Maintainer"** means **Saif Mukhtar** (`saifmukhtar@openavx.xyz`), and his successors and assigns.
 * **"You" (Contributor)** means the individual or legal entity submitting a Contribution to OpenAVX.
 * **"Contribution"** means any original work of authorship — including source code, bug fixes, tests, documentation, or modifications to existing files — intentionally submitted by You for inclusion in OpenAVX (via GitHub pull request, issue, patch, or email).
 
@@ -29,7 +29,7 @@ Subject to the terms of this Agreement, You hereby grant to **Maintainer** and t
 
 You represent that:
 1. Each Contribution is Your original creation and You are legally entitled to grant the above licenses.
-2. If Your employer(s) or another third party has intellectual property rights in works You create (including employment inventions or work-made-for-hire), You represent that You have received permission to make Contributions on behalf of that organization under this Agreement (organizations requiring formal written sign-off may contact `saifmukhtar20@gmail.com`).
+2. If Your employer(s) or another third party has intellectual property rights in works You create (including employment inventions or work-made-for-hire), You represent that You have received permission to make Contributions on behalf of that organization under this Agreement (organizations requiring formal written sign-off may contact `saifmukhtar@openavx.xyz`).
 3. You are not submitting code copied from copyleft or proprietary third-party codebases without authorization.
 
 ## 5. No Warranty

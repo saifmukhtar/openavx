@@ -810,7 +810,7 @@ set(CPACK_PACKAGE_VERSION_MAJOR ${PROJECT_VERSION_MAJOR})
 set(CPACK_PACKAGE_VERSION_MINOR ${PROJECT_VERSION_MINOR})
 set(CPACK_PACKAGE_VERSION_PATCH ${PROJECT_VERSION_PATCH})
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
-set(CPACK_PACKAGE_CONTACT "Saif Mukhtar <saifmukhtar20@gmail.com>")
+set(CPACK_PACKAGE_CONTACT "Saif Mukhtar <saifmukhtar@openavx.xyz>")
 set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
 set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/saifmukhtar/openavx")
 
@@ -866,7 +866,7 @@ elseif(WIN32)
     set(CPACK_NSIS_INSTALLED_ICON_NAME "bin\\\\openavx.exe")
     set(CPACK_NSIS_URL_INFO_ABOUT "https://github.com/saifmukhtar/openavx")
     set(CPACK_NSIS_HELP_LINK "https://github.com/saifmukhtar/openavx")
-    set(CPACK_NSIS_CONTACT "Saif Mukhtar <saifmukhtar20@gmail.com>")
+    set(CPACK_NSIS_CONTACT "Saif Mukhtar <saifmukhtar@openavx.xyz>")
     file(COPY "${CMAKE_ROOT}/Modules/Internal/CPack/NSIS.template.in"
         DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/cpack")
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/cpack/NSIS.InstallOptions.ini.in"

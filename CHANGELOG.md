@@ -5,6 +5,19 @@ All notable changes to **OpenAVX** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Cross-Platform One-Line Installers (`get.openavx.xyz`):**
+  - Replaced `distribution/install.sh` with `distribution/openavx.sh` (interactive arrow-key menu, distro/arch/libc detection, `OPENAVX_PREFIX` support, Arch `.pkg.tar.zst` support, and CMake/Make source fallback).
+  - Added `distribution/openavx.ps1` for Windows (`https://get.openavx.xyz/win`) with SHA-256 verification, silent `/S` or GUI NSIS install modes, and CMake source fallback.
+- **Arch Linux Packaging & Release GPG Signing:**
+  - Added Arch Linux `.pkg.tar.zst` builds (`release.yml`) with detached GPG signatures (`.sig`), `openavx.asc`, and GPG-signed `SHA256SUMS.asc` scoped to the `release` GitHub Environment (`v*` tags only).
+
+### Changed
+- **Release Workflow Prerelease & `main` Dispatch Support:**
+  - Decoupled Linux package builds from the `release` environment so `workflow_dispatch` on `main` tests all platform builds, while `-rc` tags publish as GitHub prereleases and skip Homebrew tap updates.
+
 ## [0.5.1] - 2026-12-07
 
 ### Added
@@ -200,7 +213,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Established Contributor License Agreement ([`CLA.md`](CLA.md)) with comprehensive multi-tier sublicensing and dual-licensing rights.
   - Integrated automated GitHub Actions CLA Assistant bot ([`.github/workflows/cla.yml`](.github/workflows/cla.yml)) with isolated `cla-signatures` branch storage.
   - Standardized SPDX and Copyright headers across 100% of native source, header, test, and fuzz files.
-  - Formalized upstream attribution for FFmpeg SpeedHQ under `LGPL-2.1-or-later` in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+  - Formalized upstream attribution for FFmpeg SpeedHQ under `LGPL-2.1-or-later` in [`NOTICE`](NOTICE).
   - Uniform `.clang-format` configuration for C99/C++11.
   - Expanded test suite to 54 CTest test targets with 100% pass rate.
 
@@ -224,3 +237,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Public logging controls in `openavx.h` (`oavx_log_level_e`, `oavx_log_callback_t`, `oavx_set_log_level`, `oavx_get_log_level`, `oavx_set_log_callback`, `oavx_log_write`) backed by [`src/avx_log.c`](src/avx_log.c).
 - Unified `openavx` CLI (`find`, `monitor`, `route`, `pattern`, `gateway`, `server`) with shared banners, `stdout`/`stderr` separation, POSIX TTY color gating, live status tickers, `-q`/`--quiet` support, compatibility symlinks, 43 CTest targets, and 11 libFuzzer harnesses.
 - Multi-OS CI workflow (`ubuntu-22.04`, `macos-15`, `windows-2025`), multi-platform release automation, issue/PR templates, and governance docs (`SECURITY.md`, `MAINTAINERS.md`, `CODE_OF_CONDUCT.md`, `.github/CODEOWNERS`).
+
+[Unreleased]: https://github.com/saifmukhtar/openavx/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/saifmukhtar/openavx/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/saifmukhtar/openavx/compare/v0.4.1...v0.5.0
+[0.4.1]: https://github.com/saifmukhtar/openavx/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/saifmukhtar/openavx/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/saifmukhtar/openavx/compare/v0.2.2...v0.3.0
+[0.2.2]: https://github.com/saifmukhtar/openavx/compare/v0.2.1...v0.2.2
+[0.2.1]: https://github.com/saifmukhtar/openavx/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/saifmukhtar/openavx/releases/tag/v0.2.0

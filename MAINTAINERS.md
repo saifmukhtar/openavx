@@ -6,7 +6,7 @@ This file lists the active maintainers responsible for reviewing changes, enforc
 
 | Name | GitHub | Scope | Contact |
 | --- | --- | --- | --- |
-| Saif Mukhtar | [@saifmukhtar](https://github.com/saifmukhtar) | Overall architecture, `libopenavx` core/wire/discovery, codecs, DSP/SIMD, CLI suite, releases & governance | `saifmukhtar20@gmail.com` |
+| Saif Mukhtar | [@saifmukhtar](https://github.com/saifmukhtar) | Overall architecture, `libopenavx` core/wire/discovery, codecs, DSP/SIMD, CLI suite, releases & governance | `saifmukhtar@openavx.xyz` |
 
 ## Review & Governance
 

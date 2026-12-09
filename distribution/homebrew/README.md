@@ -2,12 +2,12 @@
 
 # OpenAVX Homebrew Formula
 
-Official Homebrew formula for macOS (Apple Silicon & Intel) and Linux (`x86_64` & `arm64`).
+Official Homebrew tap and formula (`saifmukhtar/openavx`) with pre-built bottles for macOS (Apple Silicon & Intel) and Linux (`x86_64` & `arm64`).
 
 ## Installation
 
 ```bash
-# Install tagged release
+# Install stable release (uses pre-built bottles when available)
 brew install saifmukhtar/openavx/openavx
 
 # Or install latest commit from main

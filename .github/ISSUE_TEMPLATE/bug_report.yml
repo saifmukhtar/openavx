@@ -23,13 +23,25 @@ body:
     validations:
       required: true
 
+  - type: input
+    id: version
+    attributes:
+      label: OpenAVX Version / Tag
+      description: Output of `openavx --version` (first line), release tag (e.g. `v0.5.1`, `v0.5.2-rc.1`), or `main` commit SHA.
+      placeholder: v0.5.1
+    validations:
+      required: true
+
   - type: dropdown
     id: install_method
     attributes:
       label: Install / Build Method
       options:
+        - Installer script (get.openavx.xyz)
         - Source build (CMake)
         - Linux package (.deb / .rpm)
+        - Arch Linux (.pkg.tar.zst)
+        - Windows installer (.exe)
         - Docker container (Alpine musl)
         - Homebrew
         - Embedded C/C++ library (libopenavx)
@@ -48,6 +60,7 @@ body:
         - macOS Apple Silicon (arm64)
         - macOS Intel (x86_64)
         - Windows x64
+        - Android (Termux)
         - BSD / Other
     validations:
       required: true
@@ -57,9 +70,9 @@ body:
     attributes:
       label: C Library (Linux)
       options:
-        - glibc (Ubuntu / Debian / Fedora / RHEL)
+        - glibc (Ubuntu / Debian / Fedora / RHEL / Arch / openSUSE)
         - musl (Alpine / Docker)
-        - N/A (macOS / Windows / BSD)
+        - N/A (macOS / Windows / BSD / Android)
         - Not sure
     validations:
       required: true
@@ -73,6 +86,7 @@ body:
         - label: FFmpeg libavcodec (H.264 / HEVC / AV1 RTSP decoding)
         - label: libopus (Opus audio compression; otherwise built-in ADPCM runs)
         - label: PulseAudio / ALSA / PipeWire (CLI monitor audio playback)
+        - label: Wayland (xdg-desktop-portal / PipeWire screen capture)
         - label: None / Built-in codecs only (SpeedHQ + ADPCM)
 
   - type: dropdown
@@ -80,12 +94,14 @@ body:
     attributes:
       label: Component
       options:
-        - CLI tools (openavx / find / monitor / router / pattern / gateway / virtcam / server)
+        - CLI tools (openavx / find / monitor / route / pattern / gateway / virtcam / capture / onvif / tally / server)
+        - Virtual Camera / Screen Capture (PipeWire / V4L2 / DirectShow / CoreMediaIO / Wayland)
         - Discovery (mDNS / discovery-server)
         - Transport & Security (TCP / UDP / RUDP / FEC / E2EE / IPv6 / multi-NIC)
-        - Codecs / Color / SIMD (SpeedHQ / RTSP / Opus / ADPCM / NEON / AVX2)
+        - Codecs / Color / SIMD (SpeedHQ / H.264 / HEVC / AV1 / RTSP / Opus / ADPCM / HDR 10-bit / NEON / AVX2)
         - Config (openavx.json / schema)
-        - Build / Packaging (CMake / CPack / Docker)
+        - Build / Packaging (CMake / CPack / Docker / AUR / Homebrew / NSIS / Installers)
+        - Tests / Fuzzing / Benchmarks (CTest / ASan / MSan / TSan / libFuzzer)
     validations:
       required: false
 
