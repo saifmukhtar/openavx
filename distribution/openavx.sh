@@ -2,6 +2,7 @@
 set -eu
 
 REPO="saifmukhtar/openavx"
+RELEASE_GPG_FPR="F61631D899E2608E60CE1301C7E8721E4D93520A"
 VERSION="${OPENAVX_VERSION:-}"
 CUSTOM_PREFIX="${OPENAVX_PREFIX:-}"
 
@@ -263,6 +264,40 @@ run_priv() {
     fi
 }
 
+verify_sums_gpg() {
+    if ! command -v gpg >/dev/null 2>&1; then
+        return 0
+    fi
+    if ! curl -fsSL "${BASE_URL}/SHA256SUMS.asc" -o "$TMPDIR/SHA256SUMS.asc" 2>/dev/null; then
+        return 0
+    fi
+    if [ ! -f "$TMPDIR/openavx.asc" ]; then
+        if ! curl -fsSL "${BASE_URL}/openavx.asc" -o "$TMPDIR/openavx.asc" 2>/dev/null; then
+            echo "error: SHA256SUMS.asc present but openavx.asc could not be downloaded" >&2
+            exit 1
+        fi
+    fi
+
+    gnupg_home="$TMPDIR/gnupg"
+    mkdir -p "$gnupg_home"
+    chmod 700 "$gnupg_home"
+
+    imported_fpr="$(GNUPGHOME="$gnupg_home" gpg --batch --show-keys --with-colons "$TMPDIR/openavx.asc" 2>/dev/null | awk -F: '$1 == "fpr" { print $10; exit }' || true)"
+    if [ "$imported_fpr" != "$RELEASE_GPG_FPR" ]; then
+        echo "error: release GPG key fingerprint mismatch" >&2
+        echo "  expected: $RELEASE_GPG_FPR" >&2
+        echo "  actual:   ${imported_fpr:-none}" >&2
+        exit 1
+    fi
+
+    GNUPGHOME="$gnupg_home" gpg --batch --quiet --import "$TMPDIR/openavx.asc" 2>/dev/null
+    if ! GNUPGHOME="$gnupg_home" gpg --batch --status-fd 1 --verify "$TMPDIR/SHA256SUMS.asc" "$TMPDIR/SHA256SUMS" 2>/dev/null | grep -q "VALIDSIG ${RELEASE_GPG_FPR}"; then
+        echo "error: GPG signature verification failed for SHA256SUMS" >&2
+        exit 1
+    fi
+    echo "==> Verified GPG signature for SHA256SUMS (${RELEASE_GPG_FPR})"
+}
+
 verify_sha256() {
     file_path="$1"
     asset_name="$2"
@@ -347,6 +382,7 @@ case "$ACTION" in
 
         echo "==> Installing OpenAVX ${VERSION} (${OS}/${ARCH}, ${ACTION})..."
         curl -fsSL "${BASE_URL}/SHA256SUMS" -o "$TMPDIR/SHA256SUMS"
+        verify_sums_gpg
         curl -fsSL "${BASE_URL}/${ASSET}" -o "$TMPDIR/${ASSET}"
         verify_sha256 "$TMPDIR/${ASSET}" "$ASSET"
         echo "==> Verified SHA-256 checksum for ${ASSET}"
