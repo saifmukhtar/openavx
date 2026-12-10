@@ -335,10 +335,52 @@ uninstall_openavx() {
     fi
 }
 
+resolve_version() {
+    if [ -z "$VERSION" ]; then
+        if [ -n "$CHANNEL" ]; then
+            case "$CHANNEL" in
+                alpha|beta|rc) ;;
+                *)
+                    echo "error: invalid channel '$CHANNEL' (expected alpha, beta, or rc)" >&2
+                    exit 1
+                    ;;
+            esac
+            VERSION="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases?per_page=30" 2>/dev/null | awk -v ch="$CHANNEL" '
+                /"tag_name":/ {
+                    tag = $0
+                    sub(/.*"tag_name":[[:space:]]*"/, "", tag)
+                    sub(/".*/, "", tag)
+                    if (tag ~ ("-" ch "([.-]|$)")) { print tag; exit }
+                }
+            ' || true)"
+            if [ -z "$VERSION" ]; then
+                VERSION="$(curl -fsSL "https://github.com/${REPO}/releases" 2>/dev/null | grep -oE "/${REPO}/releases/tag/v[0-9]+\.[0-9]+\.[0-9]+-${CHANNEL}[^\"' <]*" | head -n 1 | sed 's|.*/||' || true)"
+            fi
+            if [ -z "$VERSION" ]; then
+                echo "error: no ${CHANNEL} release found on GitHub" >&2
+                exit 1
+            fi
+        else
+            VERSION="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest" | sed 's|.*/||')"
+            if [ -z "$VERSION" ] || [ "$VERSION" = "latest" ]; then
+                echo "error: failed to resolve latest release tag from GitHub" >&2
+                exit 1
+            fi
+        fi
+    fi
+    case "$VERSION" in
+        v*) VER_NUM="${VERSION#v}" ;;
+        *)  VER_NUM="$VERSION"; VERSION="v${VERSION}" ;;
+    esac
+}
+
 if [ "$UNINSTALL" = "1" ]; then
     uninstall_openavx
     exit 0
 fi
+
+resolve_version
+echo "==> Target release: ${VERSION}"
 
 INSTALLED_NOW=0
 if is_openavx_installed; then
@@ -478,45 +520,6 @@ verify_sha256() {
     fi
 }
 
-resolve_version() {
-    if [ -z "$VERSION" ]; then
-        if [ -n "$CHANNEL" ]; then
-            case "$CHANNEL" in
-                alpha|beta|rc) ;;
-                *)
-                    echo "error: invalid channel '$CHANNEL' (expected alpha, beta, or rc)" >&2
-                    exit 1
-                    ;;
-            esac
-            VERSION="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases?per_page=30" 2>/dev/null | awk -v ch="$CHANNEL" '
-                /"tag_name":/ {
-                    tag = $0
-                    sub(/.*"tag_name":[[:space:]]*"/, "", tag)
-                    sub(/".*/, "", tag)
-                    if (tag ~ ("-" ch "([.-]|$)")) { print tag; exit }
-                }
-            ' || true)"
-            if [ -z "$VERSION" ]; then
-                VERSION="$(curl -fsSL "https://github.com/${REPO}/releases" 2>/dev/null | grep -oE "/${REPO}/releases/tag/v[0-9]+\.[0-9]+\.[0-9]+-${CHANNEL}[^\"' <]*" | head -n 1 | sed 's|.*/||' || true)"
-            fi
-            if [ -z "$VERSION" ]; then
-                echo "error: no ${CHANNEL} release found on GitHub" >&2
-                exit 1
-            fi
-        else
-            VERSION="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest" | sed 's|.*/||')"
-            if [ -z "$VERSION" ] || [ "$VERSION" = "latest" ]; then
-                echo "error: failed to resolve latest release tag from GitHub" >&2
-                exit 1
-            fi
-        fi
-    fi
-    case "$VERSION" in
-        v*) VER_NUM="${VERSION#v}" ;;
-        *)  VER_NUM="$VERSION"; VERSION="v${VERSION}" ;;
-    esac
-}
-
 resolve_asset_from_sums() {
     pattern="$1"
     fallback="$2"
@@ -560,7 +563,6 @@ if [ "$ACTION" = "brew" ]; then
     exit 0
 fi
 
-resolve_version
 BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
 
 case "$ACTION" in

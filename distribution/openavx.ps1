@@ -234,6 +234,49 @@ function Uninstall-OpenAvx {
     }
 }
 
+function Resolve-OpenAvxVersion {
+    param([string]$Requested)
+
+    if (-not $Requested) {
+        if ($Channel) {
+            try {
+                $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases?per_page=30"
+                $chanRel = $releases | Where-Object { -not $_.draft -and ($_.tag_name -match "-$Channel([.-]|$)") } | Select-Object -First 1
+                if ($chanRel -and $chanRel.tag_name) {
+                    $Requested = $chanRel.tag_name
+                }
+            } catch {
+            }
+            if (-not $Requested) {
+                $html = (Invoke-WebRequest -Uri "https://github.com/$Repo/releases" -UseBasicParsing).Content
+                if ($html -match "/$Repo/releases/tag/(v[0-9]+\.[0-9]+\.[0-9]+-$Channel[^""' <]*)") {
+                    $Requested = $Matches[1]
+                }
+            }
+            if (-not $Requested) {
+                throw "No $Channel release found on GitHub."
+            }
+        } else {
+            $resp = Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest" -MaximumRedirection 0 -UseBasicParsing -ErrorAction SilentlyContinue
+            if ($resp -and $resp.Headers['Location']) {
+                $Requested = ($resp.Headers['Location'] -split '/')[-1]
+            } else {
+                $releaseInfo = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest"
+                $Requested = $releaseInfo.tag_name
+            }
+        }
+    }
+
+    if (-not $Requested -or $Requested -eq 'latest') {
+        throw "Failed to resolve latest release tag from GitHub."
+    }
+
+    if ($Requested.StartsWith('v')) {
+        return @{ Tag = $Requested; Number = $Requested.Substring(1) }
+    }
+    return @{ Tag = "v$Requested"; Number = $Requested }
+}
+
 # ---------------------------------------------------------------------------
 # 4. Present Detected Platform & Interactive Arrow Selection
 # ---------------------------------------------------------------------------
@@ -243,6 +286,9 @@ if ($UninstallFlag) {
     Uninstall-OpenAvx
     exit 0
 }
+
+$ver = Resolve-OpenAvxVersion -Requested $Version
+Write-Host "==> Target release: $($ver.Tag)"
 
 $InstalledNow = Test-OpenAvxInstalled
 $Action = ''
@@ -312,49 +358,6 @@ if ($HasPrebuilt) {
 # ---------------------------------------------------------------------------
 # 4. Version Resolution & Checksum Verification Helpers
 # ---------------------------------------------------------------------------
-function Resolve-OpenAvxVersion {
-    param([string]$Requested)
-
-    if (-not $Requested) {
-        if ($Channel) {
-            try {
-                $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases?per_page=30"
-                $chanRel = $releases | Where-Object { -not $_.draft -and ($_.tag_name -match "-$Channel([.-]|$)") } | Select-Object -First 1
-                if ($chanRel -and $chanRel.tag_name) {
-                    $Requested = $chanRel.tag_name
-                }
-            } catch {
-            }
-            if (-not $Requested) {
-                $html = (Invoke-WebRequest -Uri "https://github.com/$Repo/releases" -UseBasicParsing).Content
-                if ($html -match "/$Repo/releases/tag/(v[0-9]+\.[0-9]+\.[0-9]+-$Channel[^""' <]*)") {
-                    $Requested = $Matches[1]
-                }
-            }
-            if (-not $Requested) {
-                throw "No $Channel release found on GitHub."
-            }
-        } else {
-            $resp = Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest" -MaximumRedirection 0 -UseBasicParsing -ErrorAction SilentlyContinue
-            if ($resp -and $resp.Headers['Location']) {
-                $Requested = ($resp.Headers['Location'] -split '/')[-1]
-            } else {
-                $releaseInfo = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest"
-                $Requested = $releaseInfo.tag_name
-            }
-        }
-    }
-
-    if (-not $Requested -or $Requested -eq 'latest') {
-        throw "Failed to resolve latest release tag from GitHub."
-    }
-
-    if ($Requested.StartsWith('v')) {
-        return @{ Tag = $Requested; Number = $Requested.Substring(1) }
-    }
-    return @{ Tag = "v$Requested"; Number = $Requested }
-}
-
 function Resolve-AssetFromSums {
     param(
         [string]$SumsPath,
@@ -444,7 +447,6 @@ $TmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("openavx-" + [System.Guid
 New-Item -ItemType Directory -Path $TmpDir -Force | Out-Null
 
 try {
-    $ver = Resolve-OpenAvxVersion -Requested $Version
     $Tag = $ver.Tag
     $VerNum = $ver.Number
     $BaseUrl = "https://github.com/$Repo/releases/download/$Tag"
