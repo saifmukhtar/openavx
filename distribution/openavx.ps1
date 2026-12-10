@@ -173,6 +173,15 @@ function Remove-OpenAvxFromPath {
     }
 }
 
+function Refresh-SessionPath {
+    $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $parts = @($machinePath, $userPath) | Where-Object { $_ }
+    if ($parts.Count -gt 0) {
+        $env:Path = ($parts -join ';')
+    }
+}
+
 function Uninstall-OpenAvx {
     $removed = $false
     $entry = Find-OpenAvxUninstallEntry
@@ -338,15 +347,6 @@ function Test-Sha256Checksum {
     $actual = (Get-FileHash -Path $FilePath -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($actual -ne $expected) {
         throw "SHA-256 mismatch for $AssetName`n  expected: $expected`n  actual:   $actual"
-    }
-}
-
-function Refresh-SessionPath {
-    $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
-    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $parts = @($machinePath, $userPath) | Where-Object { $_ }
-    if ($parts.Count -gt 0) {
-        $env:Path = ($parts -join ';')
     }
 }
 
