@@ -142,8 +142,59 @@ jobs:
       - name: Checkout Source Code
         uses: actions/checkout@v7
 
+      - name: Fetch Windows FFmpeg Codec DLLs (BtbN gpl-shared)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $tmp = Join-Path $env:RUNNER_TEMP 'ffmpeg-win-dl'
+          $stage = Join-Path '${{ github.workspace }}' 'ffmpeg-win'
+          New-Item -ItemType Directory -Path $tmp, $stage -Force | Out-Null
+          $zip = Join-Path $tmp 'ffmpeg-win64-gpl-shared.zip'
+          Invoke-WebRequest -Uri 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip' -OutFile $zip -UseBasicParsing
+          Expand-Archive -Path $zip -DestinationPath $tmp -Force
+          $root = Get-ChildItem -Path $tmp -Directory | Select-Object -First 1
+          $binDir = Join-Path $root.FullName 'bin'
+          $avcodec = Get-ChildItem -Path $binDir -Filter 'avcodec-*.dll' | Select-Object -First 1
+          $avutil = Get-ChildItem -Path $binDir -Filter 'avutil-*.dll' | Select-Object -First 1
+          if (-not $avcodec -or -not $avutil) { throw "Missing avcodec/avutil DLL in $binDir" }
+
+          $dumpbin = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio' -Recurse -Filter 'dumpbin.exe' -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -like '*\Hostx64\x64\*' } | Select-Object -First 1
+          $queue = [System.Collections.Generic.Queue[string]]::new()
+          $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+          foreach ($seed in @($avcodec.Name, $avutil.Name)) {
+            $queue.Enqueue($seed)
+            [void]$seen.Add($seed)
+          }
+          while ($queue.Count -gt 0) {
+            $name = $queue.Dequeue()
+            $src = Join-Path $binDir $name
+            Copy-Item $src -Destination (Join-Path $stage $name) -Force
+            Write-Host "Staged FFmpeg DLL: $name"
+            if ($dumpbin) {
+              $deps = & $dumpbin.FullName /nologo /dependents $src 2>$null
+              foreach ($line in $deps) {
+                if ($line -match '^\s+([^\s]+\.dll)\s*$') {
+                  $depName = $Matches[1]
+                  if (-not $seen.Contains($depName) -and (Test-Path (Join-Path $binDir $depName))) {
+                    [void]$seen.Add($depName)
+                    $queue.Enqueue($depName)
+                  }
+                }
+              }
+            }
+          }
+          $licSrc = Join-Path $root.FullName 'LICENSE.txt'
+          $licOut = Join-Path $stage 'FFMPEG-LICENSE.txt'
+          $header = "Bundled FFmpeg shared libraries (avcodec/avutil and direct dependencies)`r`nSource: https://github.com/BtbN/FFmpeg-Builds (win64-gpl-shared)`r`nFFmpeg upstream: https://ffmpeg.org/download.html`r`n`r`n"
+          if (Test-Path $licSrc) {
+            Set-Content -Path $licOut -Value ($header + (Get-Content -Path $licSrc -Raw)) -Encoding UTF8
+          } else {
+            Set-Content -Path $licOut -Value $header -Encoding UTF8
+          }
+
       - name: Configure CMake
-        run: cmake -B build-win -S . -A x64 -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_EXTENSIONS=OFF -DBUILD_TESTING=ON
+        run: cmake -B build-win -S . -A x64 -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_EXTENSIONS=OFF -DBUILD_TESTING=ON -DOPENAVX_WINDOWS_FFMPEG_DIR="${{ github.workspace }}/ffmpeg-win"
 
       - name: Build Solution & Tests
         run: cmake --build build-win --config Release -j4

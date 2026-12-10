@@ -90,12 +90,14 @@ typedef struct {
 
 #if defined(AVX_OS_WINDOWS)
 static const avx_ffmpeg_soname_pair_t k_ffmpeg_pairs[] = {
+    {"avcodec-63.dll", "avutil-61.dll", 63U, 61U}, /* FFmpeg 9.x */
     {"avcodec-62.dll", "avutil-60.dll", 62U, 60U}, /* FFmpeg 8.x */
     {"avcodec-61.dll", "avutil-59.dll", 61U, 59U}, /* FFmpeg 7.x */
     {"avcodec-60.dll", "avutil-58.dll", 60U, 58U}  /* FFmpeg 6.x */
 };
 #else
 static const avx_ffmpeg_soname_pair_t k_ffmpeg_pairs[] = {
+    {"libavcodec.so.63", "libavutil.so.61", 63U, 61U}, /* FFmpeg 9.x */
     {"libavcodec.so.62", "libavutil.so.60", 62U, 60U}, /* FFmpeg 8.x */
     {"libavcodec.so.61", "libavutil.so.59", 61U, 59U}, /* FFmpeg 7.x */
     {"libavcodec.so.60", "libavutil.so.58", 60U, 58U}  /* FFmpeg 6.x */

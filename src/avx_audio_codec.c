@@ -808,15 +808,18 @@ static void init_aac_loader_once(void) {
         const char *util_soname;
     } pairs[] = {
 #if defined(_WIN32)
+        {"avcodec-63.dll", "avutil-61.dll"},
         {"avcodec-62.dll", "avutil-60.dll"},
         {"avcodec-61.dll", "avutil-59.dll"},
         {"avcodec-60.dll", "avutil-58.dll"},
 #elif defined(__APPLE__)
+        {"libavcodec.63.dylib", "libavutil.61.dylib"},
         {"libavcodec.62.dylib", "libavutil.60.dylib"},
         {"libavcodec.61.dylib", "libavutil.59.dylib"},
         {"libavcodec.60.dylib", "libavutil.58.dylib"},
         {"libavcodec.dylib", "libavutil.dylib"},
 #else
+        {"libavcodec.so.63", "libavutil.so.61"},
         {"libavcodec.so.62", "libavutil.so.60"},
         {"libavcodec.so.61", "libavutil.so.59"},
         {"libavcodec.so.60", "libavutil.so.58"},
