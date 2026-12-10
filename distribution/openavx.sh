@@ -5,6 +5,13 @@ REPO="saifmukhtar/openavx"
 RELEASE_GPG_FPR="F61631D899E2608E60CE1301C7E8721E4D93520A"
 VERSION="${OPENAVX_VERSION:-}"
 CUSTOM_PREFIX="${OPENAVX_PREFIX:-}"
+UNINSTALL="${OPENAVX_UNINSTALL:-0}"
+
+for arg in "$@"; do
+    case "$arg" in
+        --uninstall) UNINSTALL=1 ;;
+    esac
+done
 
 need_cmd() {
     if ! command -v "$1" >/dev/null 2>&1; then
@@ -217,42 +224,36 @@ select_menu() {
 # ---------------------------------------------------------------------------
 echo "==> OpenAVX Installer (detected: ${DISPLAY_OS}/${ARCH}${LIBC_SUFFIX})"
 
-ACTION=""
-if [ "$HAS_PREBUILT" -eq 1 ]; then
-    select_menu 1 \
-        "Install OpenAVX (Recommended)" \
-        "Install OpenAVX library only" \
-        "Cancel"
-    case "$MENU_CHOICE" in
-        1)
-            if [ -n "$NATIVE_PKG" ]; then
-                ACTION="$NATIVE_PKG"
-            else
-                ACTION="tarball"
-            fi
-            ;;
-        2)
-            HAS_PREBUILT=0
-            ACTION="source-make"
-            ;;
-        *) echo "Cancelled."; exit 0 ;;
-    esac
-else
-    echo "==> No prebuilt binary for ${DISPLAY_OS}/${ARCH}; installing from source."
-    select_menu 1 \
-        "Install OpenAVX (Recommended)" \
-        "Install OpenAVX library only" \
-        "Cancel"
-    case "$MENU_CHOICE" in
-        1) ACTION="source-cmake" ;;
-        2) ACTION="source-make" ;;
-        *) echo "Cancelled."; exit 0 ;;
-    esac
-fi
+find_manifest() {
+    for prefix_cand in "$CUSTOM_PREFIX" "/usr/local" "${HOME:-}/.local" "${PREFIX:-}" "/data/data/com.termux/files/usr"; do
+        [ -n "$prefix_cand" ] || continue
+        if [ -f "${prefix_cand}/share/openavx/install-manifest.txt" ]; then
+            echo "${prefix_cand}/share/openavx/install-manifest.txt"
+            return 0
+        fi
+    done
+    return 1
+}
 
-# ---------------------------------------------------------------------------
-# 4. Privilege, Checksum & Install Helpers
-# ---------------------------------------------------------------------------
+is_openavx_installed() {
+    if command -v brew >/dev/null 2>&1 && brew list --formula openavx >/dev/null 2>&1; then
+        return 0
+    fi
+    if command -v dpkg-query >/dev/null 2>&1 && dpkg-query -W -f='${Status}' openavx 2>/dev/null | grep -q "install ok installed"; then
+        return 0
+    fi
+    if command -v rpm >/dev/null 2>&1 && rpm -q openavx >/dev/null 2>&1; then
+        return 0
+    fi
+    if command -v pacman >/dev/null 2>&1 && pacman -Qq openavx >/dev/null 2>&1; then
+        return 0
+    fi
+    if find_manifest >/dev/null 2>&1; then
+        return 0
+    fi
+    return 1
+}
+
 run_priv() {
     if [ "$(id -u)" -eq 0 ]; then
         "$@"
@@ -263,6 +264,153 @@ run_priv() {
         exit 1
     fi
 }
+
+uninstall_openavx() {
+    removed=0
+    if command -v brew >/dev/null 2>&1 && brew list --formula openavx >/dev/null 2>&1; then
+        echo "==> Uninstalling OpenAVX via Homebrew..."
+        brew uninstall openavx
+        removed=1
+    fi
+    if command -v dpkg-query >/dev/null 2>&1 && dpkg-query -W -f='${Status}' openavx 2>/dev/null | grep -q "install ok installed"; then
+        echo "==> Uninstalling OpenAVX (.deb)..."
+        run_priv apt-get remove -y openavx
+        removed=1
+    fi
+    if command -v rpm >/dev/null 2>&1 && rpm -q openavx >/dev/null 2>&1; then
+        echo "==> Uninstalling OpenAVX (.rpm)..."
+        if command -v dnf >/dev/null 2>&1; then
+            run_priv dnf remove -y openavx
+        elif command -v yum >/dev/null 2>&1; then
+            run_priv yum remove -y openavx
+        else
+            run_priv rpm -e openavx
+        fi
+        removed=1
+    fi
+    if command -v pacman >/dev/null 2>&1 && pacman -Qq openavx >/dev/null 2>&1; then
+        echo "==> Uninstalling OpenAVX (pacman)..."
+        run_priv pacman -R --noconfirm openavx
+        removed=1
+    fi
+
+    manifest="$(find_manifest 2>/dev/null || true)"
+    if [ -n "$manifest" ] && [ -f "$manifest" ]; then
+        echo "==> Removing files listed in ${manifest}..."
+        while IFS= read -r fpath; do
+            [ -n "$fpath" ] || continue
+            if [ -e "$fpath" ] || [ -L "$fpath" ]; then
+                if [ -w "$fpath" ] || [ -w "$(dirname "$fpath")" ]; then
+                    rm -f "$fpath"
+                else
+                    run_priv rm -f "$fpath"
+                fi
+            fi
+        done < "$manifest"
+        manifest_dir="$(dirname "$manifest")"
+        if [ -w "$manifest" ] || [ -w "$manifest_dir" ]; then
+            rm -f "$manifest"
+            rmdir "$manifest_dir" 2>/dev/null || true
+        else
+            run_priv rm -f "$manifest"
+            run_priv rmdir "$manifest_dir" 2>/dev/null || true
+        fi
+        if [ "$OS" = "linux" ] && command -v ldconfig >/dev/null 2>&1; then
+            run_priv ldconfig || true
+        fi
+        removed=1
+    fi
+
+    if [ "$removed" -eq 0 ]; then
+        echo "==> OpenAVX does not appear to be installed."
+    else
+        echo "==> OpenAVX uninstalled."
+    fi
+}
+
+if [ "$UNINSTALL" = "1" ]; then
+    uninstall_openavx
+    exit 0
+fi
+
+INSTALLED_NOW=0
+if is_openavx_installed; then
+    INSTALLED_NOW=1
+fi
+
+ACTION=""
+if [ "$HAS_PREBUILT" -eq 1 ]; then
+    if [ "$INSTALLED_NOW" -eq 1 ]; then
+        select_menu 1 \
+            "Install / Update OpenAVX (Recommended)" \
+            "Install OpenAVX library only" \
+            "Uninstall OpenAVX" \
+            "Cancel"
+        case "$MENU_CHOICE" in
+            1)
+                if [ -n "$NATIVE_PKG" ]; then
+                    ACTION="$NATIVE_PKG"
+                else
+                    ACTION="tarball"
+                fi
+                ;;
+            2)
+                HAS_PREBUILT=0
+                ACTION="source-make"
+                ;;
+            3) uninstall_openavx; exit 0 ;;
+            *) echo "Cancelled."; exit 0 ;;
+        esac
+    else
+        select_menu 1 \
+            "Install OpenAVX (Recommended)" \
+            "Install OpenAVX library only" \
+            "Cancel"
+        case "$MENU_CHOICE" in
+            1)
+                if [ -n "$NATIVE_PKG" ]; then
+                    ACTION="$NATIVE_PKG"
+                else
+                    ACTION="tarball"
+                fi
+                ;;
+            2)
+                HAS_PREBUILT=0
+                ACTION="source-make"
+                ;;
+            *) echo "Cancelled."; exit 0 ;;
+        esac
+    fi
+else
+    echo "==> No prebuilt binary for ${DISPLAY_OS}/${ARCH}; installing from source."
+    if [ "$INSTALLED_NOW" -eq 1 ]; then
+        select_menu 1 \
+            "Install / Update OpenAVX (Recommended)" \
+            "Install OpenAVX library only" \
+            "Uninstall OpenAVX" \
+            "Cancel"
+        case "$MENU_CHOICE" in
+            1) ACTION="source-cmake" ;;
+            2) ACTION="source-make" ;;
+            3) uninstall_openavx; exit 0 ;;
+            *) echo "Cancelled."; exit 0 ;;
+        esac
+    else
+        select_menu 1 \
+            "Install OpenAVX (Recommended)" \
+            "Install OpenAVX library only" \
+            "Cancel"
+        case "$MENU_CHOICE" in
+            1) ACTION="source-cmake" ;;
+            2) ACTION="source-make" ;;
+            *) echo "Cancelled."; exit 0 ;;
+        esac
+    fi
+fi
+
+# ---------------------------------------------------------------------------
+# 4. Privilege, Checksum & Install Helpers
+# ---------------------------------------------------------------------------
 
 verify_sums_gpg() {
     if ! command -v gpg >/dev/null 2>&1; then
@@ -421,6 +569,17 @@ case "$ACTION" in
                     run_priv tar -xzf "$TMPDIR/${ASSET}" -C "$INSTALL_PREFIX" --strip-components=1
                 fi
 
+                manifest_dir="${INSTALL_PREFIX}/share/openavx"
+                tar -tzf "$TMPDIR/${ASSET}" | sed -n "s|^[^/]*/\(.*\)|${INSTALL_PREFIX}/\1|p" | grep -v '/$' > "$TMPDIR/install-manifest.txt" || true
+                if [ -s "$TMPDIR/install-manifest.txt" ]; then
+                    mkdir -p "$manifest_dir" 2>/dev/null || run_priv mkdir -p "$manifest_dir"
+                    if [ -w "$manifest_dir" ]; then
+                        mv "$TMPDIR/install-manifest.txt" "${manifest_dir}/install-manifest.txt"
+                    else
+                        run_priv mv "$TMPDIR/install-manifest.txt" "${manifest_dir}/install-manifest.txt"
+                    fi
+                fi
+
                 for pc_file in "${INSTALL_PREFIX}/lib/pkgconfig/openavx.pc" "${INSTALL_PREFIX}/lib64/pkgconfig/openavx.pc" "${INSTALL_PREFIX}"/lib/*/pkgconfig/openavx.pc; do
                     if [ -f "$pc_file" ]; then
                         sed "s|^prefix=.*|prefix=${INSTALL_PREFIX}|" "$pc_file" > "$TMPDIR/openavx.pc.tmp"
@@ -549,6 +708,15 @@ case "$ACTION" in
             else
                 run_priv cmake --install "$TMPDIR/src/build"
             fi
+            if [ -f "$TMPDIR/src/build/install_manifest.txt" ]; then
+                manifest_dir="${INSTALL_PREFIX}/share/openavx"
+                mkdir -p "$manifest_dir" 2>/dev/null || run_priv mkdir -p "$manifest_dir"
+                if [ -w "$manifest_dir" ]; then
+                    cp "$TMPDIR/src/build/install_manifest.txt" "${manifest_dir}/install-manifest.txt"
+                else
+                    run_priv cp "$TMPDIR/src/build/install_manifest.txt" "${manifest_dir}/install-manifest.txt"
+                fi
+            fi
         else
             echo "==> Building minimal libopenavx ${VERSION} with Make..."
             make -C "$TMPDIR/src" -j"$JOBS"
@@ -557,6 +725,20 @@ case "$ACTION" in
                 make -C "$TMPDIR/src" PREFIX="$INSTALL_PREFIX" install
             else
                 run_priv make -C "$TMPDIR/src" PREFIX="$INSTALL_PREFIX" install
+            fi
+            manifest_dir="${INSTALL_PREFIX}/share/openavx"
+            printf '%s\n' \
+                "${INSTALL_PREFIX}/include/openavx.h" \
+                "${INSTALL_PREFIX}/include/openavx.hpp" \
+                "${INSTALL_PREFIX}/lib/libopenavx.so" \
+                "${INSTALL_PREFIX}/lib/libopenavx.dylib" \
+                "${INSTALL_PREFIX}/lib/libopenavx.a" \
+                "${INSTALL_PREFIX}/lib/pkgconfig/openavx.pc" > "$TMPDIR/install-manifest.txt"
+            mkdir -p "$manifest_dir" 2>/dev/null || run_priv mkdir -p "$manifest_dir"
+            if [ -w "$manifest_dir" ]; then
+                mv "$TMPDIR/install-manifest.txt" "${manifest_dir}/install-manifest.txt"
+            else
+                run_priv mv "$TMPDIR/install-manifest.txt" "${manifest_dir}/install-manifest.txt"
             fi
         fi
 

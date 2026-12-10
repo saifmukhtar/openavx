@@ -157,10 +157,10 @@ jobs:
             choco install nsis -y --no-progress
           }
 
-      - name: Package Windows Installer (NSIS)
+      - name: Package Windows Installer & ZIP (NSIS + ZIP)
         run: |
           mkdir dist
-          cpack --config build-win/CPackConfig.cmake -C Release -G "NSIS" -B dist
+          cpack --config build-win/CPackConfig.cmake -C Release -G "ZIP;NSIS" -B dist
           if (Test-Path dist/_CPack_Packages) { Remove-Item -Recurse -Force dist/_CPack_Packages }
 
       - name: Upload Windows Artifacts

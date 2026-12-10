@@ -853,6 +853,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 elseif(WIN32)
     include(InstallRequiredSystemLibraries)
     set(CPACK_GENERATOR "ZIP;NSIS")
+    set(CPACK_PACKAGE_INSTALL_DIRECTORY "OpenAVX")
     file(READ "${CMAKE_CURRENT_SOURCE_DIR}/EXCEPTION" _openavx_exception_txt)
     file(READ "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" _openavx_license_txt)
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/cpack/LICENSE_WINDOWS.txt"
@@ -883,12 +884,12 @@ Top=0
 Bottom=20
 
 [Field 2]
-Type=label
-Text=
+Type=radiobutton
+Text=Do not add @CPACK_PACKAGE_NAME@ to the system PATH
 Left=0
-Right=0
-Top=0
-Bottom=0
+Right=-1
+Top=20
+Bottom=30
 State=0
 
 [Field 3]

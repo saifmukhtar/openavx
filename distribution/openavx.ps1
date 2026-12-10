@@ -1,10 +1,13 @@
 #Requires -Version 5.1
+param([switch]$Uninstall)
+
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $Repo = 'saifmukhtar/openavx'
 $Version = $env:OPENAVX_VERSION
 $CustomPrefix = $env:OPENAVX_PREFIX
+$UninstallFlag = $Uninstall.IsPresent -or ($env:OPENAVX_UNINSTALL -eq '1')
 
 # ---------------------------------------------------------------------------
 # 1. Detect Architecture
@@ -121,36 +124,166 @@ function Select-Menu {
 }
 
 # ---------------------------------------------------------------------------
-# 3. Present Detected Platform & Interactive Arrow Selection
+# 3. Uninstall Detection & Helper
+# ---------------------------------------------------------------------------
+function Find-OpenAvxUninstallEntry {
+    $regPaths = @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    )
+    return Get-ItemProperty $regPaths -ErrorAction SilentlyContinue |
+        Where-Object { $_.DisplayName -like '*OpenAVX*' -and $_.UninstallString } |
+        Select-Object -First 1
+}
+
+function Find-OpenAvxManifest {
+    $prefixes = @()
+    if ($CustomPrefix) { $prefixes += $CustomPrefix }
+    $prefixes += (Join-Path $env:LOCALAPPDATA 'Programs\OpenAVX')
+    foreach ($p in $prefixes) {
+        if (-not $p) { continue }
+        $m = Join-Path $p 'share\openavx\install-manifest.txt'
+        if (Test-Path $m) { return $m }
+    }
+    return $null
+}
+
+function Test-OpenAvxInstalled {
+    if (Find-OpenAvxUninstallEntry) { return $true }
+    if (Find-OpenAvxManifest) { return $true }
+    if (Get-Command openavx -ErrorAction SilentlyContinue) { return $true }
+    return $false
+}
+
+function Remove-OpenAvxFromPath {
+    param([string]$BinDir)
+    if (-not $BinDir) { return }
+    foreach ($scope in @('User', 'Machine')) {
+        try {
+            $current = [Environment]::GetEnvironmentVariable('Path', $scope)
+            if (-not $current) { continue }
+            $filtered = ($current -split ';') | Where-Object { $_ -and ($_.TrimEnd('\') -ne $BinDir.TrimEnd('\')) }
+            $updated = $filtered -join ';'
+            if ($updated -ne $current) {
+                [Environment]::SetEnvironmentVariable('Path', $updated, $scope)
+            }
+        } catch {
+        }
+    }
+}
+
+function Uninstall-OpenAvx {
+    $removed = $false
+    $entry = Find-OpenAvxUninstallEntry
+    if ($entry) {
+        $uninst = $entry.UninstallString.Trim('"')
+        if (Test-Path $uninst) {
+            Write-Host "==> Running OpenAVX uninstaller..."
+            $proc = Start-Process -FilePath $uninst -ArgumentList '/S' -Wait -PassThru
+            if ($proc.ExitCode -ne 0) {
+                throw "Uninstaller exited with code $($proc.ExitCode)."
+            }
+            $instDir = Split-Path $uninst -Parent
+            Remove-OpenAvxFromPath -BinDir (Join-Path $instDir 'bin')
+            $removed = $true
+        }
+    }
+
+    $manifest = Find-OpenAvxManifest
+    if ($manifest -and (Test-Path $manifest)) {
+        Write-Host "==> Removing files listed in $manifest..."
+        $manifestDir = Split-Path $manifest -Parent
+        $prefixDir = Split-Path (Split-Path $manifestDir -Parent) -Parent
+        foreach ($line in Get-Content -Path $manifest) {
+            if ($line -and (Test-Path $line)) {
+                Remove-Item -Path $line -Force -ErrorAction SilentlyContinue
+            }
+        }
+        Remove-Item -Path $manifest -Force -ErrorAction SilentlyContinue
+        Remove-OpenAvxFromPath -BinDir (Join-Path $prefixDir 'bin')
+        $removed = $true
+    }
+
+    Refresh-SessionPath
+    if ($removed) {
+        Write-Host "==> OpenAVX uninstalled."
+    } else {
+        Write-Host "==> OpenAVX does not appear to be installed."
+    }
+}
+
+# ---------------------------------------------------------------------------
+# 4. Present Detected Platform & Interactive Arrow Selection
 # ---------------------------------------------------------------------------
 Write-Host "==> OpenAVX Installer (detected: windows/$Arch)"
 
+if ($UninstallFlag) {
+    Uninstall-OpenAvx
+    exit 0
+}
+
+$InstalledNow = Test-OpenAvxInstalled
 $Action = ''
 if ($HasPrebuilt) {
-    $choice = Select-Menu -DefaultIndex 1 -Options @(
-        'Install OpenAVX (Recommended)',
-        'Install OpenAVX (GUI installer)',
-        'Cancel'
-    )
-    switch ($choice) {
-        1 { $Action = 'nsis-silent' }
-        2 { $Action = 'nsis-gui' }
-        default {
-            Write-Host "Cancelled."
-            exit 0
+    if ($InstalledNow) {
+        $choice = Select-Menu -DefaultIndex 1 -Options @(
+            'Install / Update OpenAVX (Recommended)',
+            'Install OpenAVX (GUI installer)',
+            'Uninstall OpenAVX',
+            'Cancel'
+        )
+        switch ($choice) {
+            1 { $Action = 'nsis-silent' }
+            2 { $Action = 'nsis-gui' }
+            3 { Uninstall-OpenAvx; exit 0 }
+            default {
+                Write-Host "Cancelled."
+                exit 0
+            }
+        }
+    } else {
+        $choice = Select-Menu -DefaultIndex 1 -Options @(
+            'Install OpenAVX (Recommended)',
+            'Install OpenAVX (GUI installer)',
+            'Cancel'
+        )
+        switch ($choice) {
+            1 { $Action = 'nsis-silent' }
+            2 { $Action = 'nsis-gui' }
+            default {
+                Write-Host "Cancelled."
+                exit 0
+            }
         }
     }
 } else {
     Write-Host "==> No prebuilt binary for windows/$Arch; installing from source."
-    $choice = Select-Menu -DefaultIndex 1 -Options @(
-        'Install OpenAVX from source (CMake)',
-        'Cancel'
-    )
-    switch ($choice) {
-        1 { $Action = 'source-cmake' }
-        default {
-            Write-Host "Cancelled."
-            exit 0
+    if ($InstalledNow) {
+        $choice = Select-Menu -DefaultIndex 1 -Options @(
+            'Install OpenAVX from source (CMake)',
+            'Uninstall OpenAVX',
+            'Cancel'
+        )
+        switch ($choice) {
+            1 { $Action = 'source-cmake' }
+            2 { Uninstall-OpenAvx; exit 0 }
+            default {
+                Write-Host "Cancelled."
+                exit 0
+            }
+        }
+    } else {
+        $choice = Select-Menu -DefaultIndex 1 -Options @(
+            'Install OpenAVX from source (CMake)',
+            'Cancel'
+        )
+        switch ($choice) {
+            1 { $Action = 'source-cmake' }
+            default {
+                Write-Host "Cancelled."
+                exit 0
+            }
         }
     }
 }
@@ -217,6 +350,43 @@ function Refresh-SessionPath {
     }
 }
 
+function Ensure-OpenAvxOnPath {
+    param([string]$PreferredPrefix)
+
+    $candidates = @()
+    if ($PreferredPrefix) {
+        $candidates += (Join-Path $PreferredPrefix 'bin')
+    }
+    $candidates += 'C:\Program Files\OpenAVX\bin'
+    $versioned = Get-ChildItem 'C:\Program Files' -Directory -Filter 'openavx*' -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending |
+        ForEach-Object { Join-Path $_.FullName 'bin' }
+    if ($versioned) {
+        $candidates += $versioned
+    }
+
+    $binDir = $candidates | Where-Object { $_ -and (Test-Path (Join-Path $_ 'openavx.exe')) } | Select-Object -First 1
+    if (-not $binDir) {
+        return
+    }
+
+    $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $allEntries = @()
+    if ($machinePath) { $allEntries += ($machinePath -split ';') }
+    if ($userPath) { $allEntries += ($userPath -split ';') }
+
+    if ($allEntries -notcontains $binDir) {
+        $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        $target = if ($isAdmin) { 'Machine' } else { 'User' }
+        $current = [Environment]::GetEnvironmentVariable('Path', $target)
+        $updated = if ([string]::IsNullOrWhiteSpace($current)) { $binDir } else { "$($current.TrimEnd(';'));$binDir" }
+        [Environment]::SetEnvironmentVariable('Path', $updated, $target)
+    }
+
+    Refresh-SessionPath
+}
+
 # ---------------------------------------------------------------------------
 # 5. Execute Selected Installation Method
 # ---------------------------------------------------------------------------
@@ -258,7 +428,7 @@ try {
             throw "Installer exited with code $($proc.ExitCode)."
         }
 
-        Refresh-SessionPath
+        Ensure-OpenAvxOnPath -PreferredPrefix $CustomPrefix
     } elseif ($Action -eq 'source-cmake') {
         if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
             throw "CMake is required to build from source on windows/$Arch. Install CMake and a C compiler, then re-run."
@@ -292,6 +462,13 @@ try {
 
         & cmake --install $BuildDir --config Release
         if ($LASTEXITCODE -ne 0) { throw "CMake install failed." }
+
+        $cmakeManifest = Join-Path $BuildDir 'install_manifest.txt'
+        if (Test-Path $cmakeManifest) {
+            $manifestDir = Join-Path $InstallPrefix 'share\openavx'
+            New-Item -ItemType Directory -Path $manifestDir -Force | Out-Null
+            Copy-Item -Path $cmakeManifest -Destination (Join-Path $manifestDir 'install-manifest.txt') -Force
+        }
 
         $BinDir = Join-Path $InstallPrefix 'bin'
         $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
