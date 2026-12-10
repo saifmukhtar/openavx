@@ -16,8 +16,8 @@
 /* Compile-Time Version Macros (verified against CMakeLists.txt PROJECT_VERSION) */
 #define OPENAVX_VERSION_MAJOR 0
 #define OPENAVX_VERSION_MINOR 5
-#define OPENAVX_VERSION_PATCH 1
-#define OPENAVX_VERSION_STRING "0.5.1"
+#define OPENAVX_VERSION_PATCH 2
+#define OPENAVX_VERSION_STRING "0.5.2"
 #define OPENAVX_VERSION_HEX ((OPENAVX_VERSION_MAJOR << 16) | (OPENAVX_VERSION_MINOR << 8) | OPENAVX_VERSION_PATCH)
 #define OPENAVX_VERSION_CHECK(maj, min, pat) (OPENAVX_VERSION_HEX >= (((maj) << 16) | ((min) << 8) | (pat)))
 
