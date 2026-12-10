@@ -203,6 +203,39 @@ jobs:
             Set-Content -Path $licOut -Value $header -Encoding UTF8
           }
 
+      - name: Build & Stage Windows libopus DLL (1.6.1)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $opusVer = '1.6.1'
+          $expectedSha = '6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1'
+          $tmp = Join-Path $env:RUNNER_TEMP 'opus-win-build'
+          $stage = Join-Path '${{ github.workspace }}' 'ffmpeg-win'
+          New-Item -ItemType Directory -Path $tmp, $stage -Force | Out-Null
+          $tgz = Join-Path $tmp "opus-$opusVer.tar.gz"
+          Invoke-WebRequest -Uri "https://downloads.xiph.org/releases/opus/opus-$opusVer.tar.gz" -OutFile $tgz -UseBasicParsing
+          $actualSha = (Get-FileHash -Path $tgz -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualSha -ne $expectedSha) {
+            throw "SHA-256 mismatch for opus-$opusVer.tar.gz: expected $expectedSha, got $actualSha"
+          }
+          tar -xzf $tgz -C $tmp
+          $srcDir = Join-Path $tmp "opus-$opusVer"
+          $bldDir = Join-Path $tmp 'build'
+          cmake -S $srcDir -B $bldDir -A x64 -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DOPUS_BUILD_SHARED_LIBRARY=ON -DOPUS_BUILD_TESTING=OFF -DOPUS_BUILD_PROGRAMS=OFF
+          cmake --build $bldDir --config Release -j4
+          $dll = Get-ChildItem -Path $bldDir -Recurse -Filter 'opus.dll' | Select-Object -First 1
+          if (-not $dll) { throw "opus.dll not produced in $bldDir" }
+          Copy-Item $dll.FullName -Destination (Join-Path $stage 'opus.dll') -Force
+          Write-Host "Staged Opus DLL: $($dll.FullName)"
+          $copying = Join-Path $srcDir 'COPYING'
+          $opusLicOut = Join-Path $stage 'OPUS-LICENSE.txt'
+          $opusHdr = "Bundled libopus $opusVer shared library (opus.dll)`r`nSource: https://downloads.xiph.org/releases/opus/opus-$opusVer.tar.gz`r`n`r`n"
+          if (Test-Path $copying) {
+            Set-Content -Path $opusLicOut -Value ($opusHdr + (Get-Content -Path $copying -Raw)) -Encoding UTF8
+          } else {
+            Set-Content -Path $opusLicOut -Value $opusHdr -Encoding UTF8
+          }
+
       - name: Configure CMake
         run: |
           $pre = ''
