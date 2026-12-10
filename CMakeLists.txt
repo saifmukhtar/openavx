@@ -11,6 +11,17 @@ project(openavx
     LANGUAGES C
 )
 
+set(OPENAVX_VERSION_PRERELEASE "" CACHE STRING "Optional prerelease suffix (e.g. alpha.1, beta.2, rc.4)")
+if(OPENAVX_VERSION_PRERELEASE)
+    if(NOT OPENAVX_VERSION_PRERELEASE MATCHES "^[A-Za-z0-9]+([.-][A-Za-z0-9]+)*$")
+        message(FATAL_ERROR "Invalid OPENAVX_VERSION_PRERELEASE '${OPENAVX_VERSION_PRERELEASE}' (expected e.g. alpha.1, beta.2, rc.4)")
+    endif()
+    set(OPENAVX_FULL_VERSION "${PROJECT_VERSION}-${OPENAVX_VERSION_PRERELEASE}")
+    add_compile_definitions(OPENAVX_VERSION_PRERELEASE_STR="${OPENAVX_VERSION_PRERELEASE}")
+else()
+    set(OPENAVX_FULL_VERSION "${PROJECT_VERSION}")
+endif()
+
 # Verify include/openavx.h compile-time version macros match PROJECT_VERSION
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/include/openavx.h" _openavx_h_contents)
 string(REGEX MATCH "#define OPENAVX_VERSION_MAJOR ([0-9]+)" _ "${_openavx_h_contents}")
@@ -836,11 +847,16 @@ else()
 endif()
 
 if(NOT CPACK_PACKAGE_FILE_NAME)
-    set(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${CPACK_PACKAGE_VERSION}-${OPENAVX_OS}-${OPENAVX_ARCH}")
+    set(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${OPENAVX_FULL_VERSION}-${OPENAVX_OS}-${OPENAVX_ARCH}")
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(CPACK_GENERATOR "TGZ;DEB;RPM")
+    if(OPENAVX_VERSION_PRERELEASE)
+        string(REGEX REPLACE "[^A-Za-z0-9.+~]" "." _openavx_rpm_pre "${OPENAVX_VERSION_PRERELEASE}")
+        set(CPACK_DEBIAN_PACKAGE_VERSION "${PROJECT_VERSION}~${OPENAVX_VERSION_PRERELEASE}")
+        set(CPACK_RPM_PACKAGE_RELEASE "0.1.${_openavx_rpm_pre}")
+    endif()
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/cpack/postinst" "#!/bin/sh\nset -e\nif command -v ldconfig >/dev/null 2>&1; then\n    ldconfig\nfi\n")
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/cpack/postrm" "#!/bin/sh\nset -e\nif command -v ldconfig >/dev/null 2>&1; then\n    ldconfig\nfi\n")
     file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/cpack/postinst" "${CMAKE_CURRENT_BINARY_DIR}/cpack/postrm"

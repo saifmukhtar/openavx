@@ -6,12 +6,17 @@ RELEASE_GPG_FPR="F61631D899E2608E60CE1301C7E8721E4D93520A"
 VERSION="${OPENAVX_VERSION:-}"
 CUSTOM_PREFIX="${OPENAVX_PREFIX:-}"
 UNINSTALL="${OPENAVX_UNINSTALL:-0}"
-RC="${OPENAVX_RC:-0}"
+CHANNEL="${OPENAVX_CHANNEL:-}"
+if [ "${OPENAVX_ALPHA:-0}" = "1" ]; then CHANNEL="alpha"; fi
+if [ "${OPENAVX_BETA:-0}" = "1" ]; then CHANNEL="beta"; fi
+if [ "${OPENAVX_RC:-0}" = "1" ]; then CHANNEL="rc"; fi
 
 for arg in "$@"; do
     case "$arg" in
         --uninstall) UNINSTALL=1 ;;
-        --rc) RC=1 ;;
+        --alpha) CHANNEL="alpha" ;;
+        --beta) CHANNEL="beta" ;;
+        --rc) CHANNEL="rc" ;;
     esac
 done
 
@@ -475,22 +480,27 @@ verify_sha256() {
 
 resolve_version() {
     if [ -z "$VERSION" ]; then
-        if [ "$RC" = "1" ]; then
-            VERSION="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases?per_page=20" 2>/dev/null | awk '
+        if [ -n "$CHANNEL" ]; then
+            case "$CHANNEL" in
+                alpha|beta|rc) ;;
+                *)
+                    echo "error: invalid channel '$CHANNEL' (expected alpha, beta, or rc)" >&2
+                    exit 1
+                    ;;
+            esac
+            VERSION="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases?per_page=30" 2>/dev/null | awk -v ch="$CHANNEL" '
                 /"tag_name":/ {
                     tag = $0
                     sub(/.*"tag_name":[[:space:]]*"/, "", tag)
                     sub(/".*/, "", tag)
-                }
-                /"prerelease":[[:space:]]*true/ {
-                    if (tag != "") { print tag; exit }
+                    if (tag ~ ("-" ch "([.-]|$)")) { print tag; exit }
                 }
             ' || true)"
             if [ -z "$VERSION" ]; then
-                VERSION="$(curl -fsSL "https://github.com/${REPO}/releases" 2>/dev/null | grep -oE "/${REPO}/releases/tag/v[0-9]+\.[0-9]+\.[0-9]+-rc[^\"' <]*" | head -n 1 | sed 's|.*/||' || true)"
+                VERSION="$(curl -fsSL "https://github.com/${REPO}/releases" 2>/dev/null | grep -oE "/${REPO}/releases/tag/v[0-9]+\.[0-9]+\.[0-9]+-${CHANNEL}[^\"' <]*" | head -n 1 | sed 's|.*/||' || true)"
             fi
             if [ -z "$VERSION" ]; then
-                echo "error: failed to resolve latest RC release tag from GitHub" >&2
+                echo "error: no ${CHANNEL} release found on GitHub" >&2
                 exit 1
             fi
         else

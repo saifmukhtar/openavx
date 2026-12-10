@@ -1,6 +1,8 @@
 #Requires -Version 5.1
 param(
     [switch]$Uninstall,
+    [switch]$Alpha,
+    [switch]$Beta,
     [switch]$Rc,
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$ExtraArgs
@@ -13,7 +15,11 @@ $Repo = 'saifmukhtar/openavx'
 $Version = $env:OPENAVX_VERSION
 $CustomPrefix = $env:OPENAVX_PREFIX
 $UninstallFlag = $Uninstall.IsPresent -or ($env:OPENAVX_UNINSTALL -eq '1') -or ($ExtraArgs -contains '--uninstall')
-$RcFlag = $Rc.IsPresent -or ($env:OPENAVX_RC -eq '1') -or ($ExtraArgs -contains '--rc')
+$Channel = ''
+if ($env:OPENAVX_CHANNEL -match '^(alpha|beta|rc)$') { $Channel = $Matches[1] }
+if ($Alpha.IsPresent -or ($env:OPENAVX_ALPHA -eq '1') -or ($ExtraArgs -contains '--alpha')) { $Channel = 'alpha' }
+if ($Beta.IsPresent -or ($env:OPENAVX_BETA -eq '1') -or ($ExtraArgs -contains '--beta')) { $Channel = 'beta' }
+if ($Rc.IsPresent -or ($env:OPENAVX_RC -eq '1') -or ($ExtraArgs -contains '--rc')) { $Channel = 'rc' }
 
 # ---------------------------------------------------------------------------
 # 1. Detect Architecture
@@ -310,23 +316,23 @@ function Resolve-OpenAvxVersion {
     param([string]$Requested)
 
     if (-not $Requested) {
-        if ($RcFlag) {
+        if ($Channel) {
             try {
-                $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases?per_page=20"
-                $rcRel = $releases | Where-Object { -not $_.draft -and ($_.prerelease -or ($_.tag_name -match '-rc')) } | Select-Object -First 1
-                if ($rcRel -and $rcRel.tag_name) {
-                    $Requested = $rcRel.tag_name
+                $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases?per_page=30"
+                $chanRel = $releases | Where-Object { -not $_.draft -and ($_.tag_name -match "-$Channel([.-]|$)") } | Select-Object -First 1
+                if ($chanRel -and $chanRel.tag_name) {
+                    $Requested = $chanRel.tag_name
                 }
             } catch {
             }
             if (-not $Requested) {
                 $html = (Invoke-WebRequest -Uri "https://github.com/$Repo/releases" -UseBasicParsing).Content
-                if ($html -match "/$Repo/releases/tag/(v[0-9]+\.[0-9]+\.[0-9]+-rc[^""' <]*)") {
+                if ($html -match "/$Repo/releases/tag/(v[0-9]+\.[0-9]+\.[0-9]+-$Channel[^""' <]*)") {
                     $Requested = $Matches[1]
                 }
             }
             if (-not $Requested) {
-                throw "Failed to resolve latest RC release tag from GitHub."
+                throw "No $Channel release found on GitHub."
             }
         } else {
             $resp = Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest" -MaximumRedirection 0 -UseBasicParsing -ErrorAction SilentlyContinue

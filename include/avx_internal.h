@@ -17,7 +17,11 @@
 #include "avx_audio_codec.h"
 #include "avx_video_codec.h"
 
+#ifdef OPENAVX_VERSION_PRERELEASE_STR
+#define OPENAVX_VERSION "openavx v" OPENAVX_VERSION_STRING "-" OPENAVX_VERSION_PRERELEASE_STR
+#else
 #define OPENAVX_VERSION "openavx v" OPENAVX_VERSION_STRING
+#endif
 #define AVX_MAX_SESSIONS 32
 #define AVX_DEFAULT_PORT 7960
 #define AVX_MDNS_PORT 5353

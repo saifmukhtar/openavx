@@ -38,11 +38,16 @@ jobs:
 
       - name: Configure CMake
         run: |
+          PRERELEASE=""
+          if [[ "${{ github.ref_name }}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-([A-Za-z0-9.-]+)$ ]]; then
+            PRERELEASE="${BASH_REMATCH[1]}"
+          fi
           cmake -B build -S . \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_EXTENSIONS=OFF \
             -DCMAKE_INSTALL_PREFIX=/usr \
-            -DBUILD_TESTING=ON
+            -DBUILD_TESTING=ON \
+            -DOPENAVX_VERSION_PRERELEASE="${PRERELEASE}"
 
       - name: Build Library, CLI & Tests
         run: cmake --build build -j$(nproc)
@@ -106,12 +111,17 @@ jobs:
 
       - name: Configure Universal 2 Build
         run: |
+          PRERELEASE=""
+          if [[ "${{ github.ref_name }}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-([A-Za-z0-9.-]+)$ ]]; then
+            PRERELEASE="${BASH_REMATCH[1]}"
+          fi
           cmake -B build-macos -S . \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_EXTENSIONS=OFF \
             -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
             -DCMAKE_INSTALL_PREFIX=/usr/local \
-            -DBUILD_TESTING=ON
+            -DBUILD_TESTING=ON \
+            -DOPENAVX_VERSION_PRERELEASE="${PRERELEASE}"
 
       - name: Compile Universal Binaries & Tests
         run: cmake --build build-macos -j$(sysctl -n hw.ncpu)
@@ -194,7 +204,12 @@ jobs:
           }
 
       - name: Configure CMake
-        run: cmake -B build-win -S . -A x64 -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_EXTENSIONS=OFF -DBUILD_TESTING=ON -DOPENAVX_WINDOWS_FFMPEG_DIR="${{ github.workspace }}/ffmpeg-win"
+        run: |
+          $pre = ''
+          if ('${{ github.ref_name }}' -match '^v[0-9]+\.[0-9]+\.[0-9]+-([A-Za-z0-9.-]+)$') {
+            $pre = $Matches[1]
+          }
+          cmake -B build-win -S . -A x64 -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_EXTENSIONS=OFF -DBUILD_TESTING=ON -DOPENAVX_WINDOWS_FFMPEG_DIR="${{ github.workspace }}/ffmpeg-win" -DOPENAVX_VERSION_PRERELEASE="$pre"
 
       - name: Build Solution & Tests
         run: cmake --build build-win --config Release -j4
