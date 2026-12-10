@@ -1,5 +1,10 @@
 #Requires -Version 5.1
-param([switch]$Uninstall)
+param(
+    [switch]$Uninstall,
+    [switch]$Rc,
+    [Parameter(ValueFromRemainingArguments = $true)]
+    [string[]]$ExtraArgs
+)
 
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -7,7 +12,8 @@ $ErrorActionPreference = 'Stop'
 $Repo = 'saifmukhtar/openavx'
 $Version = $env:OPENAVX_VERSION
 $CustomPrefix = $env:OPENAVX_PREFIX
-$UninstallFlag = $Uninstall.IsPresent -or ($env:OPENAVX_UNINSTALL -eq '1')
+$UninstallFlag = $Uninstall.IsPresent -or ($env:OPENAVX_UNINSTALL -eq '1') -or ($ExtraArgs -contains '--uninstall')
+$RcFlag = $Rc.IsPresent -or ($env:OPENAVX_RC -eq '1') -or ($ExtraArgs -contains '--rc')
 
 # ---------------------------------------------------------------------------
 # 1. Detect Architecture
@@ -81,8 +87,8 @@ function Select-Menu {
 
     Write-Host ""
     Write-Host "Choose installation method (Up/Down arrows + Enter):"
-    $startTop = [Console]::CursorTop
     Draw-Menu -Current $selected -Items $Options
+    $startTop = [Math]::Max(0, [Console]::CursorTop - $Options.Count)
 
     while ($true) {
         $key = [Console]::ReadKey($true)
@@ -304,12 +310,32 @@ function Resolve-OpenAvxVersion {
     param([string]$Requested)
 
     if (-not $Requested) {
-        $resp = Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest" -MaximumRedirection 0 -ErrorAction SilentlyContinue
-        if ($resp -and $resp.Headers['Location']) {
-            $Requested = ($resp.Headers['Location'] -split '/')[-1]
+        if ($RcFlag) {
+            try {
+                $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases?per_page=20"
+                $rcRel = $releases | Where-Object { -not $_.draft -and ($_.prerelease -or ($_.tag_name -match '-rc')) } | Select-Object -First 1
+                if ($rcRel -and $rcRel.tag_name) {
+                    $Requested = $rcRel.tag_name
+                }
+            } catch {
+            }
+            if (-not $Requested) {
+                $html = (Invoke-WebRequest -Uri "https://github.com/$Repo/releases" -UseBasicParsing).Content
+                if ($html -match "/$Repo/releases/tag/(v[0-9]+\.[0-9]+\.[0-9]+-rc[^""' <]*)") {
+                    $Requested = $Matches[1]
+                }
+            }
+            if (-not $Requested) {
+                throw "Failed to resolve latest RC release tag from GitHub."
+            }
         } else {
-            $releaseInfo = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest"
-            $Requested = $releaseInfo.tag_name
+            $resp = Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest" -MaximumRedirection 0 -UseBasicParsing -ErrorAction SilentlyContinue
+            if ($resp -and $resp.Headers['Location']) {
+                $Requested = ($resp.Headers['Location'] -split '/')[-1]
+            } else {
+                $releaseInfo = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest"
+                $Requested = $releaseInfo.tag_name
+            }
         }
     }
 
@@ -321,6 +347,24 @@ function Resolve-OpenAvxVersion {
         return @{ Tag = $Requested; Number = $Requested.Substring(1) }
     }
     return @{ Tag = "v$Requested"; Number = $Requested }
+}
+
+function Resolve-AssetFromSums {
+    param(
+        [string]$SumsPath,
+        [string]$Pattern,
+        [string]$FallbackName
+    )
+
+    foreach ($line in Get-Content -Path $SumsPath) {
+        if ($line -match '^\s*[0-9a-fA-F]{64}\s+(\./)?(.+?)\s*$') {
+            $name = $Matches[2]
+            if ($name -match $Pattern) {
+                return $name
+            }
+        }
+    }
+    return $FallbackName
 }
 
 function Test-Sha256Checksum {
@@ -400,12 +444,12 @@ try {
     $BaseUrl = "https://github.com/$Repo/releases/download/$Tag"
 
     if ($Action -eq 'nsis-silent' -or $Action -eq 'nsis-gui') {
-        $Asset = "openavx-$VerNum-windows-$Arch.exe"
         $SumsPath = Join-Path $TmpDir 'SHA256SUMS'
+        Invoke-WebRequest -Uri "$BaseUrl/SHA256SUMS" -OutFile $SumsPath -UseBasicParsing
+        $Asset = Resolve-AssetFromSums -SumsPath $SumsPath -Pattern ("^openavx-.*-windows-" + [regex]::Escape($Arch) + "\.exe$") -FallbackName "openavx-$VerNum-windows-$Arch.exe"
         $InstallerPath = Join-Path $TmpDir $Asset
 
-        Write-Host "==> Downloading OpenAVX $Tag (windows/$Arch, $Action)..."
-        Invoke-WebRequest -Uri "$BaseUrl/SHA256SUMS" -OutFile $SumsPath -UseBasicParsing
+        Write-Host "==> Downloading OpenAVX $Tag ($Asset, $Action)..."
         Invoke-WebRequest -Uri "$BaseUrl/$Asset" -OutFile $InstallerPath -UseBasicParsing
         Test-Sha256Checksum -FilePath $InstallerPath -AssetName $Asset -SumsPath $SumsPath
         Write-Host "==> Verified SHA-256 checksum for $Asset"
