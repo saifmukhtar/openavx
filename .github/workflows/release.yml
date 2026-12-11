@@ -461,11 +461,53 @@ jobs:
             echo "$OPENAVX_GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --armor --detach-sign --default-key "$KEY_FPR" release-assets/SHA256SUMS
           fi
 
+      - name: Build Release Notes
+        id: notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 - << 'EOF'
+          import os, pathlib, re
+
+          tag = os.environ["TAG"]
+          base_ver = re.sub(r'^v', '', tag).split('-')[0]
+          is_pre = '-' in tag
+          changelog = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+
+          m = re.search(rf'^## \[{re.escape(base_ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)', changelog, flags=re.M | re.S)
+          body_parts = []
+          if m and m.group(1).strip():
+              body_parts.append(m.group(1).strip())
+
+          install_cmd_sh = "curl -fsSL https://get.openavx.xyz | sh"
+          install_cmd_ps = "irm https://get.openavx.xyz/win | iex"
+          if is_pre:
+              chan = tag.split('-', 1)[1].split('.', 1)[0].lower()
+              if chan in ("alpha", "beta", "rc"):
+                  install_cmd_sh = f"curl -fsSL https://get.openavx.xyz | sh -s -- --{chan}"
+                  install_cmd_ps = f"$env:OPENAVX_{chan.upper()}='1'; irm https://get.openavx.xyz/win | iex"
+
+          body_parts.append(
+              "### Install\n"
+              "**Linux / macOS:**\n"
+              f"```sh\n{install_cmd_sh}\n```\n"
+              "**Windows (PowerShell):**\n"
+              f"```powershell\n{install_cmd_ps}\n```\n"
+              "Checksums are in `SHA256SUMS` (GPG-signed in `SHA256SUMS.asc` with `openavx.asc`)."
+          )
+
+          out = pathlib.Path("release-notes.md")
+          out.write_text("\n\n".join(body_parts) + "\n", encoding="utf-8")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"has_changelog={'true' if (m and m.group(1).strip()) else 'false'}\n")
+          EOF
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: release-assets/*
-          generate_release_notes: true
+          body_path: release-notes.md
+          generate_release_notes: ${{ steps.notes.outputs.has_changelog != 'true' }}
           prerelease: ${{ contains(github.ref_name, '-') }}
           name: OpenAVX ${{ github.ref_name }}
 

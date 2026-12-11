@@ -13,6 +13,6 @@ pkgbase = openavx
 	optdepends = opus: Opus audio codec support
 	optdepends = pipewire: Wayland screen capture and virtual camera support
 	source = openavx-0.5.2.tar.gz::https://github.com/saifmukhtar/openavx/archive/refs/tags/v0.5.2.tar.gz
-	sha256sums = 1488ab863e1cda4faea358a8b99dd776c7815f914bca02bc611111c199ca2c96
+	sha256sums = a096e1e5393eb3976ee59de379891b3b7557e559a86e4b47d9bd46a0d8daf7e4
 
 pkgname = openavx
