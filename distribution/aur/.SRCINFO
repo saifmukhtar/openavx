@@ -1,6 +1,6 @@
 pkgbase = openavx
 	pkgdesc = Open Audio-Video eXchange (OpenAVX) C99 high-performance IP streaming suite
-	pkgver = 0.5.1
+	pkgver = 0.5.2
 	pkgrel = 1
 	url = https://github.com/saifmukhtar/openavx
 	arch = x86_64
@@ -12,7 +12,7 @@ pkgbase = openavx
 	optdepends = ffmpeg: H.264, HEVC, AV1, and AAC codec support
 	optdepends = opus: Opus audio codec support
 	optdepends = pipewire: Wayland screen capture and virtual camera support
-	source = openavx-0.5.1.tar.gz::https://github.com/saifmukhtar/openavx/archive/refs/tags/v0.5.1.tar.gz
+	source = openavx-0.5.2.tar.gz::https://github.com/saifmukhtar/openavx/archive/refs/tags/v0.5.2.tar.gz
 	sha256sums = 1488ab863e1cda4faea358a8b99dd776c7815f914bca02bc611111c199ca2c96
 
 pkgname = openavx

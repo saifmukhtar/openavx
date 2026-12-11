@@ -7,16 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-11
+
 ### Added
+- **CLI Diagnostic & Loopback Self-Test (`openavx test`, `#59`):**
+  - Added `openavx test` to report detected hardware/software video and audio codec backends and run autonomous TCP/RUDP/E2EE v2 loopback diagnostics.
 - **Cross-Platform One-Line Installers (`get.openavx.xyz`):**
-  - Replaced `distribution/install.sh` with `distribution/openavx.sh` (interactive arrow-key menu, distro/arch/libc detection, `OPENAVX_PREFIX` support, Arch `.pkg.tar.zst` support, and CMake/Make source fallback).
-  - Added `distribution/openavx.ps1` for Windows (`https://get.openavx.xyz/win`) with SHA-256 verification, silent `/S` or GUI NSIS install modes, and CMake source fallback.
-- **Arch Linux Packaging & Release GPG Signing:**
-  - Added Arch Linux `.pkg.tar.zst` builds (`release.yml`) with detached GPG signatures (`.sig`), `openavx.asc`, and GPG-signed `SHA256SUMS.asc` scoped to the `release` GitHub Environment (`v*` tags only).
+  - Replaced `distribution/install.sh` with `distribution/openavx.sh` (interactive arrow-key menu, distro/arch/libc detection, `OPENAVX_PREFIX` support, pinned release GPG key verification, `--uninstall` with `install-manifest.txt`, `--alpha`/`--beta`/`--rc` channels, Arch `.pkg.tar.zst` support, and CMake/Make source fallback).
+  - Added `distribution/openavx.ps1` for Windows (`https://get.openavx.xyz/win`) with SHA-256 verification, silent `/S` or GUI NSIS install modes, `--uninstall`, `--alpha`/`--beta`/`--rc` channels, automatic `PATH` setup, and CMake source fallback.
+- **Self-Contained Windows Bundles & FFmpeg 9.x Support:**
+  - Bundled Windows MSVC runtime DLLs, FFmpeg shared codec DLLs (`avcodec`/`avutil`/`swresample`), and `libopus 1.6.1` (`opus.dll`) with combined licenses into Windows `.exe` and `.zip` release packages.
+  - Added FFmpeg 9.x (`libavcodec 63` / `libavutil 61`) runtime probing across Linux, macOS, and Windows in `avx_video_avcodec.c` and `avx_audio_codec.c`.
+- **Native Prerelease Versioning & Minimal Library `Makefile` (`#61`):**
+  - Added `OPENAVX_VERSION_PRERELEASE` support in `CMakeLists.txt`, `include/avx_internal.h`, and `release.yml` (including `.deb` `~prerelease` and `.rpm` `0.1.<prerelease>` formatting), and bumped base version to `0.5.2`.
+  - Converted root `Makefile` to a minimal library-only build (`make -j`) and added Arch Linux `.pkg.tar.zst` builds with detached GPG signing (`SHA256SUMS.asc`, `openavx.asc`, `.sig`).
 
 ### Changed
-- **Release Workflow Prerelease & `main` Dispatch Support:**
-  - Decoupled Linux package builds from the `release` environment so `workflow_dispatch` on `main` tests all platform builds, while `-rc` tags publish as GitHub prereleases and skip Homebrew tap updates.
+- **Release Workflow, CI Hardening & Documentation Polish (`#60`):**
+  - Decoupled Linux package builds from the `release` environment so `workflow_dispatch` on `main` tests all platform builds, while `-alpha`/`-beta`/`-rc` tags publish as GitHub prereleases and skip Homebrew tap updates.
+  - Added multi-OS ASan/UBSan/TSan pre-checks, GCC `-Werror` hardening flags, `cppcheck`, and 20-minute CI timeouts.
+  - Rewrote `README.md`, restructured `BENCHMARK.md`, renamed `DERIVATION.md` to `ARCHITECTURE.md`, and updated community docs, issue templates, and `saifmukhtar@openavx.xyz` contact email.
+
+### Fixed
+- **Concurrency Races, Windows Packaging & Android Guard (`#59`, `#60`, `#61`):**
+  - Fixed TSan data races across `avx_send`, `avx_recv`, `avx_send_client`, `avx_wire`, VideoToolbox callback, and concurrency audit tests.
+  - Fixed Windows NSIS default install directory (`OpenAVX`), NSIS `PATH` radiobutton layout, and `openavx.ps1` menu redraw / `-UseBasicParsing` / `Refresh-SessionPath` order.
+  - Guarded POSIX `shm_open`/`shm_unlink` on Android in `avx_virtcam_ipc.c`.
 
 ## [0.5.1] - 2026-12-07
 
@@ -238,7 +254,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Unified `openavx` CLI (`find`, `monitor`, `route`, `pattern`, `gateway`, `server`) with shared banners, `stdout`/`stderr` separation, POSIX TTY color gating, live status tickers, `-q`/`--quiet` support, compatibility symlinks, 43 CTest targets, and 11 libFuzzer harnesses.
 - Multi-OS CI workflow (`ubuntu-22.04`, `macos-15`, `windows-2025`), multi-platform release automation, issue/PR templates, and governance docs (`SECURITY.md`, `MAINTAINERS.md`, `CODE_OF_CONDUCT.md`, `.github/CODEOWNERS`).
 
-[Unreleased]: https://github.com/saifmukhtar/openavx/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/saifmukhtar/openavx/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/saifmukhtar/openavx/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/saifmukhtar/openavx/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/saifmukhtar/openavx/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/saifmukhtar/openavx/compare/v0.4.0...v0.4.1

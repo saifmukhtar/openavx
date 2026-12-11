@@ -1,6 +1,6 @@
 # Maintainer: Saif Mukhtar <saifmukhtar@openavx.xyz>
 pkgname=openavx
-pkgver=0.5.1
+pkgver=0.5.2
 pkgrel=1
 pkgdesc="Open Audio-Video eXchange (OpenAVX) C99 high-performance IP streaming suite"
 arch=('x86_64' 'aarch64')
