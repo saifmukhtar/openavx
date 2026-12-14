@@ -84,6 +84,7 @@ OPENAVX_API avx_tx_instance_t avx_tx_create(const avx_tx_config_t *p_create_sett
         slot->clients[c].tx_exited = true;
         slot->clients[c].pending_close_fd = AVX_INVALID_SOCKET;
         avx_mutex_init(&slot->clients[c].tx_lock);
+        avx_mutex_init(&slot->clients[c].rx_lock);
         avx_cond_init(&slot->clients[c].tx_cond);
     }
     slot->active_clients = 0;
@@ -347,6 +348,7 @@ OPENAVX_API void avx_tx_destroy(avx_tx_instance_t p_instance) {
     for (int c = 0; c < AVX_MAX_CLIENTS; ++c) {
         avx_crypto_tcp_destroy(&slot->clients[c].e2ee_tcp);
         avx_mutex_destroy(&slot->clients[c].tx_lock);
+        avx_mutex_destroy(&slot->clients[c].rx_lock);
         avx_cond_destroy(&slot->clients[c].tx_cond);
     }
 

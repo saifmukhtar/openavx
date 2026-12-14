@@ -294,6 +294,7 @@ typedef struct avx_client_slot_t {
     bool tx_exited;
     avx_socket_t pending_close_fd;
     avx_mutex_t tx_lock;
+    avx_mutex_t rx_lock;
     avx_cond_t tx_cond;
     avx_queue_item_t queue[AVX_CLIENT_QUEUE_DEPTH];
     int queue_head;

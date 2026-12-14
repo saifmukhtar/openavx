@@ -394,14 +394,18 @@ void *avx_send_client_tx_worker(void *arg) {
 
 static ssize_t client_rx_recv_all(avx_send_ctx_t *slot, int c_idx, avx_socket_t fd, void *buf, size_t len,
                                   uint32_t timeout_ms) {
+    avx_mutex_lock(&slot->clients[c_idx].rx_lock);
     avx_mutex_lock(&slot->clients[c_idx].tx_lock);
     if (slot->clients[c_idx].fd != fd) {
         avx_mutex_unlock(&slot->clients[c_idx].tx_lock);
+        avx_mutex_unlock(&slot->clients[c_idx].rx_lock);
         return -1;
     }
     avx_crypto_tcp_ctx_t *e2ee = slot->clients[c_idx].e2ee_tcp.enabled ? &slot->clients[c_idx].e2ee_tcp : NULL;
     avx_mutex_unlock(&slot->clients[c_idx].tx_lock);
-    return avx_crypto_tcp_recv_all(e2ee, fd, buf, len, timeout_ms);
+    ssize_t rc = avx_crypto_tcp_recv_all(e2ee, fd, buf, len, timeout_ms);
+    avx_mutex_unlock(&slot->clients[c_idx].rx_lock);
+    return rc;
 }
 
 /* Background worker polling client sockets and parsing incoming wire commands (PTZ, tally, ping). */
@@ -772,11 +776,13 @@ void *avx_send_listen_worker(void *arg) {
 
         avx_mutex_unlock(&slot->lock);
 
-        /* Join previous thread completely before reusing this slot */
+        /* Join previous thread and wait for any in-flight client_rx read to finish before reusing slot */
         if (join_prev) {
             avx_thread_join(prev_thread);
             avx_client_queue_drain(slot, &slot->clients[assigned_slot]);
         }
+        avx_mutex_lock(&slot->clients[assigned_slot].rx_lock);
+        avx_mutex_unlock(&slot->clients[assigned_slot].rx_lock);
 
         /* Now acquire lock and safely initialize the slot for the new client */
         avx_mutex_lock(&slot->lock);
