@@ -131,8 +131,7 @@ static bool drain_one_packet(avx_framesync_t *fs, uint32_t timeout_ms) {
             if (vf.planes[1] && vf.planes[1] != (uint8_t *)vf.planes[0] + (size_t)vf.width * vf.height * 2 &&
                 vf.fourcc == OAVX_FOURCC_VIDEO_TYPE_UYVA) {
                 memcpy(slot->buf, vf.planes[0], (size_t)vf.width * vf.height * 2);
-                memcpy(slot->buf + (size_t)vf.width * vf.height * 2, vf.planes[1],
-                       (size_t)vf.width * vf.height);
+                memcpy(slot->buf + (size_t)vf.width * vf.height * 2, vf.planes[1], (size_t)vf.width * vf.height);
             } else if (vf.planes[1] && vf.planes[1] != (uint8_t *)vf.planes[0] + (size_t)vf.width * vf.height &&
                        vf.fourcc == OAVX_FOURCC_VIDEO_TYPE_NV12) {
                 memcpy(slot->buf, vf.planes[0], (size_t)vf.width * vf.height);
@@ -205,7 +204,7 @@ static bool drain_one_packet(avx_framesync_t *fs, uint32_t timeout_ms) {
 
 static void *framesync_drain_worker(void *arg) {
     avx_framesync_t *fs = (avx_framesync_t *)arg;
-    while (fs->running) {
+    while (avx_atomic_load_bool(&fs->running)) {
         drain_one_packet(fs, 5);
     }
     return NULL;
@@ -235,11 +234,11 @@ OPENAVX_API avx_sync_instance_t avx_sync_create(avx_rx_instance_t p_receiver) {
         return NULL;
     }
 
-    fs->running = true;
+    avx_atomic_store_bool(&fs->running, true);
     if (avx_thread_create(&fs->drain_thread, framesync_drain_worker, fs) == 0) {
         fs->drain_thread_started = true;
     } else {
-        fs->running = false;
+        avx_atomic_store_bool(&fs->running, false);
         avx_sync_destroy(fs);
         return NULL;
     }
@@ -251,7 +250,7 @@ OPENAVX_API void avx_sync_destroy(avx_sync_instance_t p_instance) {
     if (!p_instance) return;
     avx_framesync_t *fs = (avx_framesync_t *)p_instance;
 
-    fs->running = false;
+    avx_atomic_store_bool(&fs->running, false);
     if (fs->drain_thread_started) {
         avx_thread_join(fs->drain_thread);
         fs->drain_thread_started = false;
