@@ -18,22 +18,30 @@
 #define MAX_AUDIO_CHANNELS OAVX_MAX_AUDIO_CHANNELS
 #define AUDIO_RING_CAPACITY (192000) /* 4 seconds at 48kHz */
 
+typedef struct avx_fs_video_slot_t {
+    oavx_video_frame_t frame;
+    uint8_t *buf;
+    size_t buf_size;
+    char metadata[1024];
+    bool valid;
+} avx_fs_video_slot_t;
+
 typedef struct avx_framesync_t {
     avx_rx_instance_t p_recv;
     avx_mutex_t drain_lock;
     avx_mutex_t video_lock;
     avx_mutex_t audio_lock;
 
-    /* Cached Video Frame */
-    bool has_video;
-    oavx_video_frame_t cached_video;
-    uint8_t *video_data_buf;
-    size_t video_data_buf_size;
-    char cached_metadata[1024];
+    /* Background drain thread */
+    avx_thread_t drain_thread;
+    bool drain_thread_started;
+    volatile bool running;
 
-    /* Caller delivery buffer for video */
-    uint8_t *delivery_video_buf;
-    size_t delivery_video_buf_size;
+    /* Triple-buffered Video Slots (writing -> latest -> active) */
+    avx_fs_video_slot_t video_slots[3];
+    int latest_slot;
+    int active_slot;
+    int write_slot;
 
     /* Cached Audio Jitter Buffer (Planar) */
     int source_sample_rate;
@@ -94,100 +102,112 @@ static inline size_t compute_video_frame_bytes(const oavx_video_frame_t *vf) {
     }
 }
 
-/* Drains incoming video and audio packets non-blocking from network receiver into jitter buffers. */
-static void drain_receiver_frames(avx_framesync_t *fs) {
-    if (!fs->p_recv) return;
-
-    avx_mutex_lock(&fs->drain_lock);
+/* Drains a single packet from network receiver into triple-buffered video / audio jitter buffers. */
+static bool drain_one_packet(avx_framesync_t *fs, uint32_t timeout_ms) {
+    if (!fs->p_recv) return false;
 
     oavx_video_frame_t vf;
     oavx_audio_frame_t af;
     oavx_metadata_frame_t mf;
-
-    while (true) {
-        oavx_frame_type_t ftype = avx_rx_receive(fs->p_recv, &vf, &af, &mf, 0);
-        if (ftype == OAVX_FRAME_TYPE_NONE || ftype == OAVX_FRAME_TYPE_ERROR) {
-            break;
-        }
-
-        if (ftype == OAVX_FRAME_TYPE_VIDEO && vf.planes[0]) {
-            size_t payload_bytes = compute_video_frame_bytes(&vf);
-
-            avx_mutex_lock(&fs->video_lock);
-            if (payload_bytes > 0 && fs->video_data_buf_size < payload_bytes) {
-                uint8_t *nb = (uint8_t *)realloc(fs->video_data_buf, payload_bytes);
-                if (nb) {
-                    fs->video_data_buf = nb;
-                    fs->video_data_buf_size = payload_bytes;
-                }
-            }
-
-            if (payload_bytes > 0 && fs->video_data_buf && fs->video_data_buf_size >= payload_bytes) {
-                if (vf.planes[1] && vf.planes[1] != (uint8_t *)vf.planes[0] + (size_t)vf.width * vf.height * 2 &&
-                    vf.fourcc == OAVX_FOURCC_VIDEO_TYPE_UYVA) {
-                    memcpy(fs->video_data_buf, vf.planes[0], (size_t)vf.width * vf.height * 2);
-                    memcpy(fs->video_data_buf + (size_t)vf.width * vf.height * 2, vf.planes[1],
-                           (size_t)vf.width * vf.height);
-                } else if (vf.planes[1] && vf.planes[1] != (uint8_t *)vf.planes[0] + (size_t)vf.width * vf.height &&
-                           vf.fourcc == OAVX_FOURCC_VIDEO_TYPE_NV12) {
-                    memcpy(fs->video_data_buf, vf.planes[0], (size_t)vf.width * vf.height);
-                    memcpy(fs->video_data_buf + (size_t)vf.width * vf.height, vf.planes[1],
-                           (size_t)vf.width * ((vf.height + 1) / 2));
-                } else {
-                    memcpy(fs->video_data_buf, vf.planes[0], payload_bytes);
-                }
-                fs->cached_video = vf;
-                avx_setup_raw_video_planes(&fs->cached_video, fs->video_data_buf, payload_bytes);
-
-                if (vf.metadata && vf.metadata[0] != '\0') {
-                    snprintf(fs->cached_metadata, sizeof(fs->cached_metadata), "%s", vf.metadata);
-                    fs->cached_video.metadata = fs->cached_metadata;
-                } else {
-                    fs->cached_metadata[0] = '\0';
-                    fs->cached_video.metadata = NULL;
-                }
-                fs->has_video = true;
-            }
-            avx_mutex_unlock(&fs->video_lock);
-            avx_rx_free_video(fs->p_recv, &vf);
-        } else if (ftype == OAVX_FRAME_TYPE_AUDIO && af.planes[0]) {
-            int chs = (int)af.channels;
-            if (chs > MAX_AUDIO_CHANNELS) chs = MAX_AUDIO_CHANNELS;
-            int samples = (int)af.frames;
-
-            avx_mutex_lock(&fs->audio_lock);
-            if (!fs->p_jitter_buf || fs->source_sample_rate != (int)af.sample_rate || fs->source_channels != chs) {
-                if (fs->p_jitter_buf) avx_audio_jitter_destroy(fs->p_jitter_buf);
-                avx_audio_jitter_config_t jcfg = {.sample_rate = (int)af.sample_rate,
-                                                  .channels = chs,
-                                                  .target_cushion_ms = 15,
-                                                  .min_cushion_ms = 5,
-                                                  .max_cushion_ms = 35};
-                fs->p_jitter_buf = avx_audio_jitter_create(&jcfg);
-                fs->source_sample_rate = (int)af.sample_rate;
-                fs->source_channels = chs;
-            }
-
-            size_t stride = (af.stride_bytes > 0) ? (af.stride_bytes / sizeof(float)) : (size_t)samples;
-            const float *in_ch[MAX_AUDIO_CHANNELS];
-            for (int c = 0; c < chs; ++c) {
-                in_ch[c] = af.planes[c] ? (const float *)af.planes[c] : ((const float *)af.planes[0] + c * stride);
-            }
-            for (int c = chs; c < MAX_AUDIO_CHANNELS; ++c) {
-                in_ch[c] = NULL;
-            }
-
-            if (fs->p_jitter_buf) {
-                avx_audio_jitter_push(fs->p_jitter_buf, in_ch, samples);
-            }
-            avx_mutex_unlock(&fs->audio_lock);
-            avx_rx_free_audio(fs->p_recv, &af);
-        } else if (ftype == OAVX_FRAME_TYPE_METADATA) {
-            avx_rx_free_metadata(fs->p_recv, &mf);
-        }
+    oavx_frame_type_t ftype = avx_rx_receive(fs->p_recv, &vf, &af, &mf, timeout_ms);
+    if (ftype == OAVX_FRAME_TYPE_NONE || ftype == OAVX_FRAME_TYPE_ERROR) {
+        return false;
     }
 
-    avx_mutex_unlock(&fs->drain_lock);
+    if (ftype == OAVX_FRAME_TYPE_VIDEO && vf.planes[0]) {
+        size_t payload_bytes = compute_video_frame_bytes(&vf);
+        int w_idx = fs->write_slot;
+        avx_fs_video_slot_t *slot = &fs->video_slots[w_idx];
+
+        if (payload_bytes > 0 && slot->buf_size < payload_bytes) {
+            uint8_t *nb = (uint8_t *)realloc(slot->buf, payload_bytes);
+            if (nb) {
+                slot->buf = nb;
+                slot->buf_size = payload_bytes;
+            }
+        }
+
+        if (payload_bytes > 0 && slot->buf && slot->buf_size >= payload_bytes) {
+            if (vf.planes[1] && vf.planes[1] != (uint8_t *)vf.planes[0] + (size_t)vf.width * vf.height * 2 &&
+                vf.fourcc == OAVX_FOURCC_VIDEO_TYPE_UYVA) {
+                memcpy(slot->buf, vf.planes[0], (size_t)vf.width * vf.height * 2);
+                memcpy(slot->buf + (size_t)vf.width * vf.height * 2, vf.planes[1], (size_t)vf.width * vf.height);
+            } else if (vf.planes[1] && vf.planes[1] != (uint8_t *)vf.planes[0] + (size_t)vf.width * vf.height &&
+                       vf.fourcc == OAVX_FOURCC_VIDEO_TYPE_NV12) {
+                memcpy(slot->buf, vf.planes[0], (size_t)vf.width * vf.height);
+                memcpy(slot->buf + (size_t)vf.width * vf.height, vf.planes[1],
+                       (size_t)vf.width * ((vf.height + 1) / 2));
+            } else {
+                memcpy(slot->buf, vf.planes[0], payload_bytes);
+            }
+            slot->frame = vf;
+            avx_setup_raw_video_planes(&slot->frame, slot->buf, payload_bytes);
+
+            if (vf.metadata && vf.metadata[0] != '\0') {
+                snprintf(slot->metadata, sizeof(slot->metadata), "%s", vf.metadata);
+                slot->frame.metadata = slot->metadata;
+            } else {
+                slot->metadata[0] = '\0';
+                slot->frame.metadata = NULL;
+            }
+            slot->valid = true;
+
+            avx_mutex_lock(&fs->video_lock);
+            fs->latest_slot = w_idx;
+            for (int i = 0; i < 3; ++i) {
+                if (i != fs->latest_slot && i != fs->active_slot) {
+                    fs->write_slot = i;
+                    break;
+                }
+            }
+            avx_mutex_unlock(&fs->video_lock);
+        }
+        avx_rx_free_video(fs->p_recv, &vf);
+    } else if (ftype == OAVX_FRAME_TYPE_AUDIO && af.planes[0]) {
+        int chs = (int)af.channels;
+        if (chs > MAX_AUDIO_CHANNELS) chs = MAX_AUDIO_CHANNELS;
+        int samples = (int)af.frames;
+
+        avx_mutex_lock(&fs->audio_lock);
+        if (!fs->p_jitter_buf || fs->source_sample_rate != (int)af.sample_rate || fs->source_channels != chs) {
+            if (fs->p_jitter_buf) avx_audio_jitter_destroy(fs->p_jitter_buf);
+            avx_audio_jitter_config_t jcfg = {.sample_rate = (int)af.sample_rate,
+                                              .channels = chs,
+                                              .target_cushion_ms = 15,
+                                              .min_cushion_ms = 5,
+                                              .max_cushion_ms = 35};
+            fs->p_jitter_buf = avx_audio_jitter_create(&jcfg);
+            fs->source_sample_rate = (int)af.sample_rate;
+            fs->source_channels = chs;
+        }
+
+        size_t stride = (af.stride_bytes > 0) ? (af.stride_bytes / sizeof(float)) : (size_t)samples;
+        const float *in_ch[MAX_AUDIO_CHANNELS];
+        for (int c = 0; c < chs; ++c) {
+            in_ch[c] = af.planes[c] ? (const float *)af.planes[c] : ((const float *)af.planes[0] + c * stride);
+        }
+        for (int c = chs; c < MAX_AUDIO_CHANNELS; ++c) {
+            in_ch[c] = NULL;
+        }
+
+        if (fs->p_jitter_buf) {
+            avx_audio_jitter_push(fs->p_jitter_buf, in_ch, samples);
+        }
+        avx_mutex_unlock(&fs->audio_lock);
+        avx_rx_free_audio(fs->p_recv, &af);
+    } else if (ftype == OAVX_FRAME_TYPE_METADATA) {
+        avx_rx_free_metadata(fs->p_recv, &mf);
+    }
+
+    return true;
+}
+
+static void *framesync_drain_worker(void *arg) {
+    avx_framesync_t *fs = (avx_framesync_t *)arg;
+    while (avx_atomic_load_bool(&fs->running)) {
+        drain_one_packet(fs, 5);
+    }
+    return NULL;
 }
 
 OPENAVX_API avx_sync_instance_t avx_sync_create(avx_rx_instance_t p_receiver) {
@@ -200,7 +220,9 @@ OPENAVX_API avx_sync_instance_t avx_sync_create(avx_rx_instance_t p_receiver) {
     avx_mutex_init(&fs->drain_lock);
     avx_mutex_init(&fs->video_lock);
     avx_mutex_init(&fs->audio_lock);
-    fs->has_video = false;
+    fs->latest_slot = -1;
+    fs->active_slot = -1;
+    fs->write_slot = 0;
     fs->source_sample_rate = 48000;
     fs->source_channels = 2;
 
@@ -212,6 +234,15 @@ OPENAVX_API avx_sync_instance_t avx_sync_create(avx_rx_instance_t p_receiver) {
         return NULL;
     }
 
+    avx_atomic_store_bool(&fs->running, true);
+    if (avx_thread_create(&fs->drain_thread, framesync_drain_worker, fs) == 0) {
+        fs->drain_thread_started = true;
+    } else {
+        avx_atomic_store_bool(&fs->running, false);
+        avx_sync_destroy(fs);
+        return NULL;
+    }
+
     return (avx_sync_instance_t)fs;
 }
 
@@ -219,16 +250,22 @@ OPENAVX_API void avx_sync_destroy(avx_sync_instance_t p_instance) {
     if (!p_instance) return;
     avx_framesync_t *fs = (avx_framesync_t *)p_instance;
 
+    avx_atomic_store_bool(&fs->running, false);
+    if (fs->drain_thread_started) {
+        avx_thread_join(fs->drain_thread);
+        fs->drain_thread_started = false;
+    }
+
     avx_mutex_lock(&fs->drain_lock);
     avx_mutex_lock(&fs->video_lock);
     avx_mutex_lock(&fs->audio_lock);
-    if (fs->video_data_buf) {
-        free(fs->video_data_buf);
-        fs->video_data_buf = NULL;
-    }
-    if (fs->delivery_video_buf) {
-        free(fs->delivery_video_buf);
-        fs->delivery_video_buf = NULL;
+    for (int i = 0; i < 3; ++i) {
+        if (fs->video_slots[i].buf) {
+            free(fs->video_slots[i].buf);
+            fs->video_slots[i].buf = NULL;
+            fs->video_slots[i].buf_size = 0;
+        }
+        fs->video_slots[i].valid = false;
     }
     if (fs->p_jitter_buf) {
         avx_audio_jitter_destroy(fs->p_jitter_buf);
@@ -266,37 +303,26 @@ void avx_sync_capture_video(avx_sync_instance_t p_instance, oavx_video_frame_t *
     if (!p_instance || !p_video_data) return;
     avx_framesync_t *fs = (avx_framesync_t *)p_instance;
 
-    drain_receiver_frames(fs);
-
     avx_mutex_lock(&fs->video_lock);
-    if (!fs->has_video || !fs->cached_video.planes[0]) {
+    if (fs->latest_slot < 0 || !fs->video_slots[fs->latest_slot].valid ||
+        !fs->video_slots[fs->latest_slot].frame.planes[0]) {
         memset(p_video_data, 0, sizeof(*p_video_data));
         avx_mutex_unlock(&fs->video_lock);
         return;
     }
 
-    size_t payload_bytes = compute_video_frame_bytes(&fs->cached_video);
-    if (payload_bytes > 0 && fs->delivery_video_buf_size < payload_bytes) {
-        uint8_t *nb = (uint8_t *)realloc(fs->delivery_video_buf, payload_bytes);
-        if (nb) {
-            fs->delivery_video_buf = nb;
-            fs->delivery_video_buf_size = payload_bytes;
-        }
-    }
-
-    if (payload_bytes > 0 && fs->delivery_video_buf && fs->delivery_video_buf_size >= payload_bytes) {
-        memcpy(fs->delivery_video_buf, fs->cached_video.planes[0], payload_bytes);
-        *p_video_data = fs->cached_video;
-        avx_setup_raw_video_planes(p_video_data, fs->delivery_video_buf, payload_bytes);
-    } else {
-        memset(p_video_data, 0, sizeof(*p_video_data));
-    }
-
+    fs->active_slot = fs->latest_slot;
+    *p_video_data = fs->video_slots[fs->active_slot].frame;
     avx_mutex_unlock(&fs->video_lock);
 }
 
 void avx_sync_free_video(avx_sync_instance_t p_instance, oavx_video_frame_t *p_video_data) {
-    (void)p_instance;
+    if (p_instance) {
+        avx_framesync_t *fs = (avx_framesync_t *)p_instance;
+        avx_mutex_lock(&fs->video_lock);
+        fs->active_slot = -1;
+        avx_mutex_unlock(&fs->video_lock);
+    }
     if (p_video_data) {
         p_video_data->planes[0] = NULL;
         p_video_data->planes[1] = NULL;
@@ -318,8 +344,6 @@ void avx_sync_capture_audio(avx_sync_instance_t p_instance, oavx_audio_frame_t *
         target_channels = MAX_AUDIO_CHANNELS;
     }
     avx_framesync_t *fs = (avx_framesync_t *)p_instance;
-
-    drain_receiver_frames(fs);
 
     avx_mutex_lock(&fs->audio_lock);
 
@@ -465,7 +489,6 @@ int avx_sync_audio_queue_depth(avx_sync_instance_t p_instance) {
     if (!p_instance) return 0;
     avx_framesync_t *fs = (avx_framesync_t *)p_instance;
 
-    drain_receiver_frames(fs);
     avx_mutex_lock(&fs->audio_lock);
     int depth = fs->p_jitter_buf ? avx_audio_jitter_get_depth_samples(fs->p_jitter_buf) : 0;
     avx_mutex_unlock(&fs->audio_lock);
