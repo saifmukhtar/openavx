@@ -23,6 +23,11 @@
 #include "avx_speedhq.h"
 #include "avx_simd.h"
 
+#if defined(__x86_64__) || defined(_M_X64)
+#include <immintrin.h>
+#define SHQ_HAS_X86_SIMD 1
+#endif
+
 /* SpeedHQ unscaled base quantization matrix (MPEG-2 intra baseline) */
 static const uint8_t s_unscaled_quant_matrix[64] = {16, 16, 19, 22, 26, 27, 29, 34, 16, 16, 22, 24, 27, 29, 34, 37,
                                                     19, 22, 26, 27, 29, 34, 34, 38, 22, 22, 26, 27, 29, 34, 37, 40,
@@ -34,6 +39,14 @@ static const uint8_t s_zigzag[64] = {0,  1,  8,  16, 9,  2,  3,  10, 17, 24, 32,
                                      12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6,  7,  14, 21, 28,
                                      35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51,
                                      58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63};
+
+#if defined(SHQ_HAS_X86_SIMD)
+/* Inverse Zig-Zag: natural 8x8 index -> zigzag index */
+static const uint8_t s_nat_to_zz[64] = {0,  1,  5,  6,  14, 15, 27, 28, 2,  4,  7,  13, 16, 26, 29, 42,
+                                        3,  8,  12, 17, 25, 30, 41, 43, 9,  11, 18, 24, 31, 40, 44, 53,
+                                        10, 19, 23, 32, 39, 45, 52, 54, 20, 22, 33, 38, 46, 51, 55, 60,
+                                        21, 34, 37, 47, 50, 56, 59, 61, 35, 36, 48, 49, 57, 58, 62, 63};
+#endif
 
 /* SpeedHQ AC Variable Length Coding Entry */
 typedef struct {
@@ -257,12 +270,16 @@ typedef struct {
     uint32_t quant_zz[64];
     uint32_t mul_zz[64];
     int32_t dec_quant_zz[64];
+    int16_t thresh_nat[64]; /* eq - 1 in natural 8x8 order for AVX2 cmpgt */
+    bool use_avx2;
 } avx_shq_quant_ctx_t;
 
 static inline void speedhq_prepare_quant_ctx(avx_shq_quant_ctx_t *qctx, int qscale) {
     qctx->quant_zz[0] = 1;
     qctx->mul_zz[0] = 0x80000000U;
     qctx->dec_quant_zz[0] = 1;
+    qctx->thresh_nat[0] = 0x7FFF;
+    qctx->use_avx2 = (avx_simd_get_caps() == AVX_SIMD_AVX2);
     for (int i = 1; i < 64; ++i) {
         int mat = s_unscaled_quant_matrix[s_zigzag[i]];
         int dq = (mat * qscale) / 16;
@@ -270,6 +287,8 @@ static inline void speedhq_prepare_quant_ctx(avx_shq_quant_ctx_t *qctx, int qsca
         qctx->dec_quant_zz[i] = (int32_t)dq;
         qctx->quant_zz[i] = (uint32_t)eq;
         qctx->mul_zz[i] = (uint32_t)(((1ULL << 31) + (uint32_t)eq - 1ULL) / (uint32_t)eq);
+        int t = eq - 1;
+        qctx->thresh_nat[s_zigzag[i]] = (int16_t)((t > 32767) ? 32767 : t);
     }
 }
 
@@ -357,52 +376,218 @@ static inline void encode_dc_diff(avx_bitwriter_t *bw, int diff, int component) 
     bitwriter_put_le(bw, index, (uint32_t)extra);
 }
 
+/* Fast local-register bit append when caller already ensured >= 256 bytes room */
+#define BW_PUT_FAST(dst_ptr, bbuf, bcnt, nbits, v)                                                                     \
+    do {                                                                                                               \
+        (bbuf) |= ((uint64_t)(v)) << (bcnt);                                                                           \
+        (bcnt) += (nbits);                                                                                             \
+        if ((bcnt) >= 32) {                                                                                            \
+            uint32_t _lo = (uint32_t)(bbuf);                                                                           \
+            (dst_ptr)[0] = (uint8_t)(_lo);                                                                             \
+            (dst_ptr)[1] = (uint8_t)(_lo >> 8);                                                                        \
+            (dst_ptr)[2] = (uint8_t)(_lo >> 16);                                                                       \
+            (dst_ptr)[3] = (uint8_t)(_lo >> 24);                                                                       \
+            (dst_ptr) += 4;                                                                                            \
+            (bbuf) >>= 32;                                                                                             \
+            (bcnt) -= 32;                                                                                              \
+        }                                                                                                              \
+    } while (0)
+
+#if defined(SHQ_HAS_X86_SIMD)
+static inline int shq_ctzll(uint64_t x) {
+#if defined(__GNUC__) || defined(__clang__)
+    return __builtin_ctzll(x);
+#elif defined(_MSC_VER) && defined(_M_X64)
+    unsigned long idx;
+    _BitScanForward64(&idx, x);
+    return (int)idx;
+#else
+    int n = 0;
+    while ((x & 1ULL) == 0ULL) {
+        x >>= 1;
+        n++;
+    }
+    return n;
+#endif
+}
+
+AVX_TARGET_AVX2
+static uint64_t shq_avx2_nz_mask(const int16_t block[64], const int16_t thresh_nat[64]) {
+    __m256i v0 = _mm256_abs_epi16(_mm256_loadu_si256((const __m256i *)&block[0]));
+    __m256i v1 = _mm256_abs_epi16(_mm256_loadu_si256((const __m256i *)&block[16]));
+    __m256i v2 = _mm256_abs_epi16(_mm256_loadu_si256((const __m256i *)&block[32]));
+    __m256i v3 = _mm256_abs_epi16(_mm256_loadu_si256((const __m256i *)&block[48]));
+
+    __m256i t0 = _mm256_loadu_si256((const __m256i *)&thresh_nat[0]);
+    __m256i t1 = _mm256_loadu_si256((const __m256i *)&thresh_nat[16]);
+    __m256i t2 = _mm256_loadu_si256((const __m256i *)&thresh_nat[32]);
+    __m256i t3 = _mm256_loadu_si256((const __m256i *)&thresh_nat[48]);
+
+    __m256i c0 = _mm256_cmpgt_epi16(v0, t0);
+    __m256i c1 = _mm256_cmpgt_epi16(v1, t1);
+    __m256i c2 = _mm256_cmpgt_epi16(v2, t2);
+    __m256i c3 = _mm256_cmpgt_epi16(v3, t3);
+
+    __m256i p0 = _mm256_permute4x64_epi64(_mm256_packs_epi16(c0, c1), 0xD8);
+    __m256i p1 = _mm256_permute4x64_epi64(_mm256_packs_epi16(c2, c3), 0xD8);
+
+    uint32_t m0 = (uint32_t)_mm256_movemask_epi8(p0);
+    uint32_t m1 = (uint32_t)_mm256_movemask_epi8(p1);
+    return ((uint64_t)m1 << 32) | (uint64_t)m0;
+}
+#endif
+
 /* Encode 8x8 block into bitwriter using precomputed division-free quantization */
 static void encode_block_c99(avx_bitwriter_t *bw, const int16_t block[64], int *last_dc, int component,
                              const avx_shq_quant_ctx_t *qctx) {
+    if (!bitwriter_ensure_room(bw, 256)) {
+        /* Fallback to safe byte-by-byte bitwriter if near fixed capacity limit */
+        int dc = (block[0] + 1) >> 1;
+        int diff = *last_dc - dc;
+        encode_dc_diff(bw, diff, component);
+        *last_dc = dc;
+
+        int run = 0;
+        for (int i = 1; i < 64; ++i) {
+            int32_t val = (int32_t)block[s_zigzag[i]];
+            int sign = (val < 0) ? 1 : 0;
+            uint32_t aval = (uint32_t)(sign ? -val : val);
+            if (aval < qctx->quant_zz[i]) {
+                run++;
+                continue;
+            }
+            uint32_t alevel = (uint32_t)(((uint64_t)aval * (uint64_t)qctx->mul_zz[i]) >> 31);
+            int code_idx = (run < 32 && alevel <= 40U) ? s_shq_enc_lut[run][alevel] : -1;
+            if (code_idx >= 0) {
+                const avx_shq_vlc_entry_t *entry = &s_speedhq_ac_table[code_idx];
+                uint32_t vlc = (uint32_t)entry->code | ((uint32_t)sign << entry->len);
+                bitwriter_put_le(bw, entry->len + 1, vlc);
+            } else {
+                int level = sign ? -(int)alevel : (int)alevel;
+                if (level < -2048) level = -2048;
+                if (level > 2047) level = 2047;
+                uint32_t esc = SPEEDHQ_ESCAPE_CODE | ((uint32_t)run << 6) | ((uint32_t)(level + 2048) << 12);
+                bitwriter_put_le(bw, 24, esc);
+            }
+            run = 0;
+        }
+        bitwriter_put_le(bw, SPEEDHQ_EOB_BITS, SPEEDHQ_EOB_CODE);
+        return;
+    }
+
+    uint64_t bbuf = bw->bit_buf;
+    int bcnt = bw->bit_count;
+    uint8_t *dst = bw->buf + bw->size;
+
     /* 1. DC Coefficient: diff is last_dc - block[0] (opposite in SpeedHQ) */
     int dc = (block[0] + 1) >> 1;
     int diff = *last_dc - dc;
-    encode_dc_diff(bw, diff, component);
     *last_dc = dc;
-
-    /* 2. AC Coefficients (division-free via exact 31-bit fixed-point reciprocals) */
-    int run = 0;
-    for (int i = 1; i < 64; ++i) {
-        int32_t val = (int32_t)block[s_zigzag[i]];
-        int sign = (val < 0) ? 1 : 0;
-        uint32_t aval = (uint32_t)(sign ? -val : val);
-        if (aval < qctx->quant_zz[i]) {
-            run++;
-            continue;
-        }
-
-        uint32_t alevel = (uint32_t)(((uint64_t)aval * (uint64_t)qctx->mul_zz[i]) >> 31);
-
-        /* Check if (run, alevel) matches precomputed VLC table via O(1) LUT */
-        int code_idx = -1;
-        if (run < 32 && alevel <= 40U) {
-            code_idx = s_shq_enc_lut[run][alevel];
-        }
-
-        if (code_idx >= 0) {
-            /* Emit VLC code + sign bit */
-            const avx_shq_vlc_entry_t *entry = &s_speedhq_ac_table[code_idx];
-            uint32_t vlc = (uint32_t)entry->code | ((uint32_t)sign << entry->len);
-            bitwriter_put_le(bw, entry->len + 1, vlc);
-        } else {
-            /* Emit Escape (0x20, 6 bits) + run (6 bits) + (level + 2048) (12 bits) */
-            int level = sign ? -(int)alevel : (int)alevel;
-            if (level < -2048) level = -2048;
-            if (level > 2047) level = 2047;
-            uint32_t esc = SPEEDHQ_ESCAPE_CODE | ((uint32_t)run << 6) | ((uint32_t)(level + 2048) << 12);
-            bitwriter_put_le(bw, 24, esc);
-        }
-        run = 0;
+    if (diff == 0) {
+        if (component == 0)
+            BW_PUT_FAST(dst, bbuf, bcnt, s_dc_lum_bits[0], s_dc_lum_code[0]);
+        else
+            BW_PUT_FAST(dst, bbuf, bcnt, s_dc_chr_bits[0], s_dc_chr_code[0]);
+    } else {
+        int abs_d = diff < 0 ? -diff : diff;
+#if defined(__GNUC__) || defined(__clang__)
+        int index = (abs_d >= 2048) ? 11 : (32 - __builtin_clz((unsigned)abs_d));
+#else
+        int index = 0;
+        while ((1 << index) <= abs_d && index < 11)
+            index++;
+#endif
+        uint32_t extra = (uint32_t)(diff > 0 ? diff : (diff - 1) & ((1 << index) - 1));
+        if (component == 0)
+            BW_PUT_FAST(dst, bbuf, bcnt, s_dc_lum_bits[index], s_dc_lum_code[index]);
+        else
+            BW_PUT_FAST(dst, bbuf, bcnt, s_dc_chr_bits[index], s_dc_chr_code[index]);
+        BW_PUT_FAST(dst, bbuf, bcnt, index, extra);
     }
 
-    /* 3. End-Of-Block (EOB): 4 bits (0x0006) */
-    bitwriter_put_le(bw, SPEEDHQ_EOB_BITS, SPEEDHQ_EOB_CODE);
+    /* 2. AC Coefficients: AVX2 bitmask zero-skip when available, scalar early-EOB fallback */
+#if defined(SHQ_HAS_X86_SIMD)
+    if (qctx->use_avx2) {
+        uint64_t nat_mask = shq_avx2_nz_mask(block, qctx->thresh_nat) & ~1ULL;
+        if (nat_mask != 0) {
+            uint64_t zz_mask = 0;
+            while (nat_mask) {
+                int nat_idx = shq_ctzll(nat_mask);
+                nat_mask &= nat_mask - 1ULL;
+                zz_mask |= (1ULL << s_nat_to_zz[nat_idx]);
+            }
+            int prev_zz = 0;
+            while (zz_mask) {
+                int i = shq_ctzll(zz_mask);
+                zz_mask &= zz_mask - 1ULL;
+                int run = i - prev_zz - 1;
+                prev_zz = i;
+
+                int32_t val = (int32_t)block[s_zigzag[i]];
+                int sign = (val < 0) ? 1 : 0;
+                uint32_t aval = (uint32_t)(sign ? -val : val);
+                uint32_t alevel = (uint32_t)(((uint64_t)aval * (uint64_t)qctx->mul_zz[i]) >> 31);
+
+                int code_idx = (run < 32 && alevel <= 40U) ? s_shq_enc_lut[run][alevel] : -1;
+                if (code_idx >= 0) {
+                    const avx_shq_vlc_entry_t *entry = &s_speedhq_ac_table[code_idx];
+                    uint32_t vlc = (uint32_t)entry->code | ((uint32_t)sign << entry->len);
+                    BW_PUT_FAST(dst, bbuf, bcnt, entry->len + 1, vlc);
+                } else {
+                    int level = sign ? -(int)alevel : (int)alevel;
+                    if (level < -2048) level = -2048;
+                    if (level > 2047) level = 2047;
+                    uint32_t esc = SPEEDHQ_ESCAPE_CODE | ((uint32_t)run << 6) | ((uint32_t)(level + 2048) << 12);
+                    BW_PUT_FAST(dst, bbuf, bcnt, 24, esc);
+                }
+            }
+        }
+    } else
+#endif
+    {
+        int last_nz = 63;
+        while (last_nz > 0) {
+            int32_t v = (int32_t)block[s_zigzag[last_nz]];
+            uint32_t q = qctx->quant_zz[last_nz];
+            if ((uint32_t)(v + (int32_t)(q - 1U)) >= (2U * q - 1U)) break;
+            last_nz--;
+        }
+
+        int run = 0;
+        for (int i = 1; i <= last_nz; ++i) {
+            int32_t val = (int32_t)block[s_zigzag[i]];
+            uint32_t q = qctx->quant_zz[i];
+            if ((uint32_t)(val + (int32_t)(q - 1U)) < (2U * q - 1U)) {
+                run++;
+                continue;
+            }
+
+            int sign = (val < 0) ? 1 : 0;
+            uint32_t aval = (uint32_t)(sign ? -val : val);
+            uint32_t alevel = (uint32_t)(((uint64_t)aval * (uint64_t)qctx->mul_zz[i]) >> 31);
+
+            int code_idx = (run < 32 && alevel <= 40U) ? s_shq_enc_lut[run][alevel] : -1;
+            if (code_idx >= 0) {
+                const avx_shq_vlc_entry_t *entry = &s_speedhq_ac_table[code_idx];
+                uint32_t vlc = (uint32_t)entry->code | ((uint32_t)sign << entry->len);
+                BW_PUT_FAST(dst, bbuf, bcnt, entry->len + 1, vlc);
+            } else {
+                int level = sign ? -(int)alevel : (int)alevel;
+                if (level < -2048) level = -2048;
+                if (level > 2047) level = 2047;
+                uint32_t esc = SPEEDHQ_ESCAPE_CODE | ((uint32_t)run << 6) | ((uint32_t)(level + 2048) << 12);
+                BW_PUT_FAST(dst, bbuf, bcnt, 24, esc);
+            }
+            run = 0;
+        }
+    }
+
+    /* 4. End-Of-Block (EOB): 4 bits (0x0006) */
+    BW_PUT_FAST(dst, bbuf, bcnt, SPEEDHQ_EOB_BITS, SPEEDHQ_EOB_CODE);
+
+    bw->bit_buf = bbuf;
+    bw->bit_count = bcnt;
+    bw->size = (size_t)(dst - bw->buf);
 }
 
 /* Helper to decode a single 8x8 DCT block */
