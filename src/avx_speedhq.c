@@ -40,11 +40,13 @@ static const uint8_t s_zigzag[64] = {0,  1,  8,  16, 9,  2,  3,  10, 17, 24, 32,
                                      35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51,
                                      58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63};
 
+#if defined(SHQ_HAS_X86_SIMD)
 /* Inverse Zig-Zag: natural 8x8 index -> zigzag index */
 static const uint8_t s_nat_to_zz[64] = {0,  1,  5,  6,  14, 15, 27, 28, 2,  4,  7,  13, 16, 26, 29, 42,
                                         3,  8,  12, 17, 25, 30, 41, 43, 9,  11, 18, 24, 31, 40, 44, 53,
                                         10, 19, 23, 32, 39, 45, 52, 54, 20, 22, 33, 38, 46, 51, 55, 60,
                                         21, 34, 37, 47, 50, 56, 59, 61, 35, 36, 48, 49, 57, 58, 62, 63};
+#endif
 
 /* SpeedHQ AC Variable Length Coding Entry */
 typedef struct {
@@ -380,7 +382,7 @@ static inline void encode_dc_diff(avx_bitwriter_t *bw, int diff, int component) 
         (bbuf) |= ((uint64_t)(v)) << (bcnt);                                                                           \
         (bcnt) += (nbits);                                                                                             \
         if ((bcnt) >= 32) {                                                                                            \
-            uint32_t _lo = (uint32_t)((bbuf) & 0xFFFFFFFFULL);                                                         \
+            uint32_t _lo = (uint32_t)(bbuf);                                                                           \
             (dst_ptr)[0] = (uint8_t)(_lo);                                                                             \
             (dst_ptr)[1] = (uint8_t)(_lo >> 8);                                                                        \
             (dst_ptr)[2] = (uint8_t)(_lo >> 16);                                                                       \
@@ -391,6 +393,7 @@ static inline void encode_dc_diff(avx_bitwriter_t *bw, int diff, int component) 
         }                                                                                                              \
     } while (0)
 
+#if defined(SHQ_HAS_X86_SIMD)
 static inline int shq_ctzll(uint64_t x) {
 #if defined(__GNUC__) || defined(__clang__)
     return __builtin_ctzll(x);
@@ -408,7 +411,6 @@ static inline int shq_ctzll(uint64_t x) {
 #endif
 }
 
-#if defined(SHQ_HAS_X86_SIMD)
 AVX_TARGET_AVX2
 static uint64_t shq_avx2_nz_mask(const int16_t block[64], const int16_t thresh_nat[64]) {
     __m256i v0 = _mm256_abs_epi16(_mm256_loadu_si256((const __m256i *)&block[0]));
