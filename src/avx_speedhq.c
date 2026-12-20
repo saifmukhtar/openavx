@@ -357,52 +357,135 @@ static inline void encode_dc_diff(avx_bitwriter_t *bw, int diff, int component) 
     bitwriter_put_le(bw, index, (uint32_t)extra);
 }
 
+/* Fast local-register bit append when caller already ensured >= 256 bytes room */
+#define BW_PUT_FAST(dst_ptr, bbuf, bcnt, nbits, v)                                                                     \
+    do {                                                                                                               \
+        (bbuf) |= ((uint64_t)(v)) << (bcnt);                                                                           \
+        (bcnt) += (nbits);                                                                                             \
+        if ((bcnt) >= 32) {                                                                                            \
+            uint32_t _lo = (uint32_t)((bbuf) & 0xFFFFFFFFULL);                                                         \
+            (dst_ptr)[0] = (uint8_t)(_lo);                                                                             \
+            (dst_ptr)[1] = (uint8_t)(_lo >> 8);                                                                        \
+            (dst_ptr)[2] = (uint8_t)(_lo >> 16);                                                                       \
+            (dst_ptr)[3] = (uint8_t)(_lo >> 24);                                                                       \
+            (dst_ptr) += 4;                                                                                            \
+            (bbuf) >>= 32;                                                                                             \
+            (bcnt) -= 32;                                                                                              \
+        }                                                                                                              \
+    } while (0)
+
 /* Encode 8x8 block into bitwriter using precomputed division-free quantization */
 static void encode_block_c99(avx_bitwriter_t *bw, const int16_t block[64], int *last_dc, int component,
                              const avx_shq_quant_ctx_t *qctx) {
+    if (!bitwriter_ensure_room(bw, 256)) {
+        /* Fallback to safe byte-by-byte bitwriter if near fixed capacity limit */
+        int dc = (block[0] + 1) >> 1;
+        int diff = *last_dc - dc;
+        encode_dc_diff(bw, diff, component);
+        *last_dc = dc;
+
+        int run = 0;
+        for (int i = 1; i < 64; ++i) {
+            int32_t val = (int32_t)block[s_zigzag[i]];
+            int sign = (val < 0) ? 1 : 0;
+            uint32_t aval = (uint32_t)(sign ? -val : val);
+            if (aval < qctx->quant_zz[i]) {
+                run++;
+                continue;
+            }
+            uint32_t alevel = (uint32_t)(((uint64_t)aval * (uint64_t)qctx->mul_zz[i]) >> 31);
+            int code_idx = (run < 32 && alevel <= 40U) ? s_shq_enc_lut[run][alevel] : -1;
+            if (code_idx >= 0) {
+                const avx_shq_vlc_entry_t *entry = &s_speedhq_ac_table[code_idx];
+                uint32_t vlc = (uint32_t)entry->code | ((uint32_t)sign << entry->len);
+                bitwriter_put_le(bw, entry->len + 1, vlc);
+            } else {
+                int level = sign ? -(int)alevel : (int)alevel;
+                if (level < -2048) level = -2048;
+                if (level > 2047) level = 2047;
+                uint32_t esc = SPEEDHQ_ESCAPE_CODE | ((uint32_t)run << 6) | ((uint32_t)(level + 2048) << 12);
+                bitwriter_put_le(bw, 24, esc);
+            }
+            run = 0;
+        }
+        bitwriter_put_le(bw, SPEEDHQ_EOB_BITS, SPEEDHQ_EOB_CODE);
+        return;
+    }
+
+    uint64_t bbuf = bw->bit_buf;
+    int bcnt = bw->bit_count;
+    uint8_t *dst = bw->buf + bw->size;
+
     /* 1. DC Coefficient: diff is last_dc - block[0] (opposite in SpeedHQ) */
     int dc = (block[0] + 1) >> 1;
     int diff = *last_dc - dc;
-    encode_dc_diff(bw, diff, component);
     *last_dc = dc;
+    if (diff == 0) {
+        if (component == 0)
+            BW_PUT_FAST(dst, bbuf, bcnt, s_dc_lum_bits[0], s_dc_lum_code[0]);
+        else
+            BW_PUT_FAST(dst, bbuf, bcnt, s_dc_chr_bits[0], s_dc_chr_code[0]);
+    } else {
+        int abs_d = diff < 0 ? -diff : diff;
+#if defined(__GNUC__) || defined(__clang__)
+        int index = (abs_d >= 2048) ? 11 : (32 - __builtin_clz((unsigned)abs_d));
+#else
+        int index = 0;
+        while ((1 << index) <= abs_d && index < 11)
+            index++;
+#endif
+        uint32_t extra = (uint32_t)(diff > 0 ? diff : (diff - 1) & ((1 << index) - 1));
+        if (component == 0)
+            BW_PUT_FAST(dst, bbuf, bcnt, s_dc_lum_bits[index], s_dc_lum_code[index]);
+        else
+            BW_PUT_FAST(dst, bbuf, bcnt, s_dc_chr_bits[index], s_dc_chr_code[index]);
+        BW_PUT_FAST(dst, bbuf, bcnt, index, extra);
+    }
 
-    /* 2. AC Coefficients (division-free via exact 31-bit fixed-point reciprocals) */
+    /* 2. Early-EOB scan: find last non-zero AC coefficient in zigzag order */
+    int last_nz = 63;
+    while (last_nz > 0) {
+        int32_t v = (int32_t)block[s_zigzag[last_nz]];
+        uint32_t q = qctx->quant_zz[last_nz];
+        if ((uint32_t)(v + (int32_t)(q - 1U)) >= (2U * q - 1U)) break;
+        last_nz--;
+    }
+
+    /* 3. AC Coefficients up to last_nz (division-free via exact 31-bit fixed-point reciprocals) */
     int run = 0;
-    for (int i = 1; i < 64; ++i) {
+    for (int i = 1; i <= last_nz; ++i) {
         int32_t val = (int32_t)block[s_zigzag[i]];
-        int sign = (val < 0) ? 1 : 0;
-        uint32_t aval = (uint32_t)(sign ? -val : val);
-        if (aval < qctx->quant_zz[i]) {
+        uint32_t q = qctx->quant_zz[i];
+        if ((uint32_t)(val + (int32_t)(q - 1U)) < (2U * q - 1U)) {
             run++;
             continue;
         }
 
+        int sign = (val < 0) ? 1 : 0;
+        uint32_t aval = (uint32_t)(sign ? -val : val);
         uint32_t alevel = (uint32_t)(((uint64_t)aval * (uint64_t)qctx->mul_zz[i]) >> 31);
 
-        /* Check if (run, alevel) matches precomputed VLC table via O(1) LUT */
-        int code_idx = -1;
-        if (run < 32 && alevel <= 40U) {
-            code_idx = s_shq_enc_lut[run][alevel];
-        }
-
+        int code_idx = (run < 32 && alevel <= 40U) ? s_shq_enc_lut[run][alevel] : -1;
         if (code_idx >= 0) {
-            /* Emit VLC code + sign bit */
             const avx_shq_vlc_entry_t *entry = &s_speedhq_ac_table[code_idx];
             uint32_t vlc = (uint32_t)entry->code | ((uint32_t)sign << entry->len);
-            bitwriter_put_le(bw, entry->len + 1, vlc);
+            BW_PUT_FAST(dst, bbuf, bcnt, entry->len + 1, vlc);
         } else {
-            /* Emit Escape (0x20, 6 bits) + run (6 bits) + (level + 2048) (12 bits) */
             int level = sign ? -(int)alevel : (int)alevel;
             if (level < -2048) level = -2048;
             if (level > 2047) level = 2047;
             uint32_t esc = SPEEDHQ_ESCAPE_CODE | ((uint32_t)run << 6) | ((uint32_t)(level + 2048) << 12);
-            bitwriter_put_le(bw, 24, esc);
+            BW_PUT_FAST(dst, bbuf, bcnt, 24, esc);
         }
         run = 0;
     }
 
-    /* 3. End-Of-Block (EOB): 4 bits (0x0006) */
-    bitwriter_put_le(bw, SPEEDHQ_EOB_BITS, SPEEDHQ_EOB_CODE);
+    /* 4. End-Of-Block (EOB): 4 bits (0x0006) */
+    BW_PUT_FAST(dst, bbuf, bcnt, SPEEDHQ_EOB_BITS, SPEEDHQ_EOB_CODE);
+
+    bw->bit_buf = bbuf;
+    bw->bit_count = bcnt;
+    bw->size = (size_t)(dst - bw->buf);
 }
 
 /* Helper to decode a single 8x8 DCT block */
