@@ -135,6 +135,12 @@ OPENAVX_API int avx_udp_rudp_recv_frame(avx_udp_rudp_receiver_t *r, const void *
 OPENAVX_API void avx_udp_rudp_sender_set_fec(avx_udp_rudp_sender_t *s, const avx_fec_config_t *cfg);
 
 /**
+ * Configures token-bucket packet pacing on the RUDP sender.
+ * bitrate_bps: Target pacing rate in bits per second (0 = unpaced).
+ */
+OPENAVX_API void avx_udp_rudp_sender_set_pacing_rate(avx_udp_rudp_sender_t *s, uint32_t bitrate_bps);
+
+/**
  * Configures forward error correction (FEC) on the RUDP receiver.
  * If cfg is NULL or cfg->enabled is false, FEC reconstruction is disabled.
  */

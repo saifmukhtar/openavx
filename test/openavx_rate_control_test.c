@@ -329,6 +329,153 @@ static void test_transmitter_in_loop_rate_control(void) {
     printf("    -> Transmitter in-loop rate controller verified successfully.\n");
 }
 
+/* -------------------------------------------------------------------------- */
+/* Test 7: min_rtt_ms Must Not Absorb Standing Bufferbloat After >10s/30s      */
+/* -------------------------------------------------------------------------- */
+static void test_min_rtt_standing_queue_not_absorbed(void) {
+    printf("[*] 7. Testing min_rtt_ms Windowing Under Standing Bufferbloat...\n");
+
+    avx_rate_controller_config_t cfg = {.min_bitrate_bps = 2000000,
+                                        .max_bitrate_bps = 100000000,
+                                        .start_bitrate_bps = 50000000,
+                                        .target_fps = 60.0f,
+                                        .min_quality = 30,
+                                        .max_quality = 96,
+                                        .fec_auto_tune = true};
+
+    avx_rate_controller_t *c = avx_rate_controller_create(&cfg);
+    assert(c != NULL);
+
+    int64_t now_ms = 1000;
+    avx_rudp_telemetry_t telem;
+    memset(&telem, 0, sizeof(telem));
+    telem.srtt_ms = 20;
+    telem.packets_sent = 500;
+    avx_rate_controller_update_telemetry(c, &telem, now_ms);
+
+    /* Sustain 120 ms RTT (100 ms queuing delay above 20 ms baseline) for 35 seconds */
+    for (int step = 0; step < 350; ++step) {
+        now_ms += 100;
+        telem.packets_sent += 200;
+        telem.srtt_ms = 120;
+        avx_rate_controller_update_telemetry(c, &telem, now_ms);
+    }
+
+    avx_wan_congestion_state_t st = avx_rate_controller_get_congestion_state(c);
+    uint32_t br = avx_rate_controller_get_target_bitrate(c);
+    printf("    -> After 35s sustained queue: state=%d (expected OVERUSE=2), br=%.2f Mbps\n", st,
+           (double)br / 1000000.0);
+
+    assert(st == AVX_WAN_CONG_OVERUSE);
+    assert(br == cfg.min_bitrate_bps);
+
+    avx_rate_controller_destroy(c);
+    printf("    -> min_rtt_ms properly preserved under standing congestion.\n");
+}
+
+/* -------------------------------------------------------------------------- */
+/* Test 8: AKXU Feedback lost_packets Propagation (Cumulative + Dedup/OOO)     */
+/* -------------------------------------------------------------------------- */
+static void test_akxu_feedback_loss_propagation(void) {
+    printf("[*] 8. Testing AKXU Feedback lost_packets Propagation...\n");
+
+    avx_socket_t tx_sock = avx_udp_create_socket(0, true);
+    avx_socket_t rx_sock = avx_udp_create_socket(0, true);
+    assert(tx_sock != AVX_INVALID_SOCKET && rx_sock != AVX_INVALID_SOCKET);
+
+    struct sockaddr_storage tx_addr;
+    socklen_t tx_len = sizeof(tx_addr);
+    memset(&tx_addr, 0, sizeof(tx_addr));
+    assert(getsockname(tx_sock, (struct sockaddr *)&tx_addr, &tx_len) == 0);
+    if (tx_addr.ss_family == AF_INET) {
+        ((struct sockaddr_in *)&tx_addr)->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    } else if (tx_addr.ss_family == AF_INET6) {
+        ((struct sockaddr_in6 *)&tx_addr)->sin6_addr = in6addr_loopback;
+    }
+
+    avx_udp_rudp_sender_t *s = avx_udp_rudp_sender_create(tx_sock, 8);
+    assert(s != NULL);
+
+    uint32_t samples[4] = {5, 5, 3, 12}; /* initial=5, dup=5, OOO regression=3, advance=12 */
+    for (int i = 0; i < 4; ++i) {
+        avx_udp_feedback_t fb;
+        memset(&fb, 0, sizeof(fb));
+        fb.magic = AVX_UDP_ACK_MAGIC;
+        fb.echo_ts_ms = (uint16_t)(avx_time_ms() & 0xFFFF);
+        fb.lost_packets = samples[i];
+        ssize_t sent = sendto(rx_sock, (const char *)&fb, sizeof(fb), 0, (const struct sockaddr *)&tx_addr, tx_len);
+        assert(sent == (ssize_t)sizeof(fb));
+    }
+
+    avx_sleep_ms(5);
+    avx_udp_rudp_sender_service_nacks(s);
+
+    avx_rudp_telemetry_t telem;
+    memset(&telem, 0, sizeof(telem));
+    assert(avx_udp_rudp_sender_get_telemetry(s, &telem));
+    printf("    -> Sender packets_lost=%llu (expected 12), packets_recv=%llu\n", (unsigned long long)telem.packets_lost,
+           (unsigned long long)telem.packets_recv);
+    assert(telem.packets_lost == 12);
+    assert(telem.packets_recv >= 4);
+
+    avx_udp_rudp_sender_destroy(s);
+    avx_socket_close(rx_sock);
+    avx_socket_close(tx_sock);
+    printf("    -> AKXU cumulative loss feedback propagated accurately.\n");
+}
+
+/* -------------------------------------------------------------------------- */
+/* Test 9: Token-Bucket Pacing Limits Burst Rate in avx_udp_rudp_send_frame    */
+/* -------------------------------------------------------------------------- */
+static void test_rudp_sender_token_bucket_pacing(void) {
+    printf("[*] 9. Testing RUDP Sender Token-Bucket Pacing...\n");
+
+    avx_socket_t tx_sock = avx_udp_create_socket(0, true);
+    avx_socket_t rx_sock = avx_udp_create_socket(0, true);
+    assert(tx_sock != AVX_INVALID_SOCKET && rx_sock != AVX_INVALID_SOCKET);
+
+    struct sockaddr_storage rx_addr;
+    socklen_t rx_len = sizeof(rx_addr);
+    memset(&rx_addr, 0, sizeof(rx_addr));
+    assert(getsockname(rx_sock, (struct sockaddr *)&rx_addr, &rx_len) == 0);
+    if (rx_addr.ss_family == AF_INET) {
+        ((struct sockaddr_in *)&rx_addr)->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    } else if (rx_addr.ss_family == AF_INET6) {
+        ((struct sockaddr_in6 *)&rx_addr)->sin6_addr = in6addr_loopback;
+    }
+
+    avx_udp_rudp_sender_t *s = avx_udp_rudp_sender_create(tx_sock, 8);
+    assert(s != NULL);
+
+    /* 8 Mbps = 1 MB/s -> 100 KB payload (~10 ms burst budget) should take >= 70 ms */
+    const size_t payload_len = 100 * 1024;
+    uint8_t *payload = (uint8_t *)calloc(1, payload_len);
+    assert(payload != NULL);
+
+    avx_udp_rudp_sender_set_pacing_rate(s, 8000000);
+    int64_t t0_ns = avx_time_ns();
+    int rc = avx_udp_rudp_send_frame(s, &rx_addr, 1, OAVX_FOURCC_VIDEO_TYPE_SHQ2, 0, payload, payload_len);
+    int64_t elapsed_ms = (avx_time_ns() - t0_ns) / 1000000LL;
+    assert(rc == 0);
+
+    printf("    -> 100 KB paced at 8 Mbps took %lld ms (expected >= 70 ms)\n", (long long)elapsed_ms);
+    assert(elapsed_ms >= 70);
+
+    /* Disabling pacing (rate=0) should send immediately */
+    avx_udp_rudp_sender_set_pacing_rate(s, 0);
+    t0_ns = avx_time_ns();
+    rc = avx_udp_rudp_send_frame(s, &rx_addr, 2, OAVX_FOURCC_VIDEO_TYPE_SHQ2, 0, payload, payload_len);
+    int64_t unpaced_ms = (avx_time_ns() - t0_ns) / 1000000LL;
+    assert(rc == 0);
+    printf("    -> 100 KB unpaced took %lld ms\n", (long long)unpaced_ms);
+
+    free(payload);
+    avx_udp_rudp_sender_destroy(s);
+    avx_socket_close(rx_sock);
+    avx_socket_close(tx_sock);
+    printf("    -> Token-bucket pacing verified successfully.\n");
+}
+
 int main(void) {
     printf("===================================================================\n");
     printf("  OpenAVX Adaptive Bitrate & Dynamic FEC Controller Suite          \n");
@@ -340,6 +487,9 @@ int main(void) {
     test_fec_density_auto_tuning();
     test_rudp_sender_adaptation_integration();
     test_transmitter_in_loop_rate_control();
+    test_min_rtt_standing_queue_not_absorbed();
+    test_akxu_feedback_loss_propagation();
+    test_rudp_sender_token_bucket_pacing();
 
     printf("\n>>> ALL RATE CONTROL TESTS PASSED SUCCESSFULLY! <<<\n");
     return 0;

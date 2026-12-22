@@ -117,10 +117,13 @@ void avx_rate_controller_update_telemetry(avx_rate_controller_t *c, const avx_ru
     c->srtt_ms = telem->srtt_ms;
     c->rttvar_ms = telem->rttvar_ms;
 
-    /* 1. Track minimum baseline RTT (physical propagation delay without queue bufferbloat) */
+    /* 1. Track minimum baseline RTT (physical propagation delay without queue bufferbloat).
+     * Never expire min_rtt_ms upward while congested/losing packets, so standing queuing
+     * delay cannot be absorbed as the baseline propagation delay. */
     if (telem->srtt_ms > 0) {
-        if (c->min_rtt_ms == 0 || telem->srtt_ms < c->min_rtt_ms ||
-            (c->min_rtt_ts_ms > 0 && (now_ms - c->min_rtt_ts_ms) > 10000)) {
+        bool allow_expire = (c->min_rtt_ts_ms > 0 && (now_ms - c->min_rtt_ts_ms) > 30000 &&
+                             c->congestion_state == AVX_WAN_CONG_NORMAL && c->loss_ratio < 0.02f);
+        if (c->min_rtt_ms == 0 || telem->srtt_ms < c->min_rtt_ms || allow_expire) {
             c->min_rtt_ms = telem->srtt_ms;
             c->min_rtt_ts_ms = now_ms;
         }
@@ -275,10 +278,15 @@ avx_wan_congestion_state_t avx_rate_controller_get_congestion_state(const avx_ra
     return st;
 }
 
-/* Pushes updated pacing rate, congestion window, and FEC matrices to active RUDP sender. */
+/* Pushes updated pacing rate and FEC matrices to active RUDP sender.
+ * Only enforce token-bucket pacing while under PRESSURE/OVERUSE so healthy
+ * LAN/loopback streams are never artificially capped at start_bitrate_bps. */
 void avx_rate_controller_apply_to_sender(const avx_rate_controller_t *c, avx_udp_rudp_sender_t *s) {
     if (!c || !s) return;
     avx_fec_config_t fec;
     avx_rate_controller_get_fec_config(c, &fec);
     avx_udp_rudp_sender_set_fec(s, &fec);
+    avx_wan_congestion_state_t st = avx_rate_controller_get_congestion_state(c);
+    uint32_t pace_bps = (st != AVX_WAN_CONG_NORMAL) ? avx_rate_controller_get_target_bitrate(c) : 0;
+    avx_udp_rudp_sender_set_pacing_rate(s, pace_bps);
 }
