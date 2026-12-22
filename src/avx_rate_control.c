@@ -122,7 +122,7 @@ void avx_rate_controller_update_telemetry(avx_rate_controller_t *c, const avx_ru
      * delay cannot be absorbed as the baseline propagation delay. */
     if (telem->srtt_ms > 0) {
         bool allow_expire = (c->min_rtt_ts_ms > 0 && (now_ms - c->min_rtt_ts_ms) > 30000 &&
-                             c->congestion_state == AVX_WAN_CONG_NORMAL && c->loss_ratio < 0.02f);
+                             c->congestion_state == AVX_WAN_CONG_NORMAL && c->loss_ratio < 0.06f);
         if (c->min_rtt_ms == 0 || telem->srtt_ms < c->min_rtt_ms || allow_expire) {
             c->min_rtt_ms = telem->srtt_ms;
             c->min_rtt_ts_ms = now_ms;
@@ -136,14 +136,15 @@ void avx_rate_controller_update_telemetry(avx_rate_controller_t *c, const avx_ru
     if (q_delay < 0.0f) q_delay = 0.0f;
     c->queuing_delay_ms = 0.7f * c->queuing_delay_ms + 0.3f * q_delay;
 
-    /* 3. Compute differential packet loss ratio over elapsed window */
+    /* 3. Compute differential packet loss ratio over elapsed window.
+     * Avoid double-counting packets reported in both AKXU packets_lost and NACK packets_retransmitted. */
     uint64_t delta_sent =
         (telem->packets_sent > c->prev_packets_sent) ? (telem->packets_sent - c->prev_packets_sent) : 0;
-    uint64_t delta_lost =
-        ((telem->packets_lost > c->prev_packets_lost) ? (telem->packets_lost - c->prev_packets_lost) : 0) +
-        ((telem->packets_retransmitted > c->prev_packets_retrans)
-             ? (telem->packets_retransmitted - c->prev_packets_retrans)
-             : 0);
+    uint64_t d_lost = (telem->packets_lost > c->prev_packets_lost) ? (telem->packets_lost - c->prev_packets_lost) : 0;
+    uint64_t d_retrans = (telem->packets_retransmitted > c->prev_packets_retrans)
+                             ? (telem->packets_retransmitted - c->prev_packets_retrans)
+                             : 0;
+    uint64_t delta_lost = (d_lost > d_retrans) ? d_lost : d_retrans;
 
     c->prev_packets_sent = telem->packets_sent;
     c->prev_packets_lost = telem->packets_lost;
@@ -155,14 +156,16 @@ void avx_rate_controller_update_telemetry(avx_rate_controller_t *c, const avx_ru
     }
     c->loss_ratio = 0.6f * c->loss_ratio + 0.4f * sample_loss;
 
-    /* 4. GCC Congestion Assessment: delay threshold gamma adaptive to RTT */
+    /* 4. GCC Congestion Assessment: delay threshold gamma adaptive to RTT + symmetric jitter (rttvar_ms),
+     * and loss thresholds above FEC-recoverable ambient WAN/Wi-Fi loss. */
     float gamma = 0.20f * (float)c->min_rtt_ms;
     if (gamma < 15.0f) gamma = 15.0f;
-    if (gamma > 50.0f) gamma = 50.0f;
+    gamma += 2.5f * (float)telem->rttvar_ms;
+    if (gamma > 150.0f) gamma = 150.0f;
 
-    if (c->loss_ratio >= 0.05f || c->queuing_delay_ms >= gamma) {
+    if (c->loss_ratio >= 0.10f || c->queuing_delay_ms >= gamma) {
         c->congestion_state = AVX_WAN_CONG_OVERUSE;
-    } else if (c->loss_ratio >= 0.02f || c->queuing_delay_ms >= (0.6f * gamma)) {
+    } else if (c->loss_ratio >= 0.06f || c->queuing_delay_ms >= (0.6f * gamma)) {
         c->congestion_state = AVX_WAN_CONG_PRESSURE;
     } else {
         c->congestion_state = AVX_WAN_CONG_NORMAL;
