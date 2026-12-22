@@ -651,8 +651,13 @@ OPENAVX_API void avx_tx_send_video(avx_tx_instance_t p_instance, const oavx_vide
                 vcfg.width = req_w;
                 vcfg.height = req_h;
                 uint8_t eff_quality = slot->video_quality;
-                if (eff_quality == 0 && slot->rate_ctl) {
-                    eff_quality = avx_rate_controller_get_quality(slot->rate_ctl);
+                if (slot->rate_ctl) {
+                    uint8_t dynamic_q = avx_rate_controller_get_quality(slot->rate_ctl);
+                    if (eff_quality == 0) {
+                        eff_quality = dynamic_q;
+                    } else if (slot->rudp_sender && dynamic_q < eff_quality) {
+                        eff_quality = dynamic_q;
+                    }
                 }
                 vcfg.quality = eff_quality;
                 vcfg.bitrate_kbps = slot->video_bitrate_kbps;

@@ -99,11 +99,17 @@ void avx_send_profiles_tick(avx_send_ctx_t *slot, int64_t now_ms) {
         }
     }
 
-    /* Auto-tune video encoder quality if user has not set a static quality override */
-    if (slot->video_quality == 0) {
-        uint8_t dynamic_q = avx_rate_controller_get_quality(slot->rate_ctl);
-        if (slot->video_encoder) {
+    /* Auto-tune video encoder quality.
+     * When an explicit video_quality is configured (e.g. 98 from openavx-obs), treat it
+     * as an upper ceiling while RUDP congestion control is active so PRESSURE/OVERUSE
+     * can still back off SpeedHQ bitrate, and recover back toward the user's ceiling. */
+    uint8_t dynamic_q = avx_rate_controller_get_quality(slot->rate_ctl);
+    if (slot->video_encoder) {
+        if (slot->video_quality == 0) {
             avx_video_encoder_set_quality(slot->video_encoder, dynamic_q);
+        } else if (slot->rudp_sender) {
+            uint8_t eff_q = (dynamic_q < slot->video_quality) ? dynamic_q : slot->video_quality;
+            avx_video_encoder_set_quality(slot->video_encoder, eff_q);
         }
     }
 }

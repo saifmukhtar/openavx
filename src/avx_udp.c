@@ -409,9 +409,13 @@ static int avx_udp_calc_frag_count(size_t payload_len, uint16_t *out_frag_count)
     return 0;
 }
 
+static bool rudp_is_pacing_enabled(const avx_udp_rudp_sender_t *s);
+static void rudp_pace_bytes(avx_udp_rudp_sender_t *s, size_t wire_bytes);
+
 static int avx_udp_send_frame_internal(avx_socket_t sock, const void *dest, uint32_t frame_seq, uint32_t fourcc,
                                        int64_t timecode, const void *payload, size_t payload_len, uint16_t send_ts_ms,
-                                       uint16_t srtt_ms, const avx_crypto_rudp_ctx_t *crypto) {
+                                       uint16_t srtt_ms, const avx_crypto_rudp_ctx_t *crypto,
+                                       avx_udp_rudp_sender_t *pacer) {
     if (sock == AVX_INVALID_SOCKET || !dest || (!payload && payload_len > 0)) return -1;
 
     uint16_t frag_count = 0;
@@ -446,11 +450,13 @@ static int avx_udp_send_frame_internal(avx_socket_t sock, const void *dest, uint
 
 #if defined(AVX_HAS_MMSG)
     /* High-performance Linux / BSD batch transmission via sendmmsg() */
+    bool pacing_active = rudp_is_pacing_enabled(pacer);
+    uint16_t max_batch = pacing_active ? 8 : AVX_UDP_BATCH_SIZE;
     uint16_t idx = 0;
     while (idx < frag_count) {
         uint16_t batch_count = frag_count - idx;
-        if (batch_count > AVX_UDP_BATCH_SIZE) {
-            batch_count = AVX_UDP_BATCH_SIZE;
+        if (batch_count > max_batch) {
+            batch_count = max_batch;
         }
 
         avx_udp_header_t hdrs[AVX_UDP_BATCH_SIZE];
@@ -518,6 +524,14 @@ static int avx_udp_send_frame_internal(avx_socket_t sock, const void *dest, uint
             batch_offset += chunk_len;
         }
 
+        if (pacing_active) {
+            size_t batch_wire_bytes = 0;
+            for (uint16_t b = 0; b < batch_count; ++b) {
+                batch_wire_bytes += iovs[b][0].iov_len + iovs[b][1].iov_len;
+            }
+            rudp_pace_bytes(pacer, batch_wire_bytes);
+        }
+
         int sent = sendmmsg(sock, msgs, batch_count, 0);
         if (sent <= 0) {
             return -1;
@@ -566,6 +580,10 @@ static int avx_udp_send_frame_internal(avx_socket_t sock, const void *dest, uint
             }
             send_payload_ptr = enc_buf;
             send_payload_len = enc_len;
+        }
+
+        if (pacer) {
+            rudp_pace_bytes(pacer, sizeof(hdr) + send_payload_len);
         }
 
 #if defined(AVX_OS_WINDOWS)
@@ -625,7 +643,7 @@ static int avx_udp_send_frame_internal(avx_socket_t sock, const void *dest, uint
 int avx_udp_send_frame_e2ee(avx_socket_t sock, const void *dest, uint32_t frame_seq, uint32_t fourcc, int64_t timecode,
                             const void *payload, size_t payload_len, const avx_crypto_rudp_ctx_t *crypto) {
     return avx_udp_send_frame_internal(sock, dest, frame_seq, fourcc, timecode, payload, payload_len,
-                                       (uint16_t)(avx_time_ms() & 0xFFFF), 0, crypto);
+                                       (uint16_t)(avx_time_ms() & 0xFFFF), 0, crypto, NULL);
 }
 
 int avx_udp_send_frame(avx_socket_t sock, const void *dest, uint32_t frame_seq, uint32_t fourcc, int64_t timecode,
@@ -808,7 +826,79 @@ struct avx_udp_rudp_sender_t {
     uint64_t packets_retransmitted;
     uint64_t packets_recovered;
     uint64_t packets_lost;
+    uint32_t last_fb_lost_packets;
+    bool has_fb_lost_packets;
+
+    /* Token-bucket pacing state (driven by avx_rate_controller_t) */
+    uint32_t pacing_rate_bps;
+    double pacing_tokens_bytes;
+    int64_t last_pace_ns;
 };
+
+static double rudp_pacing_burst_bytes(uint32_t pacing_rate_bps) {
+    const double min_burst = (double)(8 * (AVX_UDP_MAX_FRAG_SIZE + sizeof(avx_udp_header_t)));
+    if (pacing_rate_bps == 0) return min_burst;
+    double burst = ((double)pacing_rate_bps / 8.0) * 0.010; /* 10 ms burst budget */
+    return (burst > min_burst) ? burst : min_burst;
+}
+
+static bool rudp_is_pacing_enabled(const avx_udp_rudp_sender_t *s) {
+    if (!s) return false;
+    avx_udp_rudp_sender_t *mut_s = (avx_udp_rudp_sender_t *)s;
+    avx_mutex_lock(&mut_s->lock);
+    bool enabled = (s->pacing_rate_bps > 0);
+    avx_mutex_unlock(&mut_s->lock);
+    return enabled;
+}
+
+static void rudp_pace_bytes(avx_udp_rudp_sender_t *s, size_t wire_bytes) {
+    if (!s || wire_bytes == 0) return;
+
+    while (1) {
+        uint64_t wait_ns = 0;
+
+        avx_mutex_lock(&s->lock);
+        uint32_t rate_bps = s->pacing_rate_bps;
+        if (rate_bps == 0) {
+            avx_mutex_unlock(&s->lock);
+            return;
+        }
+
+        int64_t now_ns = avx_time_ns();
+        double bytes_per_sec = (double)rate_bps / 8.0;
+        double burst_bytes = rudp_pacing_burst_bytes(rate_bps);
+        if (burst_bytes < (double)wire_bytes) {
+            burst_bytes = (double)wire_bytes;
+        }
+
+        if (s->last_pace_ns == 0) {
+            s->last_pace_ns = now_ns;
+            s->pacing_tokens_bytes = burst_bytes;
+        } else if (now_ns > s->last_pace_ns) {
+            double elapsed_sec = (double)(now_ns - s->last_pace_ns) / 1000000000.0;
+            s->pacing_tokens_bytes += elapsed_sec * bytes_per_sec;
+            if (s->pacing_tokens_bytes > burst_bytes) {
+                s->pacing_tokens_bytes = burst_bytes;
+            }
+            s->last_pace_ns = now_ns;
+        }
+
+        if (s->pacing_tokens_bytes >= (double)wire_bytes) {
+            s->pacing_tokens_bytes -= (double)wire_bytes;
+            avx_mutex_unlock(&s->lock);
+            return;
+        }
+
+        double deficit = (double)wire_bytes - s->pacing_tokens_bytes;
+        double needed_ns = (deficit / bytes_per_sec) * 1000000000.0;
+        if (needed_ns > 20000000.0) needed_ns = 20000000.0; /* Cap single sleep to 20 ms */
+        if (needed_ns < 50000.0) needed_ns = 50000.0;       /* Avoid busy spin under 50 us */
+        wait_ns = (uint64_t)needed_ns;
+        avx_mutex_unlock(&s->lock);
+
+        avx_sleep_ns(wait_ns);
+    }
+}
 
 int avx_udp_rudp_sender_set_key(avx_udp_rudp_sender_t *s, const uint8_t key[AVX_CRYPTO_KEY_SIZE],
                                 const uint8_t salt[AVX_CRYPTO_SALT_SIZE]) {
@@ -829,6 +919,22 @@ void avx_udp_rudp_sender_set_fec(avx_udp_rudp_sender_t *s, const avx_fec_config_
         s->fec_cfg.enable_row_fec = cfg->enable_row_fec;
     } else {
         memset(&s->fec_cfg, 0, sizeof(s->fec_cfg));
+    }
+    avx_mutex_unlock(&s->lock);
+}
+
+void avx_udp_rudp_sender_set_pacing_rate(avx_udp_rudp_sender_t *s, uint32_t bitrate_bps) {
+    if (!s) return;
+    avx_mutex_lock(&s->lock);
+    s->pacing_rate_bps = bitrate_bps;
+    if (bitrate_bps == 0) {
+        s->pacing_tokens_bytes = 0.0;
+        s->last_pace_ns = 0;
+    } else {
+        double burst_bytes = rudp_pacing_burst_bytes(bitrate_bps);
+        if (s->pacing_tokens_bytes > burst_bytes) {
+            s->pacing_tokens_bytes = burst_bytes;
+        }
     }
     avx_mutex_unlock(&s->lock);
 }
@@ -919,6 +1025,18 @@ int avx_udp_rudp_sender_service_nacks(avx_udp_rudp_sender_t *s) {
                 const avx_udp_feedback_t *fb = (const avx_udp_feedback_t *)nack_buf;
                 avx_mutex_lock(&s->lock);
                 s->packets_recv++;
+                if (!s->has_fb_lost_packets) {
+                    s->has_fb_lost_packets = true;
+                    s->last_fb_lost_packets = fb->lost_packets;
+                    s->packets_lost += fb->lost_packets;
+                } else {
+                    uint32_t lost_delta = fb->lost_packets - s->last_fb_lost_packets;
+                    /* Accept forward wraparound-safe delta (< 2^31); ignore out-of-order regressions */
+                    if (lost_delta > 0 && lost_delta < 0x80000000u) {
+                        s->last_fb_lost_packets = fb->lost_packets;
+                        s->packets_lost += lost_delta;
+                    }
+                }
                 if (fb->echo_ts_ms > 0) {
                     uint16_t now_ms = (uint16_t)(avx_time_ms() & 0xFFFF);
                     uint16_t delay = fb->rx_delay_ms;
@@ -1080,7 +1198,7 @@ int avx_udp_rudp_send_frame(avx_udp_rudp_sender_t *s, const void *dest, uint32_t
     /* 3. Send out datagram bursts with timestamp and SRTT */
     uint16_t send_ts = (uint16_t)(avx_time_ms() & 0xFFFF);
     int ret = avx_udp_send_frame_internal(s->sock, dest, frame_seq, fourcc, timecode, payload, payload_len, send_ts,
-                                          cur_srtt, s->crypto.enabled ? &s->crypto : NULL);
+                                          cur_srtt, s->crypto.enabled ? &s->crypto : NULL, s);
     if (ret == 0) {
         avx_mutex_lock(&s->lock);
         s->packets_sent += frag_count;
@@ -1184,11 +1302,13 @@ int avx_udp_rudp_send_frame(avx_udp_rudp_sender_t *s, const void *dest, uint32_t
                                 send_fec_len = sizeof(avx_udp_header_t) + raw_fec_len;
                             }
 
-                            if (send_fec_len > 0 &&
-                                sendto(s->sock, (const char *)fec_pkt, send_fec_len, 0, dest_sa, dest_len) > 0) {
-                                avx_mutex_lock(&s->lock);
-                                s->packets_sent++;
-                                avx_mutex_unlock(&s->lock);
+                            if (send_fec_len > 0) {
+                                rudp_pace_bytes(s, send_fec_len);
+                                if (sendto(s->sock, (const char *)fec_pkt, send_fec_len, 0, dest_sa, dest_len) > 0) {
+                                    avx_mutex_lock(&s->lock);
+                                    s->packets_sent++;
+                                    avx_mutex_unlock(&s->lock);
+                                }
                             }
                         }
 
@@ -1239,11 +1359,14 @@ int avx_udp_rudp_send_frame(avx_udp_rudp_sender_t *s, const void *dest, uint32_t
                                     send_fec_len = sizeof(avx_udp_header_t) + raw_fec_len;
                                 }
 
-                                if (send_fec_len > 0 &&
-                                    sendto(s->sock, (const char *)fec_pkt, send_fec_len, 0, dest_sa, dest_len) > 0) {
-                                    avx_mutex_lock(&s->lock);
-                                    s->packets_sent++;
-                                    avx_mutex_unlock(&s->lock);
+                                if (send_fec_len > 0) {
+                                    rudp_pace_bytes(s, send_fec_len);
+                                    if (sendto(s->sock, (const char *)fec_pkt, send_fec_len, 0, dest_sa, dest_len) >
+                                        0) {
+                                        avx_mutex_lock(&s->lock);
+                                        s->packets_sent++;
+                                        avx_mutex_unlock(&s->lock);
+                                    }
                                 }
                             }
                         }
@@ -1676,8 +1799,10 @@ static void rudp_service_nacks(avx_udp_rudp_receiver_t *r, const void *sender_ad
         }
     }
 
-    /* Send periodic 24-byte feedback packet ('AKXU') every 100 ms if no NACKs were sent */
-    if (!sent_any_nack && (now_ns - r->last_feedback_ns) >= 100000000LL) {
+    /* Send periodic 24-byte feedback packet ('AKXU') every 100 ms even during NACK bursts
+     * so sender RTT and cumulative loss telemetry are not starved under sustained loss. */
+    (void)sent_any_nack;
+    if ((now_ns - r->last_feedback_ns) >= 100000000LL) {
         struct sockaddr_storage prepared;
         const struct sockaddr *dest_sa = NULL;
         socklen_t dest_len = avx_udp_prepare_dest_addr(r->sock, sender_addr, &prepared, &dest_sa);
