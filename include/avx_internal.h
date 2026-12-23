@@ -510,6 +510,9 @@ typedef struct avx_recv_ctx_t {
     uint32_t audio_decoder_fourcc;
     int audio_decoder_channels;
     int audio_decoder_rate;
+    int64_t audio_last_pts_ns;
+    int audio_last_samples;
+    bool audio_has_last_pts;
 
     /* Per-Stream Video Decompression Subsystem */
     avx_video_decoder_t *video_decoder;

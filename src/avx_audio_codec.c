@@ -975,7 +975,10 @@ void avx_audio_decoder_destroy(avx_audio_decoder_t *dec) {
 
 int avx_audio_decoder_decode(avx_audio_decoder_t *dec, uint32_t codec_fourcc, const uint8_t *pkt_data, size_t pkt_size,
                              float *const *out_planes, int max_samples) {
-    if (!dec || !pkt_data || pkt_size == 0 || !out_planes || max_samples <= 0) return -1;
+    if (!dec || !out_planes || max_samples <= 0) return -1;
+
+    bool is_opus_plc = (codec_fourcc == OAVX_FOURCC_AUDIO_TYPE_OPUS && pkt_data == NULL && pkt_size == 0);
+    if (!is_opus_plc && (!pkt_data || pkt_size == 0)) return -1;
 
     if (codec_fourcc == OAVX_FOURCC_AUDIO_TYPE_ADPC) {
         return avx_adpcm_decode_to_planar_float(pkt_data, pkt_size, dec->channels, out_planes, max_samples);

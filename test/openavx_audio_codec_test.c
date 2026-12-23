@@ -864,6 +864,86 @@ static void test_aac_adts_decode(void) {
     printf("    [+] AAC-LC decode verified (2x1024 samples, peak=%.3f)\n", (double)peak);
 }
 
+/* ------------------------------------------------------------------------- */
+/* 8. libopus Packet Loss Concealment (PLC)                                  */
+/* ------------------------------------------------------------------------- */
+static void test_opus_plc(void) {
+    printf("[*] 8. Testing libopus Packet Loss Concealment (PLC)...\n");
+
+    if (!avx_audio_codec_has_opus()) {
+        printf("    [~] Host libopus unavailable; skipping Opus PLC test\n");
+        return;
+    }
+
+    const int sample_rate = 48000;
+    const int channels = 2;
+    const int frame_size = 960;
+    const int num_frames = 8;
+
+    avx_audio_encoder_t *enc = avx_audio_encoder_create(sample_rate, channels, AVX_AUDIO_CODEC_OPUS, 128);
+    avx_audio_decoder_t *dec = avx_audio_decoder_create(sample_rate, channels, OAVX_FOURCC_AUDIO_TYPE_OPUS);
+    ASSERT_TRUE(enc != NULL && dec != NULL);
+
+    uint8_t pkts[8][4096];
+    size_t pkt_lens[8] = {0};
+    float in_l[960], in_r[960];
+
+    for (int f = 0; f < num_frames; ++f) {
+        for (int i = 0; i < frame_size; ++i) {
+            int idx = f * frame_size + i;
+            float s = 0.5f * sinf(2.0f * 3.14159265358979f * 440.0f * (float)idx / (float)sample_rate);
+            in_l[i] = s;
+            in_r[i] = s;
+        }
+        const float *in_planes[2] = {in_l, in_r};
+        ASSERT_TRUE(avx_audio_encoder_feed(enc, in_planes, frame_size, (int64_t)f * 20000000LL));
+        int out_samples = 0;
+        int64_t out_pts = 0;
+        uint32_t out_fourcc = 0;
+        ASSERT_TRUE(
+            avx_audio_encoder_pull(enc, pkts[f], sizeof(pkts[f]), &pkt_lens[f], &out_samples, &out_pts, &out_fourcc));
+        ASSERT_TRUE(pkt_lens[f] > 0);
+    }
+
+    float out_l[960], out_r[960];
+    float *out_planes[2] = {out_l, out_r};
+
+    /* Prime decoder with frames 0..4 */
+    for (int f = 0; f < 5; ++f) {
+        ASSERT_EQ(
+            avx_audio_decoder_decode(dec, OAVX_FOURCC_AUDIO_TYPE_OPUS, pkts[f], pkt_lens[f], out_planes, frame_size),
+            frame_size);
+    }
+
+    double base_sum = 0.0;
+    for (int i = 0; i < frame_size; ++i)
+        base_sum += (double)out_l[i] * (double)out_l[i];
+    double base_rms = sqrt(base_sum / (double)frame_size);
+    float last_sample_before_drop = out_l[frame_size - 1];
+
+    /* Trigger PLC for dropped frame 5 */
+    int plc_frames = avx_audio_decoder_decode(dec, OAVX_FOURCC_AUDIO_TYPE_OPUS, NULL, 0, out_planes, frame_size);
+    ASSERT_EQ(plc_frames, frame_size);
+
+    double plc_sum = 0.0;
+    for (int i = 0; i < frame_size; ++i)
+        plc_sum += (double)out_l[i] * (double)out_l[i];
+    double plc_rms = sqrt(plc_sum / (double)frame_size);
+    float jump = fabsf(out_l[0] - last_sample_before_drop);
+
+    ASSERT_TRUE(plc_rms > base_rms * 0.5);
+    ASSERT_TRUE(jump < 0.15f);
+
+    /* Non-Opus codecs and mismatched NULL/len calls must still be rejected */
+    ASSERT_EQ(avx_audio_decoder_decode(dec, OAVX_FOURCC_AUDIO_TYPE_ADPC, NULL, 0, out_planes, frame_size), -1);
+    ASSERT_EQ(avx_audio_decoder_decode(dec, OAVX_FOURCC_AUDIO_TYPE_OPUS, NULL, 16, out_planes, frame_size), -1);
+
+    avx_audio_decoder_destroy(dec);
+    avx_audio_encoder_destroy(enc);
+    printf("    [+] Opus PLC verified (base_rms=%.4f, plc_rms=%.4f, boundary_jump=%.4f)\n", base_rms, plc_rms,
+           (double)jump);
+}
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     printf("=== OpenAVX Audio Codec Tests ===\n\n");
@@ -875,6 +955,7 @@ int main(void) {
     test_adpcm_fuzz_bounds();
     test_multichannel_transport_16ch_32ch();
     test_aac_adts_decode();
+    test_opus_plc();
 
     printf("\n[PASS] openavx_audio_codec_test\n");
     return 0;
