@@ -791,6 +791,9 @@ OPENAVX_API avx_rx_instance_t avx_rx_create(const avx_rx_config_t *p_create_sett
     slot->audio_decoder_fourcc = 0;
     slot->audio_decoder_channels = 0;
     slot->audio_decoder_rate = 0;
+    slot->audio_last_pts_ns = 0;
+    slot->audio_last_samples = 0;
+    slot->audio_has_last_pts = false;
 
     slot->video_decoder = NULL;
     slot->video_decoder_fourcc = 0;
@@ -1226,6 +1229,9 @@ static oavx_frame_type_t avx_rx_process_compressed_audio(avx_recv_ctx_t *slot, u
         slot->audio_decoder_fourcc = codec_fourcc;
         slot->audio_decoder_channels = channels;
         slot->audio_decoder_rate = sample_rate;
+        slot->audio_last_pts_ns = 0;
+        slot->audio_last_samples = 0;
+        slot->audio_has_last_pts = false;
     }
 
     if (!slot->audio_decoder) {
@@ -1247,10 +1253,33 @@ static oavx_frame_type_t avx_rx_process_compressed_audio(avx_recv_ctx_t *slot, u
         dec_planes[c] = slot->audio_buf + (size_t)c * (size_t)max_dec_samples;
     }
 
+    /* Advance libopus internal predictor state across short unrecovered frame gaps via PLC.
+     * Cap at 3 concealed frames so extended blackouts still fall back to jitter cosine fade-out. */
+    if (codec_fourcc == OAVX_FOURCC_AUDIO_TYPE_OPUS && slot->audio_has_last_pts && slot->audio_last_samples > 0 &&
+        timecode > slot->audio_last_pts_ns) {
+        int64_t frame_dur_ns = ((int64_t)slot->audio_last_samples * 1000000000LL) / (int64_t)sample_rate;
+        int64_t gap_ns = timecode - slot->audio_last_pts_ns;
+        if (frame_dur_ns > 0 && gap_ns >= (frame_dur_ns * 3) / 2 && gap_ns <= frame_dur_ns * 10) {
+            int missing_frames = (int)((gap_ns + frame_dur_ns / 2) / frame_dur_ns) - 1;
+            if (missing_frames > 3) missing_frames = 3;
+            int plc_samples = slot->audio_last_samples;
+            if (plc_samples > max_dec_samples) plc_samples = max_dec_samples;
+            for (int m = 0; m < missing_frames; ++m) {
+                (void)avx_audio_decoder_decode(slot->audio_decoder, codec_fourcc, NULL, 0, dec_planes, plc_samples);
+            }
+        }
+    }
+
     int decoded_frames = avx_audio_decoder_decode(slot->audio_decoder, codec_fourcc, payload_data, (size_t)payload_len,
                                                   dec_planes, max_dec_samples);
     if (decoded_frames <= 0) {
         return OAVX_FRAME_TYPE_ERROR;
+    }
+
+    if (codec_fourcc == OAVX_FOURCC_AUDIO_TYPE_OPUS && timecode > 0) {
+        slot->audio_last_pts_ns = timecode;
+        slot->audio_last_samples = decoded_frames;
+        slot->audio_has_last_pts = true;
     }
 
     if (p_audio_data) {
