@@ -752,11 +752,65 @@ typedef struct avx_avcodec_enc_ctx_t {
     size_t tmp_cap;
 } avx_avcodec_enc_ctx_t;
 
-static const char *k_h264_enc_candidates[] = {"h264_nvenc", "h264_qsv", "h264_amf", "libx264", NULL};
+static const char *k_h264_enc_candidates[] = {"h264_nvenc", "h264_qsv", "h264_amf", "h264_v4l2m2m", "libx264", NULL};
 
-static const char *k_hevc_enc_candidates[] = {"hevc_nvenc", "hevc_qsv", "hevc_amf", "libx265", NULL};
+static const char *k_hevc_enc_candidates[] = {"hevc_nvenc", "hevc_qsv", "hevc_amf", "hevc_v4l2m2m", "libx265", NULL};
 
 static const char *k_av1_enc_candidates[] = {"av1_nvenc", "av1_qsv", "av1_amf", "libsvtav1", "libaom-av1", NULL};
+
+static bool avcodec_is_hw_name(const char *name) {
+    return name && (strstr(name, "_nvenc") || strstr(name, "_qsv") || strstr(name, "_amf") || strstr(name, "_v4l2m2m"));
+}
+
+/* Probes whether a hardware encoder actually opens on this host (cached once per name). */
+static bool avcodec_probe_hw_encoder(const char *name) {
+    if (!name || !g_avcodec.avcodec_find_encoder_by_name || !g_avcodec.avcodec_alloc_context3 ||
+        !g_avcodec.avcodec_open2 || !g_avcodec.avcodec_free_context || !g_avcodec.av_opt_set ||
+        !g_avcodec.av_opt_set_int || g_avcodec.fmt_yuv420p < 0) {
+        return false;
+    }
+
+    static struct {
+        char name[32];
+        int8_t state; /* 0 = untested, 1 = ok, -1 = unavailable */
+    } s_hw_cache[16];
+
+    avx_mutex_lock(&g_avcodec.lock);
+    for (size_t i = 0; i < 16; ++i) {
+        if (s_hw_cache[i].state != 0 && strcmp(s_hw_cache[i].name, name) == 0) {
+            bool ok = (s_hw_cache[i].state > 0);
+            avx_mutex_unlock(&g_avcodec.lock);
+            return ok;
+        }
+    }
+    avx_mutex_unlock(&g_avcodec.lock);
+
+    bool ok = false;
+    void *enc = g_avcodec.avcodec_find_encoder_by_name(name);
+    if (enc) {
+        void *avctx = g_avcodec.avcodec_alloc_context3(enc);
+        if (avctx) {
+            g_avcodec.av_opt_set(avctx, "video_size", "640x480", 0);
+            g_avcodec.av_opt_set_int(avctx, "pixel_format", g_avcodec.fmt_yuv420p, 0);
+            g_avcodec.av_opt_set(avctx, "time_base", "1/30", 0);
+            g_avcodec.av_opt_set(avctx, "framerate", "30/1", 0);
+            g_avcodec.av_opt_set_int(avctx, "b", 2000000, 0);
+            ok = (g_avcodec.avcodec_open2(avctx, enc, NULL) == 0);
+            g_avcodec.avcodec_free_context(&avctx);
+        }
+    }
+
+    avx_mutex_lock(&g_avcodec.lock);
+    for (size_t i = 0; i < 16; ++i) {
+        if (s_hw_cache[i].state == 0 || strcmp(s_hw_cache[i].name, name) == 0) {
+            snprintf(s_hw_cache[i].name, sizeof(s_hw_cache[i].name), "%s", name);
+            s_hw_cache[i].state = ok ? 1 : -1;
+            break;
+        }
+    }
+    avx_mutex_unlock(&g_avcodec.lock);
+    return ok;
+}
 
 static bool avcodec_enc_has_support_locked(void) {
     return (g_avcodec.available && g_avcodec.avcodec_find_encoder && g_avcodec.avcodec_send_frame &&
@@ -804,14 +858,14 @@ static bool avcodec_enc_supports_hardware_fourcc(uint32_t target_fourcc) {
     if (!probe_avcodec_library() || !avcodec_enc_has_support_locked() || !g_avcodec.avcodec_find_encoder_by_name) {
         return false;
     }
-    static const char *k_h264_hw[] = {"h264_nvenc", "h264_qsv", "h264_amf", NULL};
-    static const char *k_hevc_hw[] = {"hevc_nvenc", "hevc_qsv", "hevc_amf", NULL};
+    static const char *k_h264_hw[] = {"h264_nvenc", "h264_qsv", "h264_amf", "h264_v4l2m2m", NULL};
+    static const char *k_hevc_hw[] = {"hevc_nvenc", "hevc_qsv", "hevc_amf", "hevc_v4l2m2m", NULL};
     static const char *k_av1_hw[] = {"av1_nvenc", "av1_qsv", "av1_amf", NULL};
     const char **cands = (target_fourcc == OAVX_FOURCC_VIDEO_TYPE_H264)
                              ? k_h264_hw
                              : ((target_fourcc == OAVX_FOURCC_VIDEO_TYPE_HEVC) ? k_hevc_hw : k_av1_hw);
     for (int i = 0; cands[i]; ++i) {
-        if (g_avcodec.avcodec_find_encoder_by_name(cands[i])) {
+        if (avcodec_probe_hw_encoder(cands[i])) {
             return true;
         }
     }
@@ -947,6 +1001,8 @@ static int avcodec_enc_create(const avx_video_enc_cfg_t *cfg, void **backend_ctx
                 is_hw = true;
                 g_avcodec.av_opt_set(avctx, "usage", "lowlatency", 1);
                 g_avcodec.av_opt_set(avctx, "quality", "speed", 1);
+            } else if (strstr(chosen_name, "v4l2m2m")) {
+                is_hw = true;
             } else {
                 is_hw = false;
                 g_avcodec.av_opt_set(avctx, "preset", "ultrafast", 1);
@@ -1296,13 +1352,17 @@ size_t avx_video_avcodec_list_candidates(uint32_t fourcc, bool is_encoder, char 
 
     size_t count = 0;
     for (int i = 0; cands[i] && count < max_out; ++i) {
-        void *found = is_encoder ? g_avcodec.avcodec_find_encoder_by_name(cands[i])
-                                 : g_avcodec.avcodec_find_decoder_by_name(cands[i]);
-        if (!found) continue;
+        bool hw_cand = is_encoder && avcodec_is_hw_name(cands[i]);
+        if (hw_cand) {
+            if (!avcodec_probe_hw_encoder(cands[i])) continue;
+        } else {
+            void *found = is_encoder ? g_avcodec.avcodec_find_encoder_by_name(cands[i])
+                                     : g_avcodec.avcodec_find_decoder_by_name(cands[i]);
+            if (!found) continue;
+        }
         snprintf(names[count], 32, "%s", cands[i]);
         if (is_hw) {
-            is_hw[count] =
-                is_encoder && (strstr(cands[i], "_nvenc") || strstr(cands[i], "_qsv") || strstr(cands[i], "_amf"));
+            is_hw[count] = hw_cand;
         }
         count++;
     }
