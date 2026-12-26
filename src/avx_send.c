@@ -804,6 +804,7 @@ OPENAVX_API void avx_tx_send_video(avx_tx_instance_t p_instance, const oavx_vide
             vslot->metadata_hdr_len = 0;
         }
 
+        bool lan_priming = false;
         /* If compression (H.264, HEVC, SpeedHQ) is active */
         if (target_comp_fourcc != 0) {
             size_t max_out = (size_t)p_video_data->width * p_video_data->height * 4;
@@ -827,6 +828,11 @@ OPENAVX_API void avx_tx_send_video(avx_tx_instance_t p_instance, const oavx_vide
                     frame_bytes = actual_out;
                     fourcc = target_comp_fourcc;
                     vslot->payload_size = actual_out;
+                } else if (enc_ret == 0 && actual_out == 0) {
+                    /* Encoder is priming (EAGAIN): do not flood the wire with raw uncompressed fallback. */
+                    lan_priming = true;
+                    frame_bytes = 0;
+                    vslot->payload_size = 0;
                 } else {
                     /* Compression failed or encoder unavailable: fallback to raw packing */
                     fourcc = (uint32_t)p_video_data->fourcc;
@@ -892,7 +898,10 @@ OPENAVX_API void avx_tx_send_video(avx_tx_instance_t p_instance, const oavx_vide
         vslot->pts_ns = p_video_data->pts_ns;
 
         /* Feed auxiliary RTSP and Web preview servers */
-        avx_send_feed_aux_servers(rtsp_srv, web_srv, fourcc, vslot->payload, vslot->payload_size, p_video_data->pts_ns);
+        if (!lan_priming) {
+            avx_send_feed_aux_servers(rtsp_srv, web_srv, fourcc, vslot->payload, vslot->payload_size,
+                                      p_video_data->pts_ns);
+        }
 
         /* Encode secondary compressed simulcast frame for WAN clients if active */
         avx_tx_shared_pkt_t *wan_shared_pkt = NULL;
@@ -978,6 +987,10 @@ OPENAVX_API void avx_tx_send_video(avx_tx_instance_t p_instance, const oavx_vide
             }
 
             bool client_is_wan = slot->clients[i].is_wan_client && (wan_shared_pkt != NULL);
+            if (lan_priming && !client_is_wan) {
+                avx_mutex_unlock(&slot->clients[i].tx_lock);
+                continue;
+            }
             size_t client_wire_bytes = client_is_wan ? wan_shared_pkt->size : wire_bytes;
 
             /* 2. Congestion Detection & Adaptive Temporal Decimation */

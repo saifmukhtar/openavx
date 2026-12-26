@@ -750,6 +750,8 @@ typedef struct avx_avcodec_enc_ctx_t {
     int enc_pix_fmt;
     uint8_t *tmp_buf;
     size_t tmp_cap;
+    uint8_t *param_sets;
+    size_t param_sets_size;
 } avx_avcodec_enc_ctx_t;
 
 static const char *k_h264_enc_candidates[] = {"h264_nvenc", "h264_qsv", "h264_amf", "h264_v4l2m2m", "libx264", NULL};
@@ -890,6 +892,9 @@ static void avcodec_enc_destroy(void *backend_ctx) {
     }
     if (ctx->tmp_buf) {
         free(ctx->tmp_buf);
+    }
+    if (ctx->param_sets) {
+        free(ctx->param_sets);
     }
     free(ctx);
 }
@@ -1219,6 +1224,94 @@ static int avcodec_enc_prepare_input(avx_avcodec_enc_ctx_t *ctx, const oavx_vide
     return -1;
 }
 
+static size_t avcodec_find_annexb_sc(const uint8_t *p, size_t len, size_t pos, size_t *sc_len) {
+    for (size_t i = pos; i + 3 <= len; ++i) {
+        if (p[i] == 0 && p[i + 1] == 0) {
+            if (p[i + 2] == 1) {
+                *sc_len = 3;
+                return i;
+            }
+            if (i + 4 <= len && p[i + 2] == 0 && p[i + 3] == 1) {
+                *sc_len = 4;
+                return i;
+            }
+        }
+    }
+    *sc_len = 0;
+    return len;
+}
+
+static bool avcodec_is_param_set_nal(uint32_t fourcc, uint8_t nal_hdr) {
+    if (fourcc == OAVX_FOURCC_VIDEO_TYPE_H264) {
+        uint8_t t = nal_hdr & 0x1F;
+        return (t == 7 || t == 8); /* SPS, PPS */
+    }
+    if (fourcc == OAVX_FOURCC_VIDEO_TYPE_HEVC) {
+        uint8_t t = (nal_hdr >> 1) & 0x3F;
+        return (t == 32 || t == 33 || t == 34); /* VPS, SPS, PPS */
+    }
+    return false;
+}
+
+/* Caches H.264/HEVC Annex-B parameter sets (VPS/SPS/PPS) and prepends them to keyframes that omit them (e.g. V4L2 M2M). */
+static int avcodec_emit_packet_with_ps(avx_avcodec_enc_ctx_t *ctx, const uint8_t *pkt_data, size_t pkt_size,
+                                       bool is_keyframe, uint8_t *out_buf, size_t out_cap, size_t *out_size) {
+    if (ctx->target_fourcc != OAVX_FOURCC_VIDEO_TYPE_H264 && ctx->target_fourcc != OAVX_FOURCC_VIDEO_TYPE_HEVC) {
+        if (pkt_size > out_cap) return AVX_VIDEO_CODEC_ERROR;
+        memcpy(out_buf, pkt_data, pkt_size);
+        *out_size = pkt_size;
+        return AVX_VIDEO_CODEC_OK;
+    }
+
+    bool has_ps = false;
+    uint8_t ps_buf[4096];
+    size_t ps_len = 0;
+
+    size_t sc_len = 0;
+    size_t pos = avcodec_find_annexb_sc(pkt_data, pkt_size, 0, &sc_len);
+    while (pos < pkt_size) {
+        size_t nal_hdr_pos = pos + sc_len;
+        if (nal_hdr_pos >= pkt_size) break;
+        size_t next_sc_len = 0;
+        size_t next_pos = avcodec_find_annexb_sc(pkt_data, pkt_size, nal_hdr_pos + 1, &next_sc_len);
+        size_t nal_total = next_pos - pos;
+
+        if (avcodec_is_param_set_nal(ctx->target_fourcc, pkt_data[nal_hdr_pos])) {
+            has_ps = true;
+            if (ps_len + nal_total <= sizeof(ps_buf)) {
+                memcpy(ps_buf + ps_len, pkt_data + pos, nal_total);
+                ps_len += nal_total;
+            }
+        }
+        pos = next_pos;
+        sc_len = next_sc_len;
+    }
+
+    if (has_ps && ps_len > 0) {
+        if (!ctx->param_sets || ctx->param_sets_size != ps_len || memcmp(ctx->param_sets, ps_buf, ps_len) != 0) {
+            uint8_t *nb = (uint8_t *)realloc(ctx->param_sets, ps_len);
+            if (nb) {
+                memcpy(nb, ps_buf, ps_len);
+                ctx->param_sets = nb;
+                ctx->param_sets_size = ps_len;
+            }
+        }
+    }
+
+    if (is_keyframe && !has_ps && ctx->param_sets && ctx->param_sets_size > 0) {
+        if (ctx->param_sets_size + pkt_size > out_cap) return AVX_VIDEO_CODEC_ERROR;
+        memcpy(out_buf, ctx->param_sets, ctx->param_sets_size);
+        memcpy(out_buf + ctx->param_sets_size, pkt_data, pkt_size);
+        *out_size = ctx->param_sets_size + pkt_size;
+        return AVX_VIDEO_CODEC_OK;
+    }
+
+    if (pkt_size > out_cap) return AVX_VIDEO_CODEC_ERROR;
+    memcpy(out_buf, pkt_data, pkt_size);
+    *out_size = pkt_size;
+    return AVX_VIDEO_CODEC_OK;
+}
+
 /* Submits raw frame to libavcodec encoder and drains Annex-B NAL stream packet. */
 static int avcodec_enc_encode(void *backend_ctx, const oavx_video_frame_t *in_frame, uint8_t *out_buf, size_t out_cap,
                               size_t *out_size, bool *out_is_keyframe) {
@@ -1257,15 +1350,15 @@ static int avcodec_enc_encode(void *backend_ctx, const oavx_video_frame_t *in_fr
     int recv_rc = g_avcodec.avcodec_receive_packet(ctx->avctx, ctx->pkt);
     if (recv_rc == 0) {
         avx_av_packet_stub_t *pkt = (avx_av_packet_stub_t *)ctx->pkt;
-        if (pkt->size < 0 || (size_t)pkt->size > out_cap) {
+        if (pkt->size < 0) {
             g_avcodec.av_packet_unref(ctx->pkt);
             return AVX_VIDEO_CODEC_ERROR;
         }
-        memcpy(out_buf, pkt->data, (size_t)pkt->size);
-        *out_size = (size_t)pkt->size;
-        *out_is_keyframe = ((pkt->flags & 1) != 0);
+        bool is_kf = ((pkt->flags & 1) != 0);
+        int emit_rc = avcodec_emit_packet_with_ps(ctx, pkt->data, (size_t)pkt->size, is_kf, out_buf, out_cap, out_size);
+        *out_is_keyframe = is_kf;
         g_avcodec.av_packet_unref(ctx->pkt);
-        return AVX_VIDEO_CODEC_OK;
+        return emit_rc;
     } else if (recv_rc == -11 || recv_rc == -EAGAIN) {
         *out_size = 0;
         *out_is_keyframe = false;
