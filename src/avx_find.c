@@ -19,8 +19,9 @@
 #include <net/if.h>
 #endif
 
-/* Binds UDP socket to mDNS port 5353 with SO_REUSEADDR and joins 224.0.0.251 on all active network interfaces. */
-static avx_socket_t avx_mdns_open_listener_socket(void) {
+/* Binds UDP socket to target multicast discovery port with SO_REUSEADDR/SO_REUSEPORT and joins 224.0.0.251 on all
+ * active interfaces. */
+avx_socket_t avx_mcast_open_listener_socket(uint16_t port, bool allow_ephemeral_fallback) {
     avx_socket_t sock = socket(AF_INET, SOCK_DGRAM, 0);
     if (sock == AVX_INVALID_SOCKET) return AVX_INVALID_SOCKET;
 
@@ -35,10 +36,14 @@ static avx_socket_t avx_mdns_open_listener_socket(void) {
     struct sockaddr_in bind_addr;
     memset(&bind_addr, 0, sizeof(bind_addr));
     bind_addr.sin_family = AF_INET;
-    bind_addr.sin_port = htons(AVX_MDNS_PORT);
+    bind_addr.sin_port = htons(port);
     bind_addr.sin_addr.s_addr = htonl(INADDR_ANY);
 
     if (bind(sock, (struct sockaddr *)&bind_addr, sizeof(bind_addr)) < 0) {
+        if (!allow_ephemeral_fallback) {
+            avx_socket_close(sock);
+            return AVX_INVALID_SOCKET;
+        }
         /* Fall back to ephemeral port if 5353 is already held exclusively */
         bind_addr.sin_port = 0;
         if (bind(sock, (struct sockaddr *)&bind_addr, sizeof(bind_addr)) < 0) {
@@ -86,7 +91,36 @@ static avx_socket_t avx_mdns_open_listener_socket(void) {
     return sock;
 }
 
-/* Transmits RFC 6762 mDNS PTR query for target service string to multicast group 224.0.0.251:5353. */
+/* Sends an mDNS datagram across all active multicast-capable IPv4 interfaces, falling back to default route. */
+static ssize_t avx_mdns_sendto_all_ifs(avx_socket_t sock, const void *pkt, size_t len,
+                                       const struct sockaddr_in *mcast_addr) {
+    ssize_t sent = -1;
+#if defined(AVX_OS_POSIX)
+    struct ifaddrs *ifaddr = NULL, *ifa = NULL;
+    if (getifaddrs(&ifaddr) == 0) {
+        for (ifa = ifaddr; ifa != NULL; ifa = ifa->ifa_next) {
+            if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) continue;
+            if (!(ifa->ifa_flags & IFF_UP) || (ifa->ifa_flags & IFF_LOOPBACK)) continue;
+            if (!(ifa->ifa_flags & IFF_MULTICAST)) continue;
+            struct sockaddr_in *s4 = (struct sockaddr_in *)ifa->ifa_addr;
+            setsockopt(sock, IPPROTO_IP, IP_MULTICAST_IF, (const char *)&s4->sin_addr, sizeof(s4->sin_addr));
+            ssize_t s =
+                sendto(sock, (const char *)pkt, (int)len, 0, (const struct sockaddr *)mcast_addr, sizeof(*mcast_addr));
+            if (s > 0) sent = s;
+        }
+        freeifaddrs(ifaddr);
+    }
+    struct in_addr any_if;
+    any_if.s_addr = htonl(INADDR_ANY);
+    setsockopt(sock, IPPROTO_IP, IP_MULTICAST_IF, (const char *)&any_if, sizeof(any_if));
+#endif
+    if (sent <= 0) {
+        sent = sendto(sock, (const char *)pkt, (int)len, 0, (const struct sockaddr *)mcast_addr, sizeof(*mcast_addr));
+    }
+    return sent;
+}
+
+/* Transmits RFC 6762 mDNS PTR query to both UDP 5353 and OpenAVX LAN discovery port 5959. */
 static void avx_mdns_send_query(avx_socket_t sock, const char *service_str) {
     if (sock == AVX_INVALID_SOCKET) return;
 
@@ -115,7 +149,9 @@ static void avx_mdns_send_query(avx_socket_t sock, const char *service_str) {
     qpkt[idx++] = 0x00;
     qpkt[idx++] = 0x01;
 
-    sendto(sock, (const char *)qpkt, (int)idx, 0, (struct sockaddr *)&mcast_addr, sizeof(mcast_addr));
+    avx_mdns_sendto_all_ifs(sock, qpkt, idx, &mcast_addr);
+    mcast_addr.sin_port = htons(AVX_LAN_DISCOVERY_PORT);
+    avx_mdns_sendto_all_ifs(sock, qpkt, idx, &mcast_addr);
 }
 
 /* Advances past an uncompressed or pointer-compressed DNS domain name. */
@@ -137,9 +173,9 @@ static bool avx_dns_skip_name(const uint8_t *pkt, size_t n, size_t off, size_t *
     return false;
 }
 
-/* Parses incoming mDNS response packets, extracting PTR, SRV, TXT metadata and updating source cache. */
-static void avx_find_drain_mdns(avx_find_ctx_t *slot) {
-    if (!slot || slot->mdns_sock < 0) return;
+/* Parses incoming mDNS/LAN discovery response packets on one socket and updates source cache. */
+static void avx_find_drain_mcast_sock(avx_find_ctx_t *slot, avx_socket_t sock) {
+    if (!slot || sock == AVX_INVALID_SOCKET) return;
 
     uint8_t pkt[2048];
     struct sockaddr_in from;
@@ -147,7 +183,7 @@ static void avx_find_drain_mdns(avx_find_ctx_t *slot) {
     while (1) {
         memset(&from, 0, sizeof(from));
         socklen_t from_len = sizeof(from);
-        ssize_t n = recvfrom(slot->mdns_sock, pkt, sizeof(pkt), 0, (struct sockaddr *)&from, &from_len);
+        ssize_t n = recvfrom(sock, pkt, sizeof(pkt), 0, (struct sockaddr *)&from, &from_len);
         if (n <= 12) break;
 
         uint16_t flags = (uint16_t)((pkt[2] << 8) | pkt[3]);
@@ -247,6 +283,12 @@ static void avx_find_drain_mdns(avx_find_ctx_t *slot) {
     }
 }
 
+static void avx_find_drain_mdns(avx_find_ctx_t *slot) {
+    if (!slot) return;
+    avx_find_drain_mcast_sock(slot, slot->mdns_sock);
+    avx_find_drain_mcast_sock(slot, slot->lan_sock);
+}
+
 OPENAVX_API avx_find_instance_t avx_find_create(const avx_find_config_t *p_create_settings) {
     avx_mutex_lock(&g_avx_state.global_lock);
     if (!g_avx_state.initialized) {
@@ -293,9 +335,11 @@ OPENAVX_API avx_find_instance_t avx_find_create(const avx_find_config_t *p_creat
                                         : avx_wire_get_active_profile();
     slot->wire_profile = *wp;
 
-    slot->mdns_sock = avx_mdns_open_listener_socket();
-    if (slot->mdns_sock != AVX_INVALID_SOCKET) {
-        avx_mdns_send_query(slot->mdns_sock, slot->wire_profile.mdns_service);
+    slot->mdns_sock = avx_mcast_open_listener_socket(AVX_MDNS_PORT, true);
+    slot->lan_sock = avx_mcast_open_listener_socket(AVX_LAN_DISCOVERY_PORT, false);
+    avx_socket_t qsock = (slot->mdns_sock != AVX_INVALID_SOCKET) ? slot->mdns_sock : slot->lan_sock;
+    if (qsock != AVX_INVALID_SOCKET) {
+        avx_mdns_send_query(qsock, slot->wire_profile.mdns_service);
     }
 
     return (avx_find_instance_t)slot;
@@ -309,6 +353,10 @@ OPENAVX_API void avx_find_destroy(avx_find_instance_t p_instance) {
     if (slot->mdns_sock != AVX_INVALID_SOCKET) {
         avx_socket_close(slot->mdns_sock);
         slot->mdns_sock = AVX_INVALID_SOCKET;
+    }
+    if (slot->lan_sock != AVX_INVALID_SOCKET) {
+        avx_socket_close(slot->lan_sock);
+        slot->lan_sock = AVX_INVALID_SOCKET;
     }
     avx_mutex_unlock(&slot->lock);
     avx_mutex_destroy(&slot->lock);
@@ -481,7 +529,7 @@ bool avx_find_wait(avx_find_instance_t p_instance, uint32_t timeout_in_ms) {
 
         avx_mutex_lock(&slot->lock);
         uint32_t count = slot->num_sources;
-        avx_socket_t msock = slot->mdns_sock;
+        avx_socket_t msock = (slot->mdns_sock != AVX_INVALID_SOCKET) ? slot->mdns_sock : slot->lan_sock;
         const char *svc = slot->wire_profile.mdns_service;
         avx_mutex_unlock(&slot->lock);
 
@@ -516,11 +564,13 @@ int avx_mdns_broadcast_source_ex(const char *name, uint16_t port, const char *bi
     setsockopt(sock, IPPROTO_IP, IP_MULTICAST_TTL, (const char *)&mcast_ttl, sizeof(mcast_ttl));
 
     uint32_t src_ip_net = htonl(0x7F000001);
+    bool explicit_bind = false;
     if (bind_ip && bind_ip[0] != '\0' && strcmp(bind_ip, "0.0.0.0") != 0) {
         struct in_addr if_addr;
         if (inet_pton(AF_INET, bind_ip, &if_addr) > 0) {
             setsockopt(sock, IPPROTO_IP, IP_MULTICAST_IF, (const char *)&if_addr, sizeof(if_addr));
             src_ip_net = if_addr.s_addr;
+            explicit_bind = true;
         }
     }
 
@@ -613,7 +663,9 @@ int avx_mdns_broadcast_source_ex(const char *name, uint16_t port, const char *bi
     memcpy(&pkt[idx], s_target_host, sizeof(s_target_host));
     idx += sizeof(s_target_host);
 
-    ssize_t sent = sendto(sock, (const char *)pkt, (int)idx, 0, (struct sockaddr *)&mcast_addr, sizeof(mcast_addr));
+    ssize_t sent =
+        explicit_bind ? sendto(sock, (const char *)pkt, (int)idx, 0, (struct sockaddr *)&mcast_addr, sizeof(mcast_addr))
+                      : avx_mdns_sendto_all_ifs(sock, pkt, idx, &mcast_addr);
     if (sent <= 0) {
         /* Fall back to loopback interface if no default multicast route exists (macOS/BSD/CI VMs) */
         struct in_addr lo_if;
@@ -621,6 +673,14 @@ int avx_mdns_broadcast_source_ex(const char *name, uint16_t port, const char *bi
         setsockopt(sock, IPPROTO_IP, IP_MULTICAST_IF, (const char *)&lo_if, sizeof(lo_if));
         sent = sendto(sock, (const char *)pkt, (int)idx, 0, (struct sockaddr *)&mcast_addr, sizeof(mcast_addr));
     }
+
+    /* Also broadcast on dedicated OpenAVX LAN discovery port 5959 (avoids avahi-daemon port-5353 conflicts) */
+    mcast_addr.sin_port = htons(AVX_LAN_DISCOVERY_PORT);
+    ssize_t lan_sent =
+        explicit_bind ? sendto(sock, (const char *)pkt, (int)idx, 0, (struct sockaddr *)&mcast_addr, sizeof(mcast_addr))
+                      : avx_mdns_sendto_all_ifs(sock, pkt, idx, &mcast_addr);
+    if (lan_sent > sent) sent = lan_sent;
+
     avx_socket_close(sock);
 
     if (sent > 0) {

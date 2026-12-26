@@ -287,8 +287,8 @@ OPENAVX_API avx_tx_instance_t avx_tx_create(const avx_tx_config_t *p_create_sett
     slot->source_info.port = slot->port;
     slot->source_info.group = slot->groups;
 
-    /* Broadcast source via mDNS (UDP 5353) with specific egress binding */
-    avx_mdns_broadcast_source_ex(slot->name, slot->port, slot->advertised_ip);
+    /* Broadcast source via mDNS (UDP 5353) + LAN discovery (UDP 5959), pinned only if bind_ip is set */
+    avx_mdns_broadcast_source_ex(slot->name, slot->port, slot->bind_ip[0] ? slot->bind_ip : NULL);
 
     /* Register with Discovery Server(s) if configured */
     slot->discovery_server_sock = AVX_INVALID_SOCKET;

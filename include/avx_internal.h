@@ -25,6 +25,7 @@
 #define AVX_MAX_SESSIONS 32
 #define AVX_DEFAULT_PORT 7960
 #define AVX_MDNS_PORT 5353
+#define AVX_LAN_DISCOVERY_PORT 5959
 #define AVX_MDNS_MCAST_ADDR "224.0.0.251"
 
 /* Video Dimension Bounds & Buffer Safety Limits */
@@ -206,6 +207,7 @@ typedef struct avx_find_ctx_t {
     char extra_ips[256];
     avx_mutex_t lock;
     avx_socket_t mdns_sock;
+    avx_socket_t lan_sock;
     uint32_t num_sources;
     oavx_endpoint_t sources[64];
     char source_names[64][256];
@@ -705,6 +707,7 @@ void avx_setup_raw_video_planes(oavx_video_frame_t *vf, uint8_t *payload, size_t
 /* mDNS Broadcast */
 OPENAVX_API int avx_mdns_broadcast_source(const char *name, uint16_t port);
 OPENAVX_API int avx_mdns_broadcast_source_ex(const char *name, uint16_t port, const char *bind_ip);
+avx_socket_t avx_mcast_open_listener_socket(uint16_t port, bool allow_ephemeral_fallback);
 
 /* Native RFC 2326 RTSP 1.0 Server */
 bool avx_tx_enable_rtsp_server(avx_tx_instance_t instance, uint16_t port, const char *path);

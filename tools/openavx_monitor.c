@@ -356,8 +356,8 @@ int openavx_cmd_monitor(int argc, char **argv) {
         return 1;
     }
 
-    /* Source discovery if neither URL nor Name was given */
-    if (target_url[0] == '\0' && target_name[0] == '\0') {
+    /* Source discovery if no URL was given (auto-select first, or match --source <name>) */
+    if (target_url[0] == '\0') {
         oavx_log_write(OAVX_LOG_INFO, "monitor", "Discovering active OpenAVX sources...");
         oavx_discovery_t *p_find = oavx_discovery_create(ctx, NULL);
         if (!p_find) {
@@ -379,17 +379,35 @@ int openavx_cmd_monitor(int argc, char **argv) {
             return 1;
         }
 
-        oavx_log_write(OAVX_LOG_INFO, "monitor", "Found %zu active OpenAVX source(s):", num_sources);
-        for (size_t i = 0; i < num_sources; ++i) {
-            oavx_log_write(OAVX_LOG_INFO, "monitor", "  [%zu] %s (%s)", i,
-                           sources[i].name ? sources[i].name : "<unknown>",
-                           sources[i].address ? sources[i].address : "mDNS");
+        size_t selected = 0;
+        if (target_name[0] != '\0') {
+            bool matched = false;
+            for (size_t i = 0; i < num_sources; ++i) {
+                if (sources[i].name && strcmp(sources[i].name, target_name) == 0) {
+                    selected = i;
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) {
+                oavx_log_write(OAVX_LOG_ERROR, "monitor", "Discovered %zu source(s), but none matched --source '%s'",
+                               num_sources, target_name);
+                oavx_discovery_destroy(p_find);
+                oavx_context_destroy(ctx);
+                return 1;
+            }
+        } else {
+            oavx_log_write(OAVX_LOG_INFO, "monitor", "Found %zu active OpenAVX source(s):", num_sources);
+            for (size_t i = 0; i < num_sources; ++i) {
+                oavx_log_write(OAVX_LOG_INFO, "monitor", "  [%zu] %s (%s)", i,
+                               sources[i].name ? sources[i].name : "<unknown>",
+                               sources[i].address ? sources[i].address : "mDNS");
+            }
         }
 
-        /* Auto-select first source */
-        if (sources[0].name) strncpy(target_name, sources[0].name, sizeof(target_name) - 1);
-        if (sources[0].address) strncpy(target_url, sources[0].address, sizeof(target_url) - 1);
-        oavx_log_write(OAVX_LOG_INFO, "monitor", "Auto-selecting source '%s' (%s)", target_name, target_url);
+        if (sources[selected].name) snprintf(target_name, sizeof(target_name), "%s", sources[selected].name);
+        if (sources[selected].address) snprintf(target_url, sizeof(target_url), "%s", sources[selected].address);
+        oavx_log_write(OAVX_LOG_INFO, "monitor", "Selected source '%s' (%s)", target_name, target_url);
 
         oavx_discovery_destroy(p_find);
     }

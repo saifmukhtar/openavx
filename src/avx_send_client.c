@@ -668,6 +668,8 @@ void *avx_send_client_rx_worker(void *arg) {
 /* TCP listener thread accepting incoming connections and performing initial client handshake. */
 void *avx_send_listen_worker(void *arg) {
     avx_send_ctx_t *slot = (avx_send_ctx_t *)arg;
+    avx_socket_t lan_disc_sock = avx_mcast_open_listener_socket(AVX_LAN_DISCOVERY_PORT, false);
+    int64_t last_query_reply_ns = 0;
 
     while (1) {
         avx_socket_t listen_fd;
@@ -687,24 +689,49 @@ void *avx_send_listen_worker(void *arg) {
         }
 
         if (do_mdns) {
-            avx_mdns_broadcast_source_ex(slot->name, slot->port, slot->advertised_ip);
+            avx_mdns_broadcast_source_ex(slot->name, slot->port, slot->bind_ip[0] ? slot->bind_ip : NULL);
         }
 
-        avx_pollfd_t pfd;
-        pfd.fd = listen_fd;
-        pfd.events = POLLIN;
-        pfd.revents = 0;
+        avx_pollfd_t pfds[2];
+        int nfds = 1;
+        pfds[0].fd = listen_fd;
+        pfds[0].events = POLLIN;
+        pfds[0].revents = 0;
+        if (lan_disc_sock != AVX_INVALID_SOCKET) {
+            pfds[1].fd = lan_disc_sock;
+            pfds[1].events = POLLIN;
+            pfds[1].revents = 0;
+            nfds = 2;
+        }
 
-        int pr = avx_poll(&pfd, 1, 50);
+        int pr = avx_poll(pfds, nfds, 50);
         if (pr <= 0) {
             continue;
         }
 
-        if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
-            break;
+        if (nfds == 2 && (pfds[1].revents & POLLIN)) {
+            uint8_t qbuf[512];
+            struct sockaddr_in qfrom;
+            bool saw_query = false;
+            while (1) {
+                socklen_t qlen = sizeof(qfrom);
+                ssize_t qn = recvfrom(lan_disc_sock, (char *)qbuf, sizeof(qbuf), 0, (struct sockaddr *)&qfrom, &qlen);
+                if (qn <= 0) break;
+                if (qn >= 12 && (qbuf[2] & 0x80u) == 0) {
+                    saw_query = true;
+                }
+            }
+            int64_t qnow = avx_time_ns();
+            if (saw_query && (qnow - last_query_reply_ns) > 200000000LL) {
+                last_query_reply_ns = qnow;
+                avx_mdns_broadcast_source_ex(slot->name, slot->port, slot->bind_ip[0] ? slot->bind_ip : NULL);
+            }
         }
 
-        if (!(pfd.revents & POLLIN)) {
+        if (pfds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) {
+            break;
+        }
+        if (!(pfds[0].revents & POLLIN)) {
             continue;
         }
 
@@ -1002,6 +1029,9 @@ void *avx_send_listen_worker(void *arg) {
         }
 
         avx_mutex_unlock(&slot->lock);
+    }
+    if (lan_disc_sock != AVX_INVALID_SOCKET) {
+        avx_socket_close(lan_disc_sock);
     }
     return NULL;
 }
